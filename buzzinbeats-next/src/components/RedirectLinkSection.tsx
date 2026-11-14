@@ -23,7 +23,6 @@ export default function RedirectLinkSection({
 
   return (
     <div>
-      <h2 className="mb-8 text-center text-2xl font-black tracking-tight text-slate-900">Useful Links</h2>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((link) => {
           const imageUrl = publicStorageUrl(link.image_path);

@@ -29,12 +29,14 @@ export default function RedirectLinkForm({
   updateAction: (formData: FormData) => Promise<void>;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [resetCount, setResetCount] = useState(0);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     setSubmitting(true);
+    setSaveError("");
     const formData = new FormData(form);
     formData.set("page_id", String(pageId));
     try {
@@ -47,6 +49,8 @@ export default function RedirectLinkForm({
         form.reset();
         setResetCount((n) => n + 1);
       }
+    } catch {
+      setSaveError("Could not save the redirect link. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -86,6 +90,7 @@ export default function RedirectLinkForm({
         existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
       />
 
+      {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
       <div className="mt-1 flex items-center gap-3">
         <button
           type="submit"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Cropper from "cropperjs";
 
 const MAX_SELECT_BYTES = 10 * 1024 * 1024;
@@ -32,12 +32,40 @@ export default function ImageCropField({
   const [preview, setPreview] = useState<string | null>(existingImageUrl ?? null);
   const [error, setError] = useState("");
   const [modalSrc, setModalSrc] = useState<string | null>(null);
+  const [cropReady, setCropReady] = useState(false);
+  const [cropError, setCropError] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerInputRef = useRef<HTMLInputElement>(null);
   const cropImageRef = useRef<HTMLImageElement>(null);
   const cropperRef = useRef<Cropper | null>(null);
   const scaleRef = useRef({ x: 1, y: 1 });
+
+  useEffect(() => {
+    const image = cropImageRef.current;
+    if (!modalSrc || !image) return;
+
+    const cropper = new Cropper(image, {
+      aspectRatio,
+      viewMode: 1,
+      dragMode: "move",
+      autoCropArea: 1,
+      restore: false,
+      guides: true,
+      center: true,
+      highlight: false,
+      cropBoxMovable: true,
+      cropBoxResizable: true,
+      toggleDragModeOnDblclick: false,
+      ready: () => setCropReady(true),
+    });
+    cropperRef.current = cropper;
+
+    return () => {
+      cropperRef.current = null;
+      cropper.destroy();
+    };
+  }, [aspectRatio, modalSrc]);
 
   function handlePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -52,38 +80,22 @@ export default function ImageCropField({
 
     const reader = new FileReader();
     reader.onload = () => {
+      setCropReady(false);
+      setCropError("");
+      scaleRef.current = { x: 1, y: 1 };
       setModalSrc(reader.result as string);
-      requestAnimationFrame(() => {
-        if (!cropImageRef.current) return;
-        cropperRef.current?.destroy();
-        scaleRef.current = { x: 1, y: 1 };
-        cropperRef.current = new Cropper(cropImageRef.current, {
-          aspectRatio,
-          viewMode: 1,
-          dragMode: "move",
-          autoCropArea: 1,
-          restore: false,
-          guides: true,
-          center: true,
-          highlight: false,
-          cropBoxMovable: true,
-          cropBoxResizable: true,
-          toggleDragModeOnDblclick: false,
-        });
-      });
     };
+    reader.onerror = () => setError("Could not read the selected image.");
     reader.readAsDataURL(file);
   }
 
   function closeModal() {
-    cropperRef.current?.destroy();
-    cropperRef.current = null;
     setModalSrc(null);
   }
 
   function saveCrop() {
     const cropper = cropperRef.current;
-    if (!cropper) return;
+    if (!cropper || !cropReady) return;
 
     const outputHeight = Math.round(OUTPUT_WIDTH / aspectRatio);
     const canvas = cropper.getCroppedCanvas({
@@ -93,16 +105,23 @@ export default function ImageCropField({
       imageSmoothingQuality: "high",
     });
 
+    if (!canvas) {
+      setCropError("Could not crop this image. Try selecting it again.");
+      return;
+    }
+
     canvas.toBlob(
       (blob) => {
-        if (!blob) return;
+        if (cropperRef.current !== cropper) return;
+        if (!blob || !fileInputRef.current) {
+          setCropError("Could not save this crop. Try selecting the image again.");
+          return;
+        }
         const file = new File([blob], "cropped.jpg", { type: "image/jpeg", lastModified: Date.now() });
 
-        if (fileInputRef.current) {
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          fileInputRef.current.files = dt.files;
-        }
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInputRef.current.files = dt.files;
 
         setPreview(URL.createObjectURL(file));
         closeModal();
@@ -147,8 +166,9 @@ export default function ImageCropField({
               <h3 className="text-lg font-medium text-slate-900">Crop Image</h3>
               <div className="mt-4 h-96 w-full overflow-hidden rounded-lg bg-slate-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img ref={cropImageRef} src={modalSrc} alt="Picture to crop" className="max-w-full" />
+                <img ref={cropImageRef} src={modalSrc} alt="Picture to crop" className="max-w-full" onError={() => setCropError("Could not open this image. Try another file.")} />
               </div>
+              {cropError && <p role="alert" className="mt-2 text-sm text-red-600">{cropError}</p>}
             </div>
             <div className="flex flex-col gap-3 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="flex flex-wrap items-center gap-2">
@@ -200,7 +220,8 @@ export default function ImageCropField({
                 <button
                   type="button"
                   onClick={saveCrop}
-                  className="rounded-lg border border-transparent bg-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary/90"
+                  disabled={!cropReady}
+                  className="rounded-lg border border-transparent bg-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary/90 disabled:opacity-60"
                 >
                   Save
                 </button>
