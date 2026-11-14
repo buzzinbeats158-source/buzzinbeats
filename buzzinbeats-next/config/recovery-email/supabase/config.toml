@@ -1,0 +1,6 @@
+# Sparse configuration: all other hosted project properties stay unchanged.
+project_id = "buzzinbeats-recovery-email"
+
+[auth.email.template.recovery]
+subject = "Your BuzzinBeats password reset code"
+content_path = "./supabase/recovery.html"

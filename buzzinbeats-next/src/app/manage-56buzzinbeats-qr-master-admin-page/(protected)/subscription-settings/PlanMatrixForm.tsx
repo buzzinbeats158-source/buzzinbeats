@@ -161,6 +161,13 @@ export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatri
                 ))}
               </tr>
 
+              <SectionRow label="Broadcast Storage" colSpan={colSpan} />
+              <tr>
+                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Media library allowance (MB)<p className="mt-1 text-xs font-normal text-slate-400">1,000 MB = 1 GB. Set 0 to disable new uploads.</p></td>
+                {rows.map((r, i) => (
+                  <NumberCell key={r.id} value={r.broadcast_storage_mb} onChange={(v) => update(i, { broadcast_storage_mb: v ?? 0 })} />
+                ))}
+              </tr>
               <SectionRow label="Page Controls" colSpan={colSpan} />
               <tr>
                 <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Max Active Pages</td>

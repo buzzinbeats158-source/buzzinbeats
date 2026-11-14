@@ -14,6 +14,7 @@ type SidebarUser = {
 
 const NAV_ITEMS = [
   { href: "/dashboard", icon: "dashboard", label: "Dashboard" },
+  { href: "/dashboard/broadcast", icon: "sensors", label: "Broadcast" },
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New Page" },
   { href: "/dashboard/pages", icon: "description", label: "My Content" },
   { href: "/dashboard/products", icon: "inventory_2", label: "Products" },

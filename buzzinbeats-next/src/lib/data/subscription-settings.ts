@@ -32,6 +32,7 @@ const DEFAULT_PLANS: Array<{
     badge_label: null,
     sort_order: 1,
     features: {
+      broadcast_storage_mb: 500,
       max_active_pages: 5,
       extra_pages_enabled: false,
       extra_page_price: null,
@@ -67,6 +68,7 @@ const DEFAULT_PLANS: Array<{
     badge_label: "Popular",
     sort_order: 2,
     features: {
+      broadcast_storage_mb: 1000,
       max_active_pages: 15,
       extra_pages_enabled: true,
       extra_page_price: 50,
@@ -102,6 +104,7 @@ const DEFAULT_PLANS: Array<{
     badge_label: "Recommended",
     sort_order: 3,
     features: {
+      broadcast_storage_mb: 1000,
       max_active_pages: 50,
       extra_pages_enabled: true,
       extra_page_price: 30,
@@ -137,6 +140,7 @@ const DEFAULT_PLANS: Array<{
     badge_label: null,
     sort_order: 4,
     features: {
+      broadcast_storage_mb: 5000,
       max_active_pages: 9999,
       extra_pages_enabled: true,
       extra_page_price: 10,
@@ -193,6 +197,7 @@ export type PlanMatrixRow = {
   badge_label: string | null;
   sort_order: number;
   feature_id: number;
+  broadcast_storage_mb: number;
   max_active_pages: number;
   extra_pages_enabled: boolean;
   extra_page_price: number | null;
@@ -219,6 +224,11 @@ export type PlanMatrixRow = {
 
 export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
   await requireAdmin();
+  for (const row of rows) {
+    if (!Number.isInteger(row.broadcast_storage_mb) || row.broadcast_storage_mb < 0 || row.broadcast_storage_mb > 1000000) {
+      throw new Error("Broadcast storage must be a whole number between 0 and 1,000,000 MB.");
+    }
+  }
   const supabase = createAdminClient();
 
   for (const row of rows) {
@@ -241,6 +251,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
       .from("subscription_plan_features")
       .update({
         max_active_pages: row.max_active_pages,
+        broadcast_storage_mb: row.broadcast_storage_mb,
         extra_pages_enabled: row.extra_pages_enabled,
         extra_page_price: row.extra_page_price,
         products_per_page: row.products_per_page,
@@ -268,4 +279,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
   }
 
   revalidatePath(BASE);
+  revalidatePath("/pricing");
+  revalidatePath("/profile/subscription");
+  revalidatePath("/dashboard/broadcast");
 }

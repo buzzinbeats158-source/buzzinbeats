@@ -2,19 +2,19 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Run these commands from `buzzinbeats-next`, the current Next.js app. The
+`buzzin deploy` directory contains the older Laravel app.
 
 ```bash
+cd C:\GitHub\buzzinbeats\buzzinbeats-next
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+Development uses Webpack because Turbopack's CSS worker crashes on this Windows
+setup. If Next.js reports another development server is running, reuse that
+server or stop it before starting a second instance.
 
 Choosing **Publish Page** creates a published page and its permanent URL in one
 transaction. Add or edit its content afterward. Use the **Published / Draft**

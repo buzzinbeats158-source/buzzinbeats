@@ -1,0 +1,15 @@
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import {instagramFFmpegArgs,needsInstagramConversion} from '../src/lib/broadcast/core.mjs';
+const ffmpeg=process.env.FFMPEG_PATH || 'ffmpeg', ffprobe=process.env.FFPROBE_PATH || 'ffprobe';
+const input='.next/broadcast-test-high-bitrate.mp4', output='.next/broadcast-test-instagram.mp4';
+execFileSync(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1920x1080:rate=30','-f','lavfi','-i','sine=frequency=1000:sample_rate=48000','-t','3','-c:v','libx264','-preset','ultrafast','-b:v','35M','-minrate','35M','-maxrate','35M','-bufsize','70M','-c:a','aac','-b:a','192k','-pix_fmt','yuv420p',input],{stdio:'ignore',windowsHide:true});
+const probe=file=>JSON.parse(execFileSync(ffprobe,['-v','error','-show_format','-show_streams','-of','json',file],{encoding:'utf8',windowsHide:true}));
+const original=probe(input);
+assert.ok(needsInstagramConversion(original),'High bitrate fixture must require conversion');
+execFileSync(ffmpeg,instagramFFmpegArgs(input,output,Number(original.format.duration)),{stdio:'ignore',windowsHide:true});
+const converted=probe(output);
+assert.equal(needsInstagramConversion(converted),false,'Converted media must meet the Instagram profile');
+assert.ok(Number(converted.format.size)<Number(original.format.size));
+assert.ok(Math.abs(Number(converted.format.duration)-Number(original.format.duration))<0.2);
+console.log(`PASS: ${(Number(original.format.bit_rate)/1e6).toFixed(1)} Mbps source converted to ${(Number(converted.format.bit_rate)/1e6).toFixed(1)} Mbps, preserving duration and original.`);

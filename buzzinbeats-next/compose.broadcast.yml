@@ -1,0 +1,18 @@
+services:
+  broadcast-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.broadcast
+    env_file: .env.broadcast
+    restart: unless-stopped
+    init: true
+    mem_limit: 2g
+    cpus: 1.5
+    volumes:
+      - broadcast-tmp:/tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  broadcast-tmp:

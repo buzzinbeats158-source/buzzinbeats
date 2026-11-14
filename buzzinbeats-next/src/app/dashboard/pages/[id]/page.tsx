@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { createProductAction, deleteProductAction, updateProductAction } from "@/lib/data/products";
@@ -13,6 +14,7 @@ export default async function PageDetailsPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const pageId = Number(id);
   const user = await getCurrentUser();
+  if (!user) redirect("/login");
   const supabase = await createClient();
 
   const { data: page } = await supabase
@@ -88,10 +90,10 @@ export default async function PageDetailsPage({ params }: { params: Promise<{ id
 
   return (
     <div className="mx-auto max-w-7xl">
-      <a href="/dashboard/pages" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-slate-500 hover:text-primary">
+      <Link href="/dashboard/pages" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-slate-500 hover:text-primary">
         <span className="material-symbols-outlined text-sm">arrow_back</span>
         My Content
-      </a>
+      </Link>
 
       <PageHeaderCard page={page} publicUrl={publicUrl} />
 

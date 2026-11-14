@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/lib/coupons";
 import PricingToggle, { type PricingCardData } from "@/components/PricingToggle";
+import { getBroadcastPlanStorage, storageLabel } from "@/lib/broadcast/plans";
 
 // Plan order matches PLAN_CONFIG's iteration order (starter < growth < pro),
 // used purely to decide upgrade/downgrade CTA state relative to the user's
@@ -101,6 +102,7 @@ function capitalize(value: string) {
 
 export default async function PricingPage() {
   const user = await getCurrentUser();
+  const broadcastStorage = await getBroadcastPlanStorage();
 
   let currentPlanSlug: string | null = null;
   if (user) {
@@ -138,6 +140,7 @@ export default async function PricingPage() {
     const yearlyHref = user ? `/profile/subscription/checkout?plan=${slug}&cycle=yearly` : "/register";
 
     const featuresList = [
+      { label: `${storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage`, enabled: (broadcastStorage[slug] ?? 0) > 0 },
       { label: `${plan.pages} Pages`, enabled: true },
       { label: `${features.productsPerPage} Products per Page`, enabled: true },
       { label: "Product Reorder / Highlight", enabled: features.productReorderHighlight },

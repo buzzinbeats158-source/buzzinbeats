@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/AuthShell";
@@ -12,9 +12,28 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      try {
+        const { data, error } = await createClient().auth.getUser();
+        if (!active) return;
+        if (error || !data.user) { router.replace("/forgot-password"); return; }
+        setReady(true);
+      } catch {
+        if (active) setError("Unable to check your session. Please reload this page and try again.");
+      }
+    }
+    void checkSession();
+    return () => { active = false; };
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || !ready) return;
     if (password !== confirm) {
       setError("Passwords don't match");
       return;
@@ -22,20 +41,23 @@ export default function ResetPasswordPage() {
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    // Supabase's recovery link already established a session via the
-    // callback redirect (see middleware/proxy.ts) — updateUser() here
-    // sets the new password on that session.
-    const { error } = await supabase.auth.updateUser({ password });
-
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
+    try {
+      const supabase = createClient();
+      // verifyOtp(type: "recovery") established this session on the same
+      // origin. Supabase verifies authorization and password policy.
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) { setError(error.message); return; }
+      setPassword("");
+      setConfirm("");
+      setFinished(true);
+      // Password is already saved. A temporary sign-out failure must not
+      // report the password update as failed or invite a duplicate reset.
+      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    } catch {
+      setError("Unable to complete this request. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-
-    router.push("/dashboard");
-    router.refresh();
   }
 
   return (
@@ -45,7 +67,7 @@ export default function ResetPasswordPage() {
           New <span className="text-primary">Password</span>
         </>
       }
-      subheading="Create a strong password for your account."
+      subheading={finished ? "Your password has been updated." : "Create a strong password for your account."}
     >
       <div className="p-8">
         {error && (
@@ -54,7 +76,7 @@ export default function ResetPasswordPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        {finished ? <div role="status" className="space-y-5 text-center"><p className="text-slate-600">Your password has been reset. Sign in using your new password.</p><a href="/login" className="block rounded-xl bg-primary px-6 py-4 font-bold text-white">Back to Login</a></div> : !ready ? <p role="status" className="text-center text-sm text-slate-500">Checking your recovery session…</p> : <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="password">
               New Password
@@ -67,6 +89,7 @@ export default function ResetPasswordPage() {
               placeholder="••••••••"
               autoComplete="new-password"
               required
+              minLength={8}
               autoFocus
             />
           </div>
@@ -94,7 +117,7 @@ export default function ResetPasswordPage() {
             <span>{loading ? "Saving..." : "Reset Password"}</span>
             <span className="material-symbols-outlined text-xl">update</span>
           </button>
-        </form>
+        </form>}
       </div>
     </AuthShell>
   );
