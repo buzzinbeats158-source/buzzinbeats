@@ -1,7 +1,9 @@
 "use client";
+import Image from "next/image";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { publicStorageUrl } from "@/lib/storage";
 import { publicPageUrl } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
 
@@ -37,16 +39,45 @@ export default function CreatePageScreen() {
   const [qrColor, setQrColor] = useState("#000000");
   const [qrSvg, setQrSvg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const reserved = useRef(false);
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [origin, setOrigin] = useState("");
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://buzzinbeats.com";
   const [username, setUsername] = useState("");
+  const applied = useRef<{ color: string; logo?: File; reset: boolean; format: string }>({
+    color: "#000000",
+    reset: false,
+    format: "png",
+  });
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [logo, setLogo] = useState<File>();
+  const [format, setFormat] = useState("png");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const openedFromEditor = useRef(false);
+  const [available, setAvailable] = useState("");
+  useEffect(() => {
+    if (editId || !slug) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/pages?slug=" + encodeURIComponent(slug), { signal: controller.signal });
+        if (!response.ok) throw new Error("Availability check unavailable");
+        const result = await response.json();
+        if (!controller.signal.aborted) setAvailable(result.available ? slug : "!");
+      } catch {
+        if (!controller.signal.aborted) setAvailable("?");
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [slug, editId]);
   const previewTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isEditMode = !!page;
   const urlUsername = page?.public_username ?? username;
 
   useEffect(() => {
-    setOrigin(window.location.origin);
     fetch("/api/me")
       .then((r) => r.json())
       .then((d) => setUsername(d.name ?? ""));
@@ -61,7 +92,8 @@ export default function CreatePageScreen() {
         setTitle(d.title);
         setDescription(d.description ?? "");
         setSlug(d.slug);
-        setQrColor(d.qr_color ?? "#000000");
+        applied.current.color = d.qr_color ?? "#000000";
+        setQrColor(applied.current.color);
         setLoaded(true);
       });
   }, [editId]);
@@ -71,30 +103,37 @@ export default function CreatePageScreen() {
     : "Loading your page address...";
 
   useEffect(() => {
-    if (!slugTouched && title) {
-      setSlug(slugify(title));
-    }
-  }, [title, slugTouched]);
-
-  useEffect(() => {
-    if (!origin || !urlUsername || (!isEditMode && !title)) return;
+    if (!previewOpen || !origin || !urlUsername) return;
+    const controller = new AbortController();
     if (previewTimeout.current) clearTimeout(previewTimeout.current);
     previewTimeout.current = setTimeout(() => {
       const fullUrl = publicPageUrl({ public_username: urlUsername, slug: slug || "..." }, origin);
       fetch("/api/pages/qr-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ url: fullUrl, color: qrColor }),
       })
         .then((r) => r.json())
-        .then((d) => setQrSvg(d.svg))
+        .then((d) => {
+          if (!controller.signal.aborted) setQrSvg(d.svg);
+        })
         .catch(() => {});
     }, 300);
-  }, [slug, qrColor, origin, urlUsername, isEditMode, title]);
+    return () => {
+      controller.abort();
+      if (previewTimeout.current) clearTimeout(previewTimeout.current);
+    };
+  }, [slug, qrColor, origin, urlUsername, previewOpen]);
 
-  async function handlePublish() {
-    if (!title) {
+  async function handleSave() {
+    if (reserved.current || saving) return;
+    if (!title.trim()) {
       setAlert({ type: "error", message: "Please enter a page name." });
+      return;
+    }
+    if (logo && (logo.type !== "image/png" || logo.size > 2097152)) {
+      setAlert({ type: "error", message: "Use a PNG under 2 MB." });
       return;
     }
     setSaving(true);
@@ -114,42 +153,69 @@ export default function CreatePageScreen() {
       if (!data.success) throw new Error(data.message || "Something went wrong");
 
       if (!isEditMode) {
-        router.push(data.redirect_url);
+        reserved.current = true;
+        try {
+          if (qrColor !== "#000000" || logo) await saveQr(data.page_id);
+          const response = await fetch(`/api/pages/${data.page_id}/qr-code?format=${format}`);
+          if (!response.ok) throw new Error();
+          const anchor = document.createElement("a");
+          anchor.href = URL.createObjectURL(await response.blob());
+          anchor.download = `Page${data.page_id}_QR.${format}`;
+          anchor.click();
+          setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+        } catch {
+          router.replace(data.redirect_url + "?qr=retry");
+          return;
+        }
+        router.replace(data.redirect_url);
         return;
       }
-      setAlert({ type: "success", message: "Page updated successfully!" });
+      router.push(data.redirect_url);
     } catch (e) {
       setAlert({ type: "error", message: e instanceof Error ? e.message : "Something went wrong" });
     } finally {
-      setSaving(false);
+      if (!reserved.current) setSaving(false);
     }
   }
 
-  async function handleLogoUpload(file: File) {
-    if (!page) return;
-    const formData = new FormData();
-    formData.set("qr_color", qrColor);
-    formData.set("qr_logo", file);
-    await fetch(`/api/pages/${page.id}/qr-settings`, { method: "POST", body: formData });
+  async function saveQr(id: number) {
+    const body = new FormData();
+    body.set("qr_color", qrColor);
+    if (logo) body.set("qr_logo", logo);
+    else if (reset.current) body.set("reset", "1");
+    const response = await fetch(`/api/pages/${id}/qr-settings`, { method: "POST", body });
+    if (!response.ok) throw new Error("Could not save QR settings.");
   }
-
-  async function handleColorChange(color: string) {
-    setQrColor(color);
-    if (!page) return;
-    const formData = new FormData();
-    formData.set("qr_color", color);
-    await fetch(`/api/pages/${page.id}/qr-settings`, { method: "POST", body: formData });
-  }
-
-  if (!loaded) return <div className="mx-auto max-w-4xl py-12 text-center text-slate-400">Loading...</div>;
+  const reset = useRef(false);
+  const [logoUrl, setLogoUrl] = useState("");
+  useEffect(() => {
+    if (!logo) return;
+    const url = URL.createObjectURL(logo);
+    const frame = requestAnimationFrame(() => setLogoUrl(url));
+    return () => {
+      cancelAnimationFrame(frame);
+      URL.revokeObjectURL(url);
+    };
+  }, [logo]);
+  useEffect(() => {
+    if (loaded && editId && searchParams.get("qr") && !openedFromEditor.current) {
+      const frame = requestAnimationFrame(() => {
+        openedFromEditor.current = true;
+        setPreviewOpen(true);
+        dialog.current?.showModal();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [loaded, editId, searchParams]);
+  if (!loaded) return <div className="mx-auto max-w-2xl py-12 text-center text-slate-400">Loading...</div>;
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-8 flex items-center justify-between">
+    <div className="mx-auto max-w-2xl">
+      <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{isEditMode ? "Edit Page Identity" : "Create New Page"}</h1>
           <p className="text-slate-500">
-            {isEditMode ? "Update your page details and settings." : "Step 1: Set up your new landing page identity."}
+            {isEditMode ? "Update your page details and settings." : "Download your QR now and publish when ready."}
           </p>
         </div>
       </div>
@@ -166,23 +232,26 @@ export default function CreatePageScreen() {
       )}
 
       {/* Page Identity */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="material-symbols-outlined rounded-lg bg-primary/10 p-2 text-primary">fingerprint</span>
-          <div>
-            <h2 className="text-lg font-semibold">Page Identity</h2>
-            <p className="text-xs text-slate-500">Define your public profile presence</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-slate-700">Page Name</label>
+              <label htmlFor="page-name" className="block text-sm font-medium text-slate-700">
+                Page Name
+              </label>
               <span className="text-[10px] text-slate-400">{title.length}/50</span>
             </div>
             <input
+              id="page-name"
               value={title}
-              onChange={(e) => setTitle(e.target.value.slice(0, 50))}
+              onChange={(e) => {
+                const name = e.target.value.slice(0, 50);
+                setTitle(name);
+                if (!slugTouched) {
+                  setAvailable("");
+                  setSlug(slugify(name));
+                }
+              }}
               placeholder="e.g. Summer Tour 2024"
               required
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
@@ -190,10 +259,13 @@ export default function CreatePageScreen() {
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-slate-700">Description</label>
+              <label htmlFor="page-description" className="block text-sm font-medium text-slate-700">
+                Description (optional)
+              </label>
               <span className="text-[10px] text-slate-400">{description.length}/150</span>
             </div>
             <textarea
+              id="page-description"
               value={description}
               onChange={(e) => setDescription(e.target.value.slice(0, 150))}
               placeholder="Tell your audience what this page is about..."
@@ -201,130 +273,179 @@ export default function CreatePageScreen() {
             />
           </div>
         </div>
-      </section>
 
-      <div className="mt-8 flex items-center justify-end gap-4">
-        <button
-          onClick={handlePublish}
-          disabled={saving}
-          className="flex items-center gap-2 rounded-lg bg-primary px-6 py-2 font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary/90 disabled:opacity-70"
-        >
-          <span>{saving ? "Processing..." : isEditMode ? "Save Changes" : "Publish Page"}</span>
-          <span className="material-symbols-outlined text-sm">{isEditMode ? "save" : "rocket_launch"}</span>
-        </button>
-      </div>
-
-      {/* QR & Link Settings */}
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="material-symbols-outlined rounded-lg bg-primary/10 p-2 text-primary">qr_code_2</span>
-          <div>
-            <h2 className="text-lg font-semibold">QR & Link Settings</h2>
-            <p className="text-xs text-slate-500">Customize how people find your content</p>
-          </div>
+        <div className="mt-4 text-sm">
+          <label>
+            Permanent URL slug
+            <input
+              className="mt-1 w-full rounded-lg border border-slate-200 p-2"
+              maxLength={editId ? undefined : 100}
+              readOnly={!!editId}
+              value={slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setAvailable("");
+                setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"));
+              }}
+            />
+          </label>
+          <p className="break-all text-primary">{previewUrl}</p>
+          <p className="text-xs text-slate-600">
+            This address cannot change after creation, even if you rename your account.
+          </p>
+          <p aria-live="polite">
+            {available === "?"
+              ? "We’ll check the address when you create the page."
+              : available === "!"
+                ? "Address reserved. Choose another slug."
+                : available && available === slug
+                  ? "Address available"
+                  : ""}
+          </p>
         </div>
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-slate-700">Custom URL Slug</label>
-              <div className="flex items-center">
-                <span className="rounded-l-lg border border-r-0 border-slate-200 bg-slate-100 px-4 py-2.5 text-sm text-slate-500">
-                  {origin.replace(/^https?:\/\//, "")}/{urlUsername}/
-                </span>
-                <input
-                  value={slug}
-                  readOnly={!!editId}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setSlug(e.target.value);
-                  }}
-                  placeholder="your-custom-url"
-                  className="flex-1 rounded-r-lg border border-slate-200 bg-slate-50 px-4 py-2.5 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
+        <div className="my-4 flex items-center gap-3 border-y border-slate-100 py-3">
+          <span className="material-symbols-outlined">qr_code_2</span> QR Code
+          <button
+            className="ml-auto font-bold text-primary"
+            onClick={() => {
+              setPreviewOpen(true);
+              dialog.current?.showModal();
+            }}
+          >
+            Customize
+          </button>
+        </div>
+        <dialog
+          onClose={() => {
+            setPreviewOpen(false);
+            const saved = applied.current;
+            setQrColor(saved.color);
+            setLogo(saved.logo);
+            setFormat(saved.format);
+            reset.current = saved.reset;
+            const input = document.getElementById("qr-logo") as HTMLInputElement;
+            input.value = "";
+          }}
+          ref={dialog}
+          className="fixed m-auto w-96 max-w-[95vw] rounded-xl p-5 backdrop:bg-black/40"
+        >
+          <form
+            className="grid gap-4 text-sm"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                if (logo && (logo.type !== "image/png" || logo.size > 2097152)) {
+                  window.alert("Use a PNG under 2 MB.");
+                  return;
+                }
+                if (page) {
+                  await saveQr(page.id);
+                  router.refresh();
+                }
+                applied.current = { color: qrColor, logo, format, reset: reset.current };
+                dialog.current?.close();
+              } catch {
+                window.alert("QR settings could not be saved. Please retry.");
+              }
+            }}
+          >
+            <h2 className="font-bold">{page ? "Customize QR Code" : "Provisional QR preview"}</h2>
+            <div className="relative mx-auto size-44 [&_svg]:size-full [&>div]:size-full">
+              {qrSvg && (
+                <Image
+                  unoptimized
+                  width={176}
+                  height={176}
+                  className="size-full"
+                  alt="QR preview"
+                  src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrSvg)}
                 />
-              </div>
-              <p className="text-xs text-slate-400">
-                {editId
-                  ? "This address is permanently locked to protect shared links and QR codes."
-                  : "Choose your address carefully. It is permanently locked when you create the page, even if you later change your name."}
-              </p>
+              )}
+              {!logo && page?.qr_logo_path && !reset.current && (
+                <Image
+                  unoptimized
+                  width={35}
+                  height={35}
+                  alt="Existing logo"
+                  className="absolute left-[40%] top-[40%] size-1/5"
+                  src={publicStorageUrl(page.qr_logo_path)!}
+                />
+              )}
+              {logo && logoUrl && (
+                <Image
+                  unoptimized
+                  width={35}
+                  height={35}
+                  alt="Logo"
+                  className="absolute left-[40%] top-[40%] size-1/5"
+                  src={logoUrl}
+                />
+              )}
             </div>
-
-            <div className={`grid grid-cols-2 gap-4 ${isEditMode ? "" : "pointer-events-none opacity-50"}`}>
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-slate-700">QR Accent Color</label>
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
-                  <input
-                    type="color"
-                    value={qrColor}
-                    onChange={(e) => handleColorChange(e.target.value)}
-                    className="h-8 w-12 cursor-pointer rounded border border-slate-200"
-                  />
-                  <span className="font-mono text-sm uppercase text-slate-600">{qrColor}</span>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-slate-700">Center Logo</label>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 transition-colors hover:border-primary">
-                  <span className="material-symbols-outlined text-sm">upload</span>
-                  <span className="text-sm">Upload PNG</span>
-                  <input
-                    type="file"
-                    accept="image/png"
-                    className="hidden"
-                    onChange={(e) => e.target.files?.[0] && handleLogoUpload(e.target.files[0])}
-                  />
-                </label>
-              </div>
-            </div>
-            {!isEditMode && (
-              <p className="text-xs font-medium text-orange-500">* Visual customization available after creating the page.</p>
-            )}
-          </div>
-
-          {/* Live Preview */}
-          <div className="flex flex-col items-center justify-center rounded-xl border border-slate-100 bg-slate-50 p-6">
-            <p className="mb-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Live Link Preview</p>
-            {qrSvg ? (
-              <div
-                className="mb-3 flex h-[136px] w-[136px] items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-white p-2 shadow-md"
-                dangerouslySetInnerHTML={{ __html: qrSvg.replace("<svg", '<svg width="120" height="120"') }}
+            <p className="text-xs text-slate-500">Light colors print in black for scan contrast.</p>
+            <label>
+              QR accent color <input type="color" value={qrColor} onChange={(e) => setQrColor(e.target.value)} />
+            </label>
+            <label>
+              Center logo (PNG, up to 2 MB){" "}
+              <input
+                id="qr-logo"
+                type="file"
+                accept="image/png"
+                onChange={(e) => {
+                  reset.current = false;
+                  setLogo(e.target.files?.[0]);
+                }}
               />
-            ) : (
-              <div className="mb-3 flex h-[136px] w-[136px] items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-white p-2 shadow-md">
-                <span className="material-symbols-outlined text-6xl text-slate-300">qr_code_2</span>
-              </div>
-            )}
-            <div className="mb-6 flex w-full items-center gap-2 overflow-hidden rounded-lg border border-slate-200 bg-white/50 p-1.5">
-              <span className="flex-1 truncate px-1 text-[10px] font-medium text-primary">{previewUrl}</span>
-            </div>
-            <a
-              href={isEditMode ? `/api/pages/${page!.id}/qr-code` : "#"}
-              className={`flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-white shadow-sm transition-all ${
-                isEditMode ? "" : "pointer-events-none opacity-50"
-              }`}
+            </label>
+            <label>
+              Download format{" "}
+              <select value={format} onChange={(e) => setFormat(e.target.value)}>
+                <option value="png">PNG</option>
+                <option value="svg">SVG</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const input = document.getElementById("qr-logo") as HTMLInputElement;
+                input.value = "";
+                setLogo(undefined);
+                reset.current = true;
+                setFormat("png");
+                setQrColor("#000000");
+              }}
             >
-              <span className="material-symbols-outlined text-lg">download</span>
-              Download QR
-            </a>
-          </div>
-        </div>
-      </section>
-
-      <div className="mt-8 flex items-center justify-end gap-4">
-        {isEditMode && (
-          <div className="mr-auto"><DeletePageButton pageId={page!.id} title={page!.title} /></div>
+              Reset to Default
+            </button>
+            <button className="rounded-lg bg-primary p-3 font-bold text-white">Apply Customization</button>
+            {page && (
+              <a className="text-center font-bold text-primary" href={`/api/pages/${page.id}/qr-code?format=${format}`}>
+                Download saved QR ({format.toUpperCase()})
+              </a>
+            )}
+            <button type="button" onClick={() => dialog.current?.close()}>
+              Close
+            </button>
+          </form>
+        </dialog>
+        {!editId && slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && (
+          <p className="mb-2 text-xs text-red-600">Use letters and numbers separated by single hyphens.</p>
         )}
-        <a
-          href={isEditMode ? `/dashboard/pages/${page!.id}` : "#"}
-          className={`flex items-center gap-2 rounded-lg px-6 py-2 font-semibold transition-all ${
-            isEditMode ? "bg-primary text-white shadow-lg shadow-primary/20 hover:bg-primary/90" : "pointer-events-none bg-slate-200 text-slate-400"
-          }`}
+        <button
+          disabled={saving || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && available === "!")}
+          onClick={handleSave}
+          className="w-full rounded-lg bg-primary p-3 font-bold text-white disabled:opacity-60"
         >
-          <span>{isEditMode ? "Manage Content" : "Next Step"}</span>
-          <span className="material-symbols-outlined text-sm">arrow_forward</span>
-        </a>
-      </div>
-
+          {saving ? "Saving…" : page ? "Save Changes" : "Create Page & Download QR"}
+        </button>
+        {page && (
+          <div className="mt-4 flex justify-between">
+            <DeletePageButton pageId={page.id} title={page.title} />
+            <a href={`/dashboard/pages/${page.id}`}>Manage Content</a>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

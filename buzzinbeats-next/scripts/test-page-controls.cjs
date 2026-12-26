@@ -15,7 +15,7 @@ function loadModule(file, dependencies) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, {
-    exports, Date, URL, Promise,
+    exports, Date, URL, Promise, Response, process:{env:{}},
     require(name) {
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name === "react" || name === "react/jsx-runtime") return require(name);
@@ -30,7 +30,7 @@ function fixture(user = { id: 1 }) {
   const invalidated = [];
   const db = {
     row,
-    async rpc() { return { data: { ...row, is_published: true } }; },
+    async rpc() { return { data: { ...row } }; },
     from() {
       let changes;
       const filters = [];
@@ -38,7 +38,7 @@ function fixture(user = { id: 1 }) {
         update(values) { changes = values; return query; },
         eq(key, value) { filters.push((r) => String(r[key]) === String(value)); return query; },
         is(key, value) { filters.push((r) => r[key] === value); return query; },
-        select() { return query; },
+        select() { return query; }, limit(){return query;},
         async maybeSingle() {
           if (!filters.every((f) => f(row))) return { data: null };
           if (changes) Object.assign(row, changes);
@@ -49,6 +49,8 @@ function fixture(user = { id: 1 }) {
     },
   };
   const dependencies = {
+    "@/lib/data/features": {requireFeature: async()=>{},activeSubscription:async()=>null},
+    "./subscription-plans":{getPlanConfig:async()=>({starter:{pages:2}})},
     "next/cache": { revalidatePath: (p) => invalidated.push(p) },
     "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
     "@/lib/data/current-user": { getCurrentUser: async () => user },
@@ -57,43 +59,38 @@ function fixture(user = { id: 1 }) {
   return { row, db, dependencies, invalidated };
 }
 
-test("Publish Page creation returns success only when the page is published", async () => {
-  const f = fixture();
-  const api = loadModule("src/app/api/pages/route.ts", f.dependencies);
-  const request = { formData: async () => new Map([["title", "Rank Pulse"], ["description", "Exam prep"]]) };
-  let result = await api.POST(request);
-  assert.equal(result.status, 200);
-  assert.equal(result.body.is_published, true);
-  f.db.rpc = async () => ({ data: { ...f.row, is_published: false } });
-  result = await api.POST(request);
-  assert.equal(result.status, 500);
-  assert.equal(result.body.success, false);
-  assert.match(result.body.message, /could not be published/);
+test("creation returns the reserved draft and opens its editor", async () => {
+  const f=fixture();
+  const actions=loadModule("src/lib/data/pages.ts",f.dependencies);
+  const api=loadModule("src/app/api/pages/route.ts",{
+    ...f.dependencies,
+    "@/lib/data/pages":actions,
+    "@/lib/supabase/admin":{},
+  });
+  const response=await api.POST({formData:async()=>new Map([["title","Rank Pulse"],["slug","rank-pulse"]])});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.is_published,false);
+  assert.equal(data.redirect_url,"/dashboard/pages/86");
 });
 
-test("creation retries a slug collision and still verifies publication", async () => {
-  const f = fixture();
-  const calls = [];
-  f.db.rpc = async (_, args) => {
-    calls.push(args);
-    return calls.length === 1 ? { error: { code: "23505" } } : { data: { ...f.row, slug: args.p_slug, is_published: true } };
-  };
-  const api = loadModule("src/app/api/pages/route.ts", f.dependencies);
-  const result = await api.POST({ formData: async () => new Map([["title", "Rank Pulse"]]) });
-  assert.equal(result.status, 200);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].p_slug, "rank-pulse");
-  assert.match(calls[1].p_slug, /^rank-pulse-.+/);
-  assert.equal(calls[1].p_user_id, 1);
+test("address conflicts reject the requested slug without silently generating a different URL",async()=>{
+  const f=fixture();
+  const calls=[];
+  f.db.rpc=async (_,args)=>{calls.push(args);return {error:{code:"23505"}}};
+  const actions=loadModule("src/lib/data/pages.ts",f.dependencies);
+  await assert.rejects(actions.createPageAction(new Map([["title","Rank Pulse"],["slug","my-address"]])),/reserved/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].p_slug,"my-address");
 });
 
-test("the alternate creation action also rejects an unpublished result", async () => {
-  const f = fixture();
-  const actions = loadModule("src/lib/data/pages.ts", f.dependencies);
-  const form = new Map([["title", "Rank Pulse"]]);
-  assert.equal((await actions.createPageAction(form)).is_published, true);
-  f.db.rpc = async () => ({ data: { ...f.row, is_published: false } });
-  await assert.rejects(actions.createPageAction(form), /could not be published/);
+test("mixed content can share IDs and append new items after a saved order",()=>{
+  const {arrange,placement}=loadModule("src/lib/page-layout.ts",{});
+  const layout={mode:"Mixed",hidden:[],order:["2-1","0-1","1-1"],compact:[],wide:["2-1"]};
+  const rows=arrange([[{id:1},{id:2}],[{id:1}],[{id:1}]],layout);
+  assert.equal(rows.map(r=>r.key).join(","),"2-1,0-1,1-1,0-2");
+  assert.match(placement(layout,"2-1"),/col-span-2/);
+  assert.doesNotMatch(placement(layout,"0-1"),/col-span-2/);
 });
 
 test("publish, draft and republish preserve the URL and refresh the list and editor", async () => {
@@ -158,8 +155,8 @@ test("publication controls show the current state and offer the opposite action"
   assert.match(draft, /Publish Page/);
 });
 
-test("publication is available in both views, while deletion is restricted to the editor", () => {
-  const navigation = { useRouter: () => ({ refresh() {}, push() {} }) };
+test("publication is available in both views, and QR actions are available from the editor", () => {
+  const navigation = {useSearchParams:()=>new URLSearchParams(), useRouter: () => ({ refresh() {}, push() {} }) };
   const publication = loadModule("src/components/PagePublicationButton.tsx", {
     "next/navigation": navigation,
     "@/lib/data/pages": { togglePublishAction() {} },
@@ -167,6 +164,8 @@ test("publication is available in both views, while deletion is restricted to th
   const deletion = loadModule("src/components/DeletePageButton.tsx", { "next/navigation": navigation });
   const urls = loadModule("src/lib/public-page-url.ts", {});
   const dependencies = {
+    "next/navigation":navigation,
+    "next/image":{default:({alt})=>React.createElement("img",{alt})},
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "@/lib/public-page-url": urls,
     "@/components/PagePublicationButton": publication,
@@ -175,13 +174,14 @@ test("publication is available in both views, while deletion is restricted to th
   const Header = loadModule("src/components/PageHeaderCard.tsx", dependencies).default;
   const Table = loadModule("src/components/PagesTable.tsx", dependencies).default;
   for (const isPublished of [true, false]) {
-    const page = { ...fixture().row, page_id: "P086", serial_number: 86, is_published: isPublished, status: "active", description: "Exam prep", qrVersion: "1", productsCount: 0, redirectLinksCount: 0, digitalProductsCount: 0 };
-    const header = renderToStaticMarkup(React.createElement(Header, { page, publicUrl: urls.publicPageUrl(page, "https://buzzinbeats.com") }));
-    const table = renderToStaticMarkup(React.createElement(Table, { pages: [page], planLimit: 10, initialActiveCount: 1 }));
+    const page = { ...fixture().row, page_id: "P086", serial_number: 86, is_published: isPublished, status: "active", description: "Exam prep", disconnected:[],healthy:0,qrVersion: "1", productsCount: 0, redirectLinksCount: 0, digitalProductsCount: 0 };
+    const header = renderToStaticMarkup(React.createElement(Header, { flags:{create:true},page, publicUrl: urls.publicPageUrl(page, "https://buzzinbeats.com") }));
+    const table = renderToStaticMarkup(React.createElement(Table, { flags:{create:true},pages: [page], planLimit: 10, initialActiveCount: 1 }));
     for (const markup of [header, table]) {
       assert.match(markup, isPublished ? /Move to Draft/ : /Publish Page/);
     }
-    assert.match(header, /Delete Page/);
+    assert.match(header, /Page Settings/);
+    assert.match(header,/Download QR/);
     assert.doesNotMatch(table, /Delete Page/);
     assert.equal(table.includes('href="/growpro/rank-pulse"'), isPublished);
   }

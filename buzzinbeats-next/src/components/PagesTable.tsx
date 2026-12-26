@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { publicPagePath } from "@/lib/public-page-url";
 import PagePublicationButton from "@/components/PagePublicationButton";
 
@@ -18,10 +18,13 @@ type PageRow = {
   productsCount: number;
   redirectLinksCount: number;
   digitalProductsCount: number;
-  qrVersion: string;
+  disconnected: string[];
+  healthy: number;
 };
 
 export default function PagesTable({
+  monitor,
+  showProducts,
   pages,
   planLimit,
   initialActiveCount,
@@ -29,6 +32,8 @@ export default function PagesTable({
   activateAll,
   deactivateAll,
 }: {
+  monitor: boolean;
+  showProducts: boolean;
   pages: PageRow[];
   planLimit: number;
   initialActiveCount: number;
@@ -45,11 +50,40 @@ export default function PagesTable({
   const [pending, startTransition] = useTransition();
   const [bulkPending, setBulkPending] = useState<"activate" | "deactivate" | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return pages;
-    return pages.filter((p) => p.title.toLowerCase().includes(q) || (p.page_id ?? "").toLowerCase().includes(q));
-  }, [search, pages]);
+  const [issuesOnly, setIssuesOnly] = useState(false);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [sort, setSort] = useState({ key: "", direction: 1 });
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("pages.hidden") || "[]");
+      if (Array.isArray(saved)) setHidden(saved);
+    } catch { /* Storage is optional. */ }
+  }, []);
+
+  function toggleColumn(key: string) {
+    const next = hidden.includes(key) ? hidden.filter(item => item !== key) : [...hidden, key];
+    setHidden(next);
+    try { localStorage.setItem("pages.hidden", JSON.stringify(next)); } catch { /* Session only */ }
+  }
+
+  const columns = [
+    { key: "number", label: "Page No", value: (p: PageRow) => p.page_id ?? String(p.serial_number ?? p.id) },
+    { key: "title", label: "Page Title", value: (p: PageRow) => p.title },
+    { key: "content", label: "Content", value: (p: PageRow) => p.productsCount + p.redirectLinksCount + p.digitalProductsCount },
+    ...(showProducts ? [{ key: "products", label: "Products", value: (p: PageRow) => p.productsCount }] : []),
+    ...(monitor ? [{ key: "links", label: "Product links", value: (p: PageRow) => p.disconnected.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
+    { key: "status", label: "Status", value: (p: PageRow) => statuses[p.id] },
+  ];
+  const visible = columns.filter(c => !hidden.includes(c.key));
+  const selected = visible.find(c => c.key === sort.key);
+  const issues = pages.filter(p => p.disconnected.length);
+  const q = search.trim().toLowerCase();
+  const filtered = (issuesOnly ? issues : pages).filter(p =>
+    p.title.toLowerCase().includes(q) || (p.page_id ?? "").toLowerCase().includes(q));
+  if (selected) {
+    filtered.sort((a, b) => sort.direction * String(selected.value(a)).localeCompare(
+      String(selected.value(b)), undefined, { numeric: true, sensitivity: "base" }));
+  }
 
   function handleToggle(page: PageRow, checked: boolean) {
     const prevStatus = statuses[page.id];
@@ -144,6 +178,14 @@ export default function PagesTable({
       )}
 
       <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm">
+        {monitor && <div className="flex flex-wrap gap-5 border-b border-gray-100 px-6 text-sm font-bold">
+          {["All pages", "Pages with disconnected links"].map((label, index) => (
+            <button key={label} aria-pressed={issuesOnly === Boolean(index)} onClick={() => setIssuesOnly(Boolean(index))}
+              className="border-b-2 border-transparent py-4 text-gray-600 aria-pressed:border-primary aria-pressed:text-primary">
+              {label} <span className={index && issues.length ? "rounded-full bg-red-100 px-2 text-red-700" : "text-gray-500"}>{index ? issues.length : pages.length}</span>
+            </button>
+          ))}
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-50 bg-gray-50/50 p-6">
           <div className="relative w-72">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-xl text-gray-400">search</span>
@@ -155,7 +197,18 @@ export default function PagesTable({
               type="text"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button popoverTarget="page-columns" className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-bold">
+              <span className="material-symbols-outlined">view_column</span> Columns
+            </button>
+            <div id="page-columns" popover="auto" className="m-auto rounded-xl border border-gray-200 p-5 shadow-xl">
+              <strong>Visible columns</strong>
+              {columns.map(c => <label key={c.key} className="flex gap-3 py-1.5 text-sm">
+                <input type="checkbox" checked={!hidden.includes(c.key)} disabled={visible.length === 1 && visible[0] === c}
+                  onChange={() => toggleColumn(c.key)} />{c.label}
+              </label>)}
+              <button className="font-bold text-primary" onClick={e => e.currentTarget.parentElement?.hidePopover()}>Done</button>
+            </div>
             <button
               onClick={handleActivateAll}
               disabled={planLimit === 0 || bulkPending !== null}
@@ -179,12 +232,15 @@ export default function PagesTable({
           <table className="w-full text-left">
             <thead>
               <tr className="bg-gray-50/50 text-xs font-bold uppercase tracking-wider text-gray-500">
-                <th className="w-16 px-6 py-4 text-center">Page No</th>
-                <th className="px-6 py-4">Page Title</th>
-                <th className="px-6 py-4">Content</th>
-                <th className="px-6 py-4">QR Code</th>
-                <th className="px-6 py-4 text-right">Actions</th>
-                <th className="px-6 py-4 text-center">Status</th>
+                {visible.map(c => (
+                  <th key={c.key} className="px-4 py-4" aria-sort={selected !== c ? "none" : sort.direction === 1 ? "ascending" : "descending"}>
+                    <button className="whitespace-nowrap uppercase hover:text-primary" onClick={() =>
+                      setSort({key: c.key, direction: selected === c ? -sort.direction : 1})}>
+                      {c.label} {selected !== c ? "↕" : sort.direction === 1 ? "↑" : "↓"}
+                    </button>
+                  </th>
+                ))}
+                <th className="px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -193,54 +249,53 @@ export default function PagesTable({
                 const publicHref = publicPagePath(page);
                 return (
                   <tr key={page.id} className="group transition-colors hover:bg-orange-50/30">
-                    <td className="px-6 py-5 text-center text-sm font-bold text-gray-400">
-                      {page.page_id ?? `P${page.serial_number ?? page.id}`}
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-gray-800">{page.title}</span>
-                        <span className="text-xs font-medium text-primary/60">
-                          {(page.description ?? "").length > 30 ? `${page.description!.slice(0, 30)}…` : page.description}
+                    {visible.map(({key}) => (
+                      <td key={key} className="px-4 py-4 text-sm text-slate-700">
+                        {key === "number" && (page.page_id ?? `P${page.serial_number ?? page.id}`)}
+                        {key === "title" && <a className="font-bold hover:text-primary" href={`/dashboard/pages/${page.id}`}>{page.title}</a>}
+                        {key === "content" && <span className="text-xs">{[
+                          showProducts && page.productsCount && "Products",
+                          page.redirectLinksCount && `${page.redirectLinksCount} redirects`,
+                          page.digitalProductsCount && `${page.digitalProductsCount} digital`,
+                        ].filter(Boolean).join(" · ") || "—"}</span>}
+                        {key === "products" && page.productsCount}
+                        {key === "links" && (page.disconnected.length ?
+                          <details className="text-xs text-red-700">
+                            <summary className="cursor-pointer font-bold">{page.disconnected.length} disconnected</summary>
+                            {page.disconnected.map((title, i) => <div key={i}>{title}</div>)}
+                          </details> : !page.productsCount ? "—" : page.healthy === page.productsCount ?
+                          <span className="text-green-700">Active</span> : "Unverified")}
+                        {key === "status" && <div className="flex items-center gap-2">
+                        <label className="relative inline-flex cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox" aria-label={`Activate ${page.title}`}
+                            className="peer sr-only"
+                            checked={status === "active"}
+                            disabled={pending}
+                            onChange={(e) => handleToggle(page, e.target.checked)}
+                          />
+                          <div className="h-6 w-11 rounded-full bg-red-500 shadow-sm transition-all after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-green-500 peer-checked:after:translate-x-full" />
+                        </label>
+                        <span className={`text-xs font-semibold ${status === "active" ? "text-green-600" : "text-red-500"}`}>
+                          {status === "active" ? "Active" : "Inactive"}
                         </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex flex-col gap-0.5 text-xs font-bold text-gray-600">
-                        <span className="flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px] text-primary">inventory_2</span>
-                          {page.productsCount} products
-                        </span>
-                        {page.redirectLinksCount > 0 && (
-                          <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[13px] text-primary">open_in_new</span>
-                            {page.redirectLinksCount} redirects
-                          </span>
-                        )}
-                        {page.digitalProductsCount > 0 && (
-                          <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[13px] text-primary">cloud_download</span>
-                            {page.digitalProductsCount} digital
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex-shrink-0 rounded border border-slate-200 bg-white p-1 shadow-sm">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={`/api/pages/${page.id}/qr-code?v=${page.qrVersion}`} className="h-8 w-8" alt="QR" />
-                        </div>
+                        </div>}
+                      </td>
+                    ))}
+                    <td className="px-4 py-4 text-right">
+                      <button popoverTarget={`actions-${page.id}`} aria-label={`More actions for ${page.title}`}
+                        className="rounded-lg border border-orange-200 px-3 py-1 font-bold text-orange-600 hover:bg-orange-50">•••</button>
+                      <div popover="auto" id={`actions-${page.id}`} className="m-auto rounded-xl border border-orange-100 p-4 shadow-xl">
+                        <div className="flex flex-col items-start gap-2">
+                          <strong className="max-w-56 truncate">{page.title}</strong>
                         <a
                           href={`/api/pages/${page.id}/qr-code`}
                           className="download-qr-png flex w-fit items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-600 transition-colors hover:bg-orange-100"
                         >
                           <span className="material-symbols-outlined text-sm">download</span>
-                          Download
+                          Download QR
                         </a>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="flex flex-wrap items-center justify-end gap-2">
+
                         {page.is_published && <a
                           href={publicHref}
                           target="_blank"
@@ -258,24 +313,8 @@ export default function PagesTable({
                           <span className="material-symbols-outlined text-sm">tune</span>
                           Continue Editing
                         </a>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5 text-center">
-                      <div className="flex flex-col items-center gap-1.5">
-                        <label className="relative inline-flex cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox"
-                            className="peer sr-only"
-                            checked={status === "active"}
-                            disabled={pending}
-                            onChange={(e) => handleToggle(page, e.target.checked)}
-                          />
-                          <div className="h-6 w-11 rounded-full bg-red-500 shadow-sm transition-all after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-green-500 peer-checked:after:translate-x-full" />
-                        </label>
-                        <span className={`text-xs font-semibold ${status === "active" ? "text-green-600" : "text-red-500"}`}>
-                          {status === "active" ? "Active" : "Inactive"}
-                        </span>
                         <PagePublicationButton pageId={page.id} isPublished={page.is_published} />
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -283,8 +322,8 @@ export default function PagesTable({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-10 text-center text-gray-500">
-                    {pages.length === 0 ? "No pages found. Create one to get started!" : "No pages match your search."}
+                  <td colSpan={visible.length + 1} className="px-6 py-10 text-center text-gray-500">
+                    {pages.length === 0 ? "No pages found. Create one to get started!" : issuesOnly && !q ? "No pages with disconnected links." : "No pages match your search."}
                   </td>
                 </tr>
               )}

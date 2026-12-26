@@ -115,7 +115,7 @@ test("new addresses resolve independently, even when another account takes the o
 
 test("saved addresses still enforce publication, deletion, status and subscription gates", async () => {
   for (const [patch, expected] of [
-    [{ is_published: false }, "not_found"],
+    [{ is_published: false }, "draft"],
     [{ deleted_at: "2026-01-01" }, "not_found"],
     [{ status: "inactive" }, "inactive"],
   ]) {
@@ -131,6 +131,7 @@ test("saved addresses still enforce publication, deletion, status and subscripti
 test("address segments round-trip spaces, Unicode, percent signs, slashes and punctuation", () => {
   const page = { public_username: "Café 100% / A&B?#", slug: "summer-menu" };
   const url = new URL(urls.publicPageUrl(page, "https://buzzinbeats.com/"));
+  assert.equal(urls.publicPageUrl(page,"http://localhost:3000"),url.href);
   const segments = url.pathname.split("/").slice(1).map(decodeURIComponent);
   assert.equal(segments.length, 2);
   assert.equal(segments[0], page.public_username);

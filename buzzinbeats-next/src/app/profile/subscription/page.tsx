@@ -1,12 +1,15 @@
+import { customerFeatures } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
-import { PLAN_CONFIG } from "@/lib/coupons";
+import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { getBroadcastPlanStorage, storageLabel } from "@/lib/broadcast/plans";
 
 export default async function SubscriptionSettingsPage() {
+  const PLAN_CONFIG = await getPlanConfig();
   const user = await getCurrentUser();
   const supabase = await createClient();
-  const broadcastStorage = await getBroadcastPlanStorage();
+  const { broadcast } = await customerFeatures();
+  const broadcastStorage = broadcast ? await getBroadcastPlanStorage() : {};
 
   const [{ data: subscription }, { data: scheduledSubscription }, { count: pageCount }] = await Promise.all([
     supabase.from("subscriptions").select("*").eq("user_id", user!.id).eq("status", "active").maybeSingle(),
@@ -27,10 +30,10 @@ export default async function SubscriptionSettingsPage() {
     <div>
       <h1 className="mb-2 text-2xl font-extrabold tracking-tight text-slate-900">Subscription & Billing</h1>
       <p className="mb-8 text-slate-500">Your current plan and billing status.</p>
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-white p-5">
+      {broadcast && <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-white p-5">
         <div><p className="font-bold text-slate-800">Broadcast media library</p><p className="mt-1 text-sm text-slate-500">{storageLabel(broadcastStorage[subscription?.plan ?? (user!.bypass_subscription ? "pro" : "")] ?? 0)} storage included with your current plan.</p></div>
         <a href="/dashboard/broadcast" className="text-sm font-bold text-primary">Open Broadcast →</a>
-      </div>
+      </div>}
 
       {scheduledSubscription && (
         <div className="mb-8 flex items-start gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-5">
@@ -199,7 +202,7 @@ export default async function SubscriptionSettingsPage() {
                   <span className="text-xs font-medium text-slate-400"> /mo</span>
                 </p>
                 <p className="mt-2 text-xs text-slate-500">Up to {p.pages} pages</p>
-                <p className="mt-1 text-xs text-slate-500">{storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage</p>
+                {broadcast && <p className="mt-1 text-xs text-slate-500">{storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage</p>}
               </a>
             ))}
           </div>

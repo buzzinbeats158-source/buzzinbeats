@@ -16,10 +16,7 @@ import { getPrivateSignedUrl } from "@/lib/storage/r2";
  * migrated. Same 15-minute expiry and access_token-gated authorization
  * either way.
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const accessToken = request.nextUrl.searchParams.get("token");
   const supabase = createAdminClient();
@@ -39,10 +36,28 @@ export async function GET(
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
 
+  // Existing paid orders keep their access even after a page returns to draft.
+  if (Number(product.price) === 0 && product.page_id) {
+    const { data: page } = await supabase
+      .from("pages")
+      .select("content_layout")
+      .eq("id", product.page_id)
+      .eq("user_id", product.user_id)
+      .eq("status", "active")
+      .eq("is_published", true)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!page || page.content_layout?.hidden?.includes("2-" + product.id)) {
+      return NextResponse.json({ message: "Not found" }, { status: 404 });
+    }
+  }
   const isPaid = Number(product.price) > 0 && accessToken;
 
   await Promise.all([
-    supabase.from("digital_products").update({ clicks: (product.clicks ?? 0) + 1 }).eq("id", product.id),
+    supabase
+      .from("digital_products")
+      .update({ clicks: (product.clicks ?? 0) + 1 })
+      .eq("id", product.id),
     supabase.from("analytics_events").insert({
       user_id: product.user_id,
       page_id: product.page_id,

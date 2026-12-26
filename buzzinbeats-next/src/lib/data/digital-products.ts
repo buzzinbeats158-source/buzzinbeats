@@ -1,4 +1,5 @@
 "use server";
+import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -8,6 +9,7 @@ import { uploadPublicObject, uploadPrivateObject, deletePrivateObject } from "@/
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
 
 export async function createDigitalProductAction(formData: FormData) {
+  await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -16,6 +18,7 @@ export async function createDigitalProductAction(formData: FormData) {
   const description = normalizeDescriptionToHtml((formData.get("description") as string) || null) || null;
   const priceRaw = formData.get("price") as string;
   const price = priceRaw ? Number(priceRaw) : 0;
+  if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid non-negative price.");
   const coverFile = formData.get("cover_image") as File | null;
   const file = formData.get("file") as File | null;
 
@@ -66,6 +69,7 @@ export async function createDigitalProductAction(formData: FormData) {
 }
 
 export async function updateDigitalProductAction(formData: FormData) {
+  await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -75,6 +79,7 @@ export async function updateDigitalProductAction(formData: FormData) {
   const description = normalizeDescriptionToHtml((formData.get("description") as string) || null) || null;
   const priceRaw = formData.get("price") as string;
   const price = priceRaw ? Number(priceRaw) : 0;
+  if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid non-negative price.");
   const coverFile = formData.get("cover_image") as File | null;
   const file = formData.get("file") as File | null; // optional — replaces the sold file
 
@@ -126,6 +131,7 @@ export async function updateDigitalProductAction(formData: FormData) {
 }
 
 export async function deleteDigitalProductAction(id: number, pageId: number) {
+  await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 

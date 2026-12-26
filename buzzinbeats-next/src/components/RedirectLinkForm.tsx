@@ -40,12 +40,13 @@ export default function RedirectLinkForm({
     const formData = new FormData(form);
     formData.set("page_id", String(pageId));
     try {
-      if (editing) {
+      if (editing?.id) {
         formData.set("id", String(editing.id));
         await updateAction(formData);
         onCancelEdit();
       } else {
         await createAction(formData);
+        if (editing) onCancelEdit();
         form.reset();
         setResetCount((n) => n + 1);
       }
@@ -63,41 +64,74 @@ export default function RedirectLinkForm({
       className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
     >
       <p className="mb-1 text-xs text-slate-500">Send visitors to another website or landing page.</p>
-      <input name="title" defaultValue={editing?.title ?? ""} placeholder="Title" required className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       <input
+        aria-label="Destination URL"
         name="destination_url"
         defaultValue={editing?.destination_url ?? ""}
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const title = input.form?.elements.namedItem("title") as HTMLInputElement | null;
+          if (!title || (title.value && title.value !== title.dataset.suggestion)) return;
+          const suggestion =
+            input.value && input.validity.valid && URL.canParse(input.value)
+              ? new URL(input.value).hostname.replace(/^www\./, "")
+              : "";
+          title.value = suggestion;
+          title.dataset.suggestion = suggestion;
+        }}
         placeholder="Destination URL"
         required
+        pattern="https?://.+"
         type="url"
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
       />
-      <RichTextEditor name="description" defaultValue={editing?.description ?? ""} placeholder="Description" />
       <input
-        name="button_text"
-        defaultValue={editing?.button_text ?? ""}
-        placeholder="Button text (default: Visit)"
+        aria-label="Link title"
+        onFocus={(event) => {
+          const input = event.currentTarget;
+          if (input.value && input.value === input.dataset.suggestion) input.select();
+        }}
+        onInput={(event) => {
+          delete event.currentTarget.dataset.suggestion;
+        }}
+        name="title"
+        defaultValue={editing?.title ?? ""}
+        placeholder="Title"
+        required
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
       />
-      <label className="flex items-center gap-2 text-xs font-bold text-slate-500">
-        <input type="checkbox" name="open_in_new_tab" defaultChecked={editing?.open_in_new_tab ?? true} /> Open in new tab
-      </label>
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-sm font-bold text-primary">Additional Details</summary>
+        <RichTextEditor name="description" defaultValue={editing?.description ?? ""} placeholder="Description" />
+        <input
+          name="button_text"
+          defaultValue={editing?.button_text ?? ""}
+          placeholder="Button text (default: Visit)"
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        <label className="flex items-center gap-2 text-xs font-bold text-slate-500">
+          <input type="checkbox" name="open_in_new_tab" defaultChecked={editing?.open_in_new_tab ?? true} /> Open in new tab
+        </label>
 
-      <ImageCropField
-        name="image"
-        label="Image"
-        aspectRatio={1280 / 800}
-        existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
-      />
-
-      {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
+        <ImageCropField
+          name="image"
+          label="Image"
+          aspectRatio={1280 / 800}
+          existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
+        />
+      </details>
+      {saveError && (
+        <p role="alert" className="text-sm text-red-600">
+          {saveError}
+        </p>
+      )}
       <div className="mt-1 flex items-center gap-3">
         <button
           type="submit"
           disabled={submitting}
           className="self-start rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white hover:bg-primary/90 disabled:opacity-60"
         >
-          {submitting ? "Saving..." : editing ? "Save Changes" : "Add redirect link"}
+          {submitting ? "Saving..." : editing?.id ? "Save Changes" : "Add Link"}
         </button>
         {editing && (
           <button type="button" onClick={onCancelEdit} className="text-sm font-medium text-primary hover:text-primary/80">

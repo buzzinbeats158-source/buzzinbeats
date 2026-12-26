@@ -1,10 +1,12 @@
 "use server";
+import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 export async function createStoreAction(formData: FormData) {
+  await requireFeature("store");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -31,6 +33,7 @@ export async function createStoreAction(formData: FormData) {
 }
 
 export async function deleteStoreAction(id: number) {
+  await requireFeature("store");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 

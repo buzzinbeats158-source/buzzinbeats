@@ -1,0 +1,2 @@
+# Install in the worker account's crontab after replacing the checkout path.
+* * * * * cd /srv/buzzinbeats/buzzinbeats-next && flock -n /tmp/buzzinbeats-link-check.lock node scripts/check-product-links.mjs

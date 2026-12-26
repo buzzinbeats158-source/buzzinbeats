@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import Link from "next/link";
+import Authenticator from "@/components/Authenticator";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
 
@@ -12,6 +14,7 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [needsFactor, setNeedsFactor] = useState(false);
   const [ready, setReady] = useState(false);
   const [finished, setFinished] = useState(false);
 
@@ -22,6 +25,10 @@ export default function ResetPasswordPage() {
         const { data, error } = await createClient().auth.getUser();
         if (!active) return;
         if (error || !data.user) { router.replace("/forgot-password"); return; }
+        const assurance = await createClient().auth.mfa.getAuthenticatorAssuranceLevel();
+        if (!active) return;
+        if (assurance.error) throw assurance.error;
+        setNeedsFactor(assurance.data.nextLevel === "aal2" && assurance.data.currentLevel !== "aal2");
         setReady(true);
       } catch {
         if (active) setError("Unable to check your session. Please reload this page and try again.");
@@ -60,6 +67,14 @@ export default function ResetPasswordPage() {
     }
   }
 
+  if (needsFactor) {
+    return (
+      <AuthShell heading="Verify your identity" subheading="Enter your authenticator code before changing your password.">
+        <Authenticator destination="/reset-password" />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       heading={
@@ -76,7 +91,7 @@ export default function ResetPasswordPage() {
           </div>
         )}
 
-        {finished ? <div role="status" className="space-y-5 text-center"><p className="text-slate-600">Your password has been reset. Sign in using your new password.</p><a href="/login" className="block rounded-xl bg-primary px-6 py-4 font-bold text-white">Back to Login</a></div> : !ready ? <p role="status" className="text-center text-sm text-slate-500">Checking your recovery session…</p> : <form onSubmit={handleSubmit} className="space-y-5">
+        {finished ? <div role="status" className="space-y-5 text-center"><p className="text-slate-600">Your password has been reset. Sign in using your new password.</p><Link href="/login" className="block rounded-xl bg-primary px-6 py-4 font-bold text-white">Back to Login</Link></div> : !ready ? <p role="status" className="text-center text-sm text-slate-500">Checking your recovery session…</p> : <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="password">
               New Password

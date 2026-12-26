@@ -1,3 +1,4 @@
+import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
@@ -5,6 +6,7 @@ import { activateAllPagesAction, deactivateAllPagesAction, getPlanUsage, toggleP
 import PagesTable from "@/components/PagesTable";
 
 export default async function PagesPage() {
+  const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
 
@@ -18,13 +20,15 @@ export default async function PagesPage() {
   const pageIds = (pages ?? []).map((p) => p.id);
 
   const [{ data: products }, { data: redirectLinks }, { data: digitalProducts }, { activeCount, limit }] = await Promise.all([
-    pageIds.length
+    flags.health && flags.products && pageIds.length
+      ? supabase.from("products").select("page_id,health_status,title").in("page_id", pageIds)
+      : flags.products && pageIds.length
       ? supabase.from("products").select("page_id").in("page_id", pageIds)
       : Promise.resolve({ data: [] as { page_id: number }[] }),
-    pageIds.length
+    flags.redirects && pageIds.length
       ? supabase.from("redirect_links").select("page_id").in("page_id", pageIds).is("deleted_at", null)
       : Promise.resolve({ data: [] as { page_id: number }[] }),
-    pageIds.length
+    flags.digital && pageIds.length
       ? supabase.from("digital_products").select("page_id").in("page_id", pageIds).is("deleted_at", null)
       : Promise.resolve({ data: [] as { page_id: number }[] }),
     getPlanUsage(user!.id, user!.bypass_subscription ?? false),
@@ -40,6 +44,20 @@ export default async function PagesPage() {
   const redirectLinksCountByPage = countBy(redirectLinks ?? []);
   const digitalProductsCountByPage = countBy(digitalProducts ?? []);
 
+  const broken = new Map<number, string[]>();
+  const healthy = new Map<number, number>();
+  for (const product of products ?? []) {
+    if (!("health_status" in product)) continue;
+    const id = product.page_id;
+    if (product.health_status === "broken" && "title" in product) {
+      const titles = broken.get(id) ?? [];
+      titles.push(String(product.title));
+      broken.set(id, titles);
+    } else if (product.health_status === "healthy") {
+      healthy.set(id, (healthy.get(id) ?? 0) + 1);
+    }
+  }
+
   const rows = (pages ?? []).map((p) => ({
     id: p.id,
     page_id: p.page_id,
@@ -50,6 +68,8 @@ export default async function PagesPage() {
     public_username: p.public_username,
     status: p.status,
     is_published: p.is_published,
+    disconnected: broken.get(p.id) ?? [],
+    healthy: healthy.get(p.id) ?? 0,
     productsCount: productsCountByPage[p.id] ?? 0,
     redirectLinksCount: redirectLinksCountByPage[p.id] ?? 0,
     digitalProductsCount: digitalProductsCountByPage[p.id] ?? 0,
@@ -78,16 +98,16 @@ export default async function PagesPage() {
             Manage your high-performance landing pages and BuzzinBeats QR codes from one central hub.
           </p>
         </div>
-        <Link
+        {flags.create && <Link
           href="/dashboard/pages/create"
           className="flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-bold text-white shadow-sm transition-all hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98]"
         >
           <span className="material-symbols-outlined">add_circle</span>
           <span>Create New Page</span>
-        </Link>
+        </Link>}
       </div>
 
-      <PagesTable
+      <PagesTable monitor={flags.health && flags.products} showProducts={flags.products}
         key={pageIds.join(":")}
         pages={rows}
         planLimit={limit}

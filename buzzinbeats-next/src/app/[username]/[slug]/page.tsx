@@ -1,3 +1,5 @@
+import { activeSubscription } from "@/lib/data/features";
+import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { notFound } from "next/navigation";
 import { loadPublicPage } from "@/lib/data/public-page";
 import SiteFooter from "@/components/SiteFooter";
@@ -6,6 +8,7 @@ import { AboutSection, ContactSection, ServicesSection, SocialLinksSection } fro
 import ProductClassicGrid from "@/components/ProductClassicGrid";
 import RedirectLinkSection from "@/components/RedirectLinkSection";
 import DigitalProductSection from "@/components/DigitalProductSection";
+import { arrange, placement } from "@/lib/page-layout";
 import AffiliateDisclosure from "@/components/AffiliateDisclosure";
 
 export const dynamic = "force-dynamic"; // view count must be fresh on every load
@@ -21,6 +24,7 @@ export default async function PublicPage({ params }: Props) {
 
   if (result.kind === "not_found") notFound();
 
+  if (result.kind === "draft") return <main className="py-32 text-center text-3xl font-bold">Coming Soon</main>;
   if (result.kind === "inactive") {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-2 px-6 text-center">
@@ -39,6 +43,9 @@ export default async function PublicPage({ params }: Props) {
   }
 
   const { owner, page, products, redirectLinks, digitalProducts, sections, socialLinks, landingSections } = result;
+  const subscription = await activeSubscription(owner.id);
+  const plans = await getPlanConfig(subscription?.plan);
+  const showProfile = plans[subscription?.plan ?? "starter"]?.showProfile ?? true;
   const personalBranding = hasPersonalBranding(owner);
 
   // content_page_sections holds at most one row per section_type (product /
@@ -50,11 +57,12 @@ export default async function PublicPage({ params }: Props) {
     redirect_link: () => <RedirectLinkSection items={redirectLinks} />,
     digital_product: () => <DigitalProductSection items={digitalProducts} />,
   };
-  const orderedSectionTypes = sections.length > 0 ? sections.map((s) => s.section_type) : ["product", "redirect_link", "digital_product"];
+  const orderedSectionTypes =
+    sections.length > 0 ? sections.map((s) => s.section_type) : ["product", "redirect_link", "digital_product"];
 
   return (
     <div className="min-h-screen bg-white">
-      <PublicPageHeader owner={owner} socialLinks={socialLinks} />
+      {showProfile && <PublicPageHeader owner={owner} socialLinks={socialLinks} />}
 
       <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <header className="mb-20 text-center">
@@ -66,15 +74,31 @@ export default async function PublicPage({ params }: Props) {
           )}
         </header>
 
-        <AboutSection owner={owner} landingSections={landingSections} />
+        {showProfile && <AboutSection owner={owner} landingSections={landingSections} />}
         <SocialLinksSection socialLinks={socialLinks} landingSections={landingSections} />
         <ServicesSection owner={owner} landingSections={landingSections} />
         <ContactSection owner={owner} landingSections={landingSections} />
 
         <div className="mb-32 space-y-20">
-          {orderedSectionTypes.map((type) => (
-            <div key={type}>{sectionRenderers[type]?.()}</div>
-          ))}
+          {page.content_layout ? (
+            <div className="grid grid-cols-2 gap-4">
+              {arrange([products, redirectLinks, digitalProducts], page.content_layout)
+                .filter((item) => !page.content_layout.hidden.includes(item.key))
+                .map(({ key, type, row }) => (
+                  <div key={key} className={placement(page.content_layout, key)}>
+                    {type === 0 ? (
+                      <ProductClassicGrid products={[row]} />
+                    ) : type === 1 ? (
+                      <RedirectLinkSection items={[row]} />
+                    ) : (
+                      <DigitalProductSection items={[row]} />
+                    )}
+                  </div>
+                ))}
+            </div>
+          ) : (
+            orderedSectionTypes.map((type) => <div key={type}>{sectionRenderers[type]?.()}</div>)
+          )}
           {products.length === 0 && redirectLinks.length === 0 && digitalProducts.length === 0 && (
             <div className="rounded-[3rem] border border-dashed border-slate-200 bg-slate-50 py-20 text-center">
               <span className="material-symbols-outlined mb-4 text-6xl text-slate-300">layers</span>

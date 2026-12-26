@@ -20,16 +20,16 @@ export async function loadPublicPage(username: string, slug: string) {
     .select("*")
     .eq("public_username", username)
     .eq("slug", slug)
-    .eq("is_published", true)
     .is("deleted_at", null)
     .maybeSingle();
 
   if (!page) return { kind: "not_found" as const };
 
+  if (!page.is_published) return { kind: "draft" as const };
   const { data: owner } = await supabase
     .from("users")
     .select(
-      "id, name, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout"
+      "id, name, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
     )
     .eq("id", page.user_id)
     .maybeSingle();
@@ -45,7 +45,10 @@ export async function loadPublicPage(username: string, slug: string) {
   // synchronous increment + analytics_events insert on every page load.
   const requestHeaders = await headers();
   await Promise.all([
-    supabase.from("pages").update({ views: (page.views ?? 0) + 1 }).eq("id", page.id),
+    supabase
+      .from("pages")
+      .update({ views: (page.views ?? 0) + 1 })
+      .eq("id", page.id),
     supabase.from("analytics_events").insert({
       user_id: owner.id,
       page_id: page.id,
@@ -74,7 +77,7 @@ export async function loadPublicPage(username: string, slug: string) {
       .order("serial_number"),
     supabase
       .from("digital_products")
-      .select("*")
+      .select("id,title,price,description,cover_image_path,currency_symbol,delivery_note,created_at")
       .eq("page_id", page.id)
       .eq("status", "active")
       .is("deleted_at", null)
@@ -88,19 +91,10 @@ export async function loadPublicPage(username: string, slug: string) {
     // Personal-branding content: only meaningful when the creator has
     // branding enabled, mirrors the old Laravel page's $enabledSocials.
     owner.public_branding_enabled
-      ? supabase
-          .from("user_social_media")
-          .select("*")
-          .eq("user_id", owner.id)
-          .eq("is_enabled", true)
-          .order("sort_order")
+      ? supabase.from("user_social_media").select("*").eq("user_id", owner.id).eq("is_enabled", true).order("sort_order")
       : Promise.resolve({ data: [] }),
     owner.public_branding_enabled
-      ? supabase
-          .from("user_landing_sections")
-          .select("*")
-          .eq("user_id", owner.id)
-          .eq("is_enabled", true)
+      ? supabase.from("user_landing_sections").select("*").eq("user_id", owner.id).eq("is_enabled", true)
       : Promise.resolve({ data: [] }),
   ]);
 

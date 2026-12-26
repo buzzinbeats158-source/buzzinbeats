@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { publicStorageUrl } from "@/lib/storage";
 import ImageCropField from "@/components/ImageCropField";
@@ -9,6 +10,7 @@ type Country = { id: number; name: string; code: string; currency_code: string |
 type StoreOption = { name: string };
 
 type Product = {
+  sourceId?: number;
   id: number;
   title: string;
   description: string | null;
@@ -62,6 +64,7 @@ export default function ProductForm({
       ? editingLinks.map((link, i) => ({ platform: editingPlatforms[i] || DEFAULT_PLATFORMS[1], link }))
       : [{ platform: DEFAULT_PLATFORMS[1], link: "" }],
   );
+  const [saveError, setSaveError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resetCount, setResetCount] = useState(0);
 
@@ -75,22 +78,30 @@ export default function ProductForm({
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
+    setSaveError("");
     setSubmitting(true);
     const formData = new FormData(form);
+    if (editing?.id === 0 && editing.sourceId) formData.set("source_id", String(editing.sourceId));
     formData.set("page_id", String(pageId));
     formData.set("currency_code", selectedCountry?.currency_code ?? "INR");
     formData.set("currency_symbol", selectedCountry?.currency_symbol ?? "₹");
     formData.set("primary_country_name", selectedCountry?.name ?? "");
     try {
-      if (editing) {
+      if (editing?.id) {
         formData.set("id", String(editing.id));
         await updateAction(formData);
         onCancelEdit();
       } else {
         await createAction(formData);
+        if (editing) onCancelEdit();
         form.reset();
+        setTitle("");
+        setCountryId(india?.id ?? 0);
+        setRows([{ platform: DEFAULT_PLATFORMS[1], link: "" }]);
         setResetCount((n) => n + 1);
       }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save product.");
     } finally {
       setSubmitting(false);
     }
@@ -118,69 +129,16 @@ export default function ProductForm({
         />
       </div>
 
-      <div>
-        <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
-        <RichTextEditor name="description" defaultValue={editing?.description ?? ""} placeholder="Briefly describe your product..." />
-      </div>
-
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <div className="flex flex-col items-end gap-6 md:flex-row">
-          <label className="flex items-center gap-2 pb-2">
-            <input type="checkbox" name="show_price" defaultChecked={editing?.show_price ?? defaultShowPrice} className="h-5 w-9 accent-primary" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Show price</span>
-          </label>
-
-          <div className="w-full flex-1">
-            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Currency</label>
-            <select
-              name="primary_country_id"
-              value={countryId}
-              onChange={(e) => setCountryId(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
-            >
-              {countries.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.currency_code ? ` (${c.currency_code})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="w-full flex-1">
-            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Starting Price</label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-slate-400">
-                {selectedCountry?.currency_symbol ?? "$"}
-              </span>
-              <input
-                name="starting_price"
-                type="number"
-                min="0"
-                step="0.01"
-                defaultValue={editing?.starting_price ?? ""}
-                placeholder="e.g. 199.00"
-                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-7 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          </div>
-        </div>
-        <p className="border-t border-slate-100 pt-3 text-[10px] italic leading-relaxed text-slate-500">
-          <span className="material-symbols-outlined align-middle text-[12px]">info</span> If you are using affiliate
-          marketing, it&apos;s better not to show prices, as they may vary across sites.
-        </p>
-      </div>
-
       <div className="space-y-3">
         <label className="block text-sm font-medium text-slate-700">Store Links</label>
         {rows.map((row, i) => (
-          <div key={i} className="flex items-start gap-3">
+          <div key={i} className="flex flex-wrap items-start gap-2">
             <select
               name="store_platform[]"
               value={row.platform}
               onChange={(e) => updateRow(i, "platform", e.target.value)}
               required
-              className="w-[140px] shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
+              className="w-28 max-w-full shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
             >
               {storeOptions.map((p) => (
                 <option key={p} value={p}>
@@ -188,7 +146,7 @@ export default function ProductForm({
                 </option>
               ))}
             </select>
-            <div className="flex w-full flex-1 gap-2">
+            <div className="flex min-w-36 flex-1 gap-2">
               <input
                 name="product_link[]"
                 type="url"
@@ -196,7 +154,7 @@ export default function ProductForm({
                 onChange={(e) => updateRow(i, "link", e.target.value)}
                 required
                 placeholder="https://..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
+                className="min-w-0 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
               />
               {rows.length > 1 && (
                 <button
@@ -224,16 +182,89 @@ export default function ProductForm({
         label="Product Image"
         aspectRatio={1}
         existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
-        required={!editing}
+        required={!editing?.id && !editing?.sourceId}
       />
 
+      <div className="w-full flex-1">
+        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+          Starting Price (optional)
+        </label>
+        <div className="relative">
+          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-slate-400">
+            {selectedCountry?.currency_symbol ?? "$"}
+          </span>
+          <input
+            name="starting_price"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={editing?.starting_price ?? ""}
+            placeholder="e.g. 199.00"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-7 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
+          />
+        </div>
+      </div>
+      <details open={!!editing} className="space-y-2">
+        <summary className="cursor-pointer font-bold text-primary">Additional Details</summary>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
+          <RichTextEditor
+            name="description"
+            defaultValue={editing?.description ?? ""}
+            placeholder="Briefly describe your product..."
+          />
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex flex-col items-end gap-6 md:flex-row">
+            <label className="flex items-center gap-2 pb-2">
+              <input
+                type="checkbox"
+                name="show_price"
+                defaultChecked={editing?.show_price ?? defaultShowPrice}
+                className="h-5 w-9 accent-primary"
+              />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Show price</span>
+            </label>
+
+            <div className="w-full flex-1">
+              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Currency</label>
+              <select
+                name="primary_country_id"
+                value={countryId}
+                onChange={(e) => setCountryId(Number(e.target.value))}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
+              >
+                {countries.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.currency_code ? ` (${c.currency_code})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="border-t border-slate-100 pt-3 text-[10px] italic leading-relaxed text-slate-500">
+            <span className="material-symbols-outlined align-middle text-[12px]">info</span> If you are using affiliate
+            marketing, it&apos;s better not to show prices, as they may vary across sites.
+          </p>
+        </div>
+      </details>
+      {saveError && (
+        <p role="alert">
+          {saveError}{" "}
+          <Link href="/profile/subscription" className="text-primary">
+            View plans
+          </Link>
+        </p>
+      )}
       <div className="mt-1 flex items-center gap-3">
         <button
           type="submit"
           disabled={submitting}
           className="self-start rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90 disabled:opacity-60"
         >
-          {submitting ? "Saving..." : editing ? "Save Changes" : "Add product"}
+          {submitting ? "Saving..." : editing?.id ? "Save Changes" : "Add product"}
         </button>
         {editing && (
           <button type="button" onClick={onCancelEdit} className="text-sm font-medium text-primary hover:text-primary/80">

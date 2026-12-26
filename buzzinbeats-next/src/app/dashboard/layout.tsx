@@ -1,3 +1,4 @@
+import { customerFeatures } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -8,6 +9,11 @@ import DashboardSidebar from "@/components/DashboardSidebar";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
+  if (!user?.phone?.trim()) {
+    const client = await createClient();
+    const { data } = await client.auth.getUser();
+    if (data.user?.app_metadata.providers?.includes("google")) redirect("/auth/phone");
+  }
   if (!user) redirect("/login");
 
   const avatarUrl =
@@ -26,11 +32,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .eq("user_id", user.id)
       .eq("health_status", "broken"),
   ]);
-  const usagePct = pageLimit > 0 && Number.isFinite(pageLimit) ? Math.min(100, Math.round((activeCount / pageLimit) * 100)) : 0;
+  const usagePct =
+    pageLimit > 0 && Number.isFinite(pageLimit) ? Math.min(100, Math.round((activeCount / pageLimit) * 100)) : 0;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background-light">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background-light lg:flex-row">
       <DashboardSidebar
+        flags={await customerFeatures()}
         user={{
           name: user.name,
           email: user.email,
@@ -43,8 +51,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         planName={planName}
         brokenLinkCount={brokenLinkCount ?? 0}
       />
-      <main className="flex flex-1 flex-col overflow-y-auto p-8 lg:p-12">
-        <div className="flex-1">{children}</div>
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3 sm:p-6 lg:p-12">
+        <div className="min-w-0 flex-1">{children}</div>
       </main>
     </div>
   );

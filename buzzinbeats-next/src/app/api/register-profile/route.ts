@@ -1,39 +1,23 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createProfile } from "@/lib/create-profile";
+import { createClient } from "@/lib/supabase/server";
 
-/**
- * Creates the application-side `users` row for a freshly-registered
- * Supabase Auth account and links it via auth_user_id (see migration
- * 0001). Must run server-side with the service-role client — there's no
- * RLS insert policy on `users` since normal app code never creates other
- * users' rows, only its own (via this one-time registration path).
- *
- * `password` stays NOT NULL from the legacy Laravel schema but is never
- * read or checked anywhere in this app — Supabase Auth is the sole
- * credential store now (see migration plan, auth section).
- */
 export async function POST(request: Request) {
-  const { authUserId, name, email } = await request.json();
-  if (!authUserId || !name || !email) {
-    return NextResponse.json({ message: "Missing fields" }, { status: 400 });
+  const body = await request.json().catch(() => null);
+  const email = body?.email;
+  const token = body?.otp;
+  if (typeof email !== "string" || typeof token !== "string" || !/^[0-9]{6,10}$/.test(token)) {
+    return NextResponse.json({ message: "Enter the code from your email." }, { status: 400 });
   }
 
-  const supabase = createAdminClient();
-
-  const { error } = await supabase.from("users").insert({
-    name,
-    email,
-    password: "supabase-auth-managed", // unused placeholder, see docblock
-    role: "user",
-    auth_user_id: authUserId,
-    bypass_subscription: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  });
-
-  if (error) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: "signup" });
+  // A retry after a database failure may already have consumed the one-time code.
+  const user = error ? (await supabase.auth.getUser()).data.user : data.user;
+  if (!user?.email_confirmed_at || !user.email || user.email.toLowerCase() !== email.toLowerCase()) {
+    return NextResponse.json({ message: "Invalid or expired code. Request another code." }, { status: 401 });
   }
 
-  return NextResponse.json({ status: "ok" });
+  const { name, phone, phone_code } = user.user_metadata;
+  return createProfile(user, name, phone, phone_code);
 }

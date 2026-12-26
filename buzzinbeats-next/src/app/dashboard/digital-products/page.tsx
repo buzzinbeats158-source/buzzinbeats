@@ -58,7 +58,7 @@ export default async function DigitalProductsPage() {
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
           >
             <span className="material-symbols-outlined text-sm">arrow_forward</span>
-            Go to My Content Pages
+            Go to My Pages
           </a>
         </div>
       ) : (

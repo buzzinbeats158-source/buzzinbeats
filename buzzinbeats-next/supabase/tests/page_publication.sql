@@ -16,8 +16,8 @@ begin
   select * into created from public.create_page(
     owner.id, 'Publication regression check', 'publication-check-' || gen_random_uuid()::text, null
   );
-  if created.is_published is distinct from true then
-    raise exception 'Publish Page created a draft';
+  if created.is_published is distinct from false then
+    raise exception 'New page must start as a draft';
   end if;
   if created.public_username is distinct from owner.name then
     raise exception 'Creation did not capture the permanent URL name';
@@ -51,6 +51,11 @@ begin
     raise exception 'Deletion changed the saved URL';
   end if;
 
+  begin
+    perform public.create_page(owner.id, 'Reused address', address_slug, null);
+    raise exception 'Deleted address was reassigned';
+  exception when unique_violation then null;
+  end;
   raise notice 'Publish, draft, republish, delete and permanent URL regression checks passed';
 end;
 $$;

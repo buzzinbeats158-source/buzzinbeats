@@ -1,3 +1,4 @@
+import { customerFeatures } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import PeriodSelector from "@/components/analytics/PeriodSelector";
@@ -56,6 +57,7 @@ export default async function AnalyticsPage({
   searchParams: Promise<{ period?: string; start?: string; end?: string }>;
 }) {
   const { period, start: startParam, end: endParam } = await searchParams;
+  const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
   const userId = user!.id;
@@ -343,7 +345,7 @@ export default async function AnalyticsPage({
             {topPages.map((p) => (
               <a
                 key={String(p.id)}
-                href={`/dashboard/pages/${p.id}`}
+                href={flags.pages ? `/dashboard/pages/${p.id}` : undefined}
                 className="flex items-center justify-between p-5 transition-colors hover:bg-slate-50"
               >
                 <div className="max-w-[240px]">

@@ -1,3 +1,4 @@
+import { customerFeatures } from "@/lib/data/features";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { handleGet, handlePost } from "@/lib/broadcast/service";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 type Context = { params: Promise<{ path: string[] }> };
 export async function GET(request: Request, context: Context) {
-  if (process.env.BROADCAST_ENABLED === "false") return NextResponse.json({ error: "Broadcast is temporarily disabled." }, { status: 503 });
+  if (!(await customerFeatures()).broadcast) return NextResponse.json({ error: "Broadcast is temporarily disabled." }, { status: 503 });
   const { path } = await context.params;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
@@ -22,7 +23,7 @@ export async function GET(request: Request, context: Context) {
   }
 }
 export async function POST(request: Request, context: Context) {
-  if (process.env.BROADCAST_ENABLED === "false") return NextResponse.json({ error: "Broadcast is temporarily disabled." }, { status: 503 });
+  if (!(await customerFeatures()).broadcast) return NextResponse.json({ error: "Broadcast is temporarily disabled." }, { status: 503 });
   const origin = request.headers.get("origin");
   if (!origin || origin !== new URL(request.url).origin) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const user = await getCurrentUser();

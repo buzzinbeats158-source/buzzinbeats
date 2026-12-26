@@ -1,9 +1,11 @@
+import { requireFeature } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
 async function updateBrandingAction(formData: FormData) {
   "use server";
+  await requireFeature("branding");
   const supabase = await createClient();
   const {
     data: { user: authUser },

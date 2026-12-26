@@ -1,4 +1,5 @@
 "use server";
+import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -8,6 +9,7 @@ import { uploadPublicObject } from "@/lib/storage/r2";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
 
 export async function createRedirectLinkAction(formData: FormData) {
+  await requireFeature("redirects");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -18,6 +20,8 @@ export async function createRedirectLinkAction(formData: FormData) {
   const buttonText = (formData.get("button_text") as string) || "Visit";
   const imageFile = formData.get("image") as File | null;
 
+  if (!URL.canParse(destinationUrl) || !["https:", "http:"].includes(new URL(destinationUrl).protocol))
+    throw new Error("Use an HTTP or HTTPS address.");
   if (!title || !destinationUrl) throw new Error("Title and destination URL are required");
 
   const supabase = await createClient();
@@ -39,15 +43,22 @@ export async function createRedirectLinkAction(formData: FormData) {
   });
   if (error) throw new Error(error.message);
 
-  if (imagePath) {
-    await supabase.from("redirect_links").update({ image_path: imagePath }).eq("id", link.id);
-  }
+  const { error: updateError } = await supabase
+    .from("redirect_links")
+    .update({
+      ...(imagePath ? { image_path: imagePath } : {}),
+      open_in_new_tab: formData.get("open_in_new_tab") === "on",
+    })
+    .eq("id", link.id)
+    .eq("user_id", user.id);
+  if (updateError) throw new Error(updateError.message);
 
   revalidatePath(`/dashboard/pages/${pageId}`);
   revalidatePath("/dashboard/redirect-links");
 }
 
 export async function updateRedirectLinkAction(formData: FormData) {
+  await requireFeature("redirects");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -60,6 +71,8 @@ export async function updateRedirectLinkAction(formData: FormData) {
   const openInNewTab = formData.get("open_in_new_tab") === "on";
   const imageFile = formData.get("image") as File | null;
 
+  if (!URL.canParse(destinationUrl) || !["https:", "http:"].includes(new URL(destinationUrl).protocol))
+    throw new Error("Use an HTTP or HTTPS address.");
   if (!title || !destinationUrl) throw new Error("Title and destination URL are required");
 
   const supabase = await createClient();
@@ -87,6 +100,7 @@ export async function updateRedirectLinkAction(formData: FormData) {
 }
 
 export async function deleteRedirectLinkAction(id: number, pageId: number) {
+  await requireFeature("redirects");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 

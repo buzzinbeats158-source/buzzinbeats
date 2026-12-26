@@ -1,3 +1,5 @@
+import { customerFeatures } from "@/lib/data/features";
+import { visible } from "@/lib/features";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -12,6 +14,7 @@ const TABS = [
 ];
 
 export default async function ProfileLayout({ children }: { children: React.ReactNode }) {
+  const flags = await customerFeatures();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -24,7 +27,7 @@ export default async function ProfileLayout({ children }: { children: React.Reac
 
   return (
     <div className="flex h-screen overflow-hidden bg-background-light">
-      <DashboardSidebar
+      <DashboardSidebar flags={flags}
         user={{
           name: user.name,
           email: user.email,
@@ -35,7 +38,7 @@ export default async function ProfileLayout({ children }: { children: React.Reac
       <main className="flex flex-1 flex-col overflow-y-auto p-8 lg:p-12">
         <div className="mx-auto w-full max-w-4xl flex-1">
           <div className="mb-8 flex gap-2 overflow-x-auto border-b border-orange-100 pb-px">
-            {TABS.map((t) => (
+            {TABS.filter(t => visible(flags, t.href)).map((t) => (
               <a
                 key={t.href}
                 href={t.href}

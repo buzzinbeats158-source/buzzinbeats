@@ -1,0 +1,41 @@
+export const features = {
+  broadcast: ["Broadcast", "Schedule and publish social posts."],
+  pages: ["My Pages", "Manage existing pages, edit content and download QR codes."],
+  create: ["Create New Page", "Create pages and edit page details and QR styles."],
+  products: ["Products", "Manage product links and prices."],
+  redirects: ["Redirect Links", "Manage direct links in page content."],
+  digital: ["Digital Products", "Manage downloadable products."],
+  analytics: ["Analytics", "See performance reports and dashboard rankings."],
+  store: ["Store", "Manage store connections."],
+  health: ["Link Health", "Review broken product links."],
+  layouts: ["Landing Page", "Choose a layout for the public profile."],
+  branding: ["Public Branding", "Customize public profile branding."],
+  settings: ["Settings", "Manage affiliate settings and page recovery."],
+  amazon: ["Amazon Import", "Import products by ASIN and configure the affiliate ID."],
+} as const;
+
+export type Feature = keyof typeof features;
+export type Flags = Record<Feature, boolean>;
+export const keys = Object.keys(features) as Feature[];
+
+export function routeFeature(path: string): Feature | undefined {
+  const routes: Record<string, Feature> = {
+    "/dashboard/broadcast": "broadcast", "/api/broadcast": "broadcast",
+    "/dashboard/pages/create": "create", "/dashboard/pages": "pages",
+    "/dashboard/products": "products", "/dashboard/redirect-links": "redirects",
+    "/dashboard/digital-products": "digital", "/dashboard/analytics": "analytics",
+    "/dashboard/store": "store", "/dashboard/link-monitor": "health",
+    "/dashboard/landing-layouts": "layouts", "/dashboard/settings": "settings",
+    "/profile/branding": "branding",
+  };
+  if (path === "/api/pages" || path === "/api/pages/qr-preview") return "create";
+  if (/^\/api\/pages\/[^/]+\/products\/auto-add/.test(path)) return "amazon";
+  if (path.startsWith("/api/pages/")) return "pages";
+  const match = Object.keys(routes).find(prefix => path === prefix || path.startsWith(prefix + "/"));
+  return match ? routes[match] : undefined;
+}
+
+export function visible(flags: Flags, path: string) {
+  const key = routeFeature(path);
+  return !key || flags[key];
+}

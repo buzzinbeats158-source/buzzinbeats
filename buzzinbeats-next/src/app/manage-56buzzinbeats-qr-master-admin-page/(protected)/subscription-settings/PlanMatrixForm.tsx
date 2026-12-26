@@ -1,27 +1,52 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { features, keys, type Feature, type Flags } from "@/lib/features";
+import { createContext, useContext, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateSubscriptionSettingsAction, type PlanMatrixRow } from "@/lib/data/subscription-settings";
 
-function BoolCell({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <td className="border-t border-slate-100 px-3 py-2 text-center">
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-primary" />
-    </td>
-  );
+const Locked = createContext(false);
+
+function AccessSwitch({ label, checked, disabled, toggle }: {
+  label: string; checked: boolean; disabled: boolean; toggle: () => void;
+}) {
+  return <button type="button" role="switch" aria-label={label} aria-checked={checked && !disabled}
+    disabled={disabled} onClick={toggle}
+    className="inline-flex items-center gap-2 font-semibold text-slate-700 disabled:opacity-40">
+    <span className={`flex w-10 rounded-full p-1 ${checked && !disabled ? "justify-end bg-primary" : "justify-start bg-slate-400"}`}>
+      <span className="size-4 rounded-full bg-white shadow-sm" />
+    </span>
+    {checked && !disabled ? "On" : "Off"}
+  </button>;
+}
+
+function BoolCell({ label, value, onChange }: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return <td className="p-3">
+    <AccessSwitch label={label} checked={value} disabled={useContext(Locked)} toggle={() => onChange(!value)} />
+  </td>;
+}
+
+function PlanSetting({ children }: { children: React.ReactNode }) {
+  return <>
+    <td className="px-3 text-slate-400" aria-label="Plan only">—</td>
+    <th scope="row" className="px-3 py-2 text-left font-semibold text-slate-800">{children}</th>
+  </>;
 }
 
 function NumberCell({ value, onChange, prefix }: { value: number | null; onChange: (v: number | null) => void; prefix?: string }) {
   return (
     <td className="border-t border-slate-100 px-3 py-2">
-      <div className="flex items-center gap-1">
-        {prefix && <span className="text-xs text-slate-400">{prefix}</span>}
+      <div className="relative flex items-center">
+        {prefix && <span className="absolute left-3 text-xs text-slate-500">{prefix}</span>}
         <input
-          type="number"
+          disabled={useContext(Locked)} type="number"
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
+          className={`h-9 w-full rounded-lg border border-slate-200 pr-2 text-sm ${prefix ? "pl-7" : "pl-3"}`}
         />
       </div>
     </td>
@@ -31,7 +56,7 @@ function NumberCell({ value, onChange, prefix }: { value: number | null; onChang
 function SelectCell({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
     <td className="border-t border-slate-100 px-3 py-2">
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm">
+      <select disabled={useContext(Locked)} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200 px-3 text-sm">
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -42,14 +67,37 @@ function SelectCell({ value, onChange, options }: { value: string; onChange: (v:
   );
 }
 
-function SectionRow({ label, colSpan }: { label: string; colSpan: number }) {
-  return (
-    <tr>
-      <td colSpan={colSpan} className="bg-slate-50 px-3 py-2 text-[10px] font-black tracking-widest text-primary uppercase">
-        {label}
-      </td>
-    </tr>
-  );
+function Section({ label, colSpan, children }: { label: string; colSpan: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return <tbody id={label === "Public landing pages" ? "landing-pages" : undefined}>
+    <tr><th colSpan={colSpan} className="bg-slate-50 text-left">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-4 py-3 font-bold text-slate-800">
+        {label}<span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+    </th></tr>
+    {open && children}
+  </tbody>;
+}
+
+function PageLimit({ value, change }: { value: number; change: (n: number) => void }) {
+  const locked = useContext(Locked);
+  const choices = [1, 2, 3, 5, 10, 15, 25, 50, 100];
+  const [custom, setCustom] = useState(!choices.includes(value));
+  return <td className="px-3 py-2">
+    <select disabled={locked} aria-label="Active landing pages" className="h-9 w-full rounded-lg border border-slate-200 px-2"
+      value={custom ? "custom" : value} onChange={event => {
+        const next = event.target.value;
+        setCustom(next === "custom");
+        if (next !== "custom") change(Number(next));
+      }}>
+      {choices.map(n => <option key={n} value={n}>{n}</option>)}
+      <option value="custom">Custom</option>
+    </select>
+    {custom && <input disabled={locked} aria-label="Custom landing page limit" type="number" min={1} step={1}
+      className="mt-2 w-full rounded-lg border border-slate-200 p-2" value={value || ""}
+      onChange={event => change(Number(event.target.value))} />}
+  </td>;
 }
 
 const LINK_MONITORING_OPTIONS = [
@@ -65,7 +113,47 @@ const SUPPORT_LEVEL_OPTIONS = [
   { value: "vip", label: "VIP" },
 ];
 
-export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatrixRow[] }) {
+export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAvailable }: {
+  initialRows: PlanMatrixRow[];
+  initialFlags: Flags[];
+  broadcastAvailable: boolean;
+}) {
+  const [flags, setFlags] = useState(initialFlags);
+  function blocked(key: Feature, index: number): boolean {
+    if (index && !flags[0][key]) return true;
+    if (key === "broadcast") return !broadcastAvailable;
+    if (key === "amazon") return !enabled("products", index) || !enabled("settings", index);
+    return ["create", "products", "digital", "redirects"].includes(key) && !enabled("pages", index);
+  }
+
+  function enabled(key: Feature, index: number): boolean {
+    return flags[index][key] && !blocked(key, index);
+  }
+
+  function access(key: Feature) {
+    const [name, description] = features[key];
+    function control(index: number) {
+      return <AccessSwitch label={(index ? rows[index - 1].name : "Global") + " · " + name}
+        checked={flags[index][key]} disabled={blocked(key, index) || isPending}
+        toggle={() => setFlags(prev => prev.map((entry, i) => i === index ? { ...entry, [key]: !entry[key] } : entry))} />;
+    }
+    return <tr key={key} className="border-t border-slate-100">
+      <td className="p-3">{control(0)}</td>
+      <th scope="row" className="p-3 text-left">
+          <div className="font-semibold text-slate-800">{name}
+            <p className="text-xs font-normal text-slate-500">{description}</p>
+            {key === "broadcast" && <small>{broadcastAvailable ? "Off pauses queued posts." : "Disabled on the server."}</small>}
+            {key === "amazon" && <small>Requires Products and Settings.</small>}
+          </div>
+      </th>
+      {rows.map((row, i) => <td key={row.id} className="p-3">{control(i + 1)}</td>)}
+    </tr>;
+  }
+
+  function cell(index: number, key: Feature, child: React.ReactNode) {
+    return <Locked.Provider key={index} value={!enabled(key, index)}>{child}</Locked.Provider>;
+  }
+
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
   const [isPending, startTransition] = useTransition();
@@ -78,9 +166,14 @@ export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatri
 
   function handleSave() {
     setError(null);
+    setSavedAt(null);
+    if (!window.confirm("Save these settings for all three plans?")) return;
     startTransition(async () => {
       try {
-        await updateSubscriptionSettingsAction(rows);
+        const changes = flags.map((entry, index) => Object.fromEntries(
+          keys.filter(key => entry[key] !== initialFlags[index][key]).map(key => [key, entry[key]])
+        ));
+        await updateSubscriptionSettingsAction(rows, changes);
         setSavedAt(new Date());
         router.refresh();
       } catch (e) {
@@ -90,17 +183,30 @@ export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatri
   }
 
   function handleReset() {
+    setFlags(initialFlags);
     setRows(initialRows);
   }
 
-  const colSpan = rows.length + 1;
+  function option(key: keyof PlanMatrixRow, label: string, parent?: Feature) {
+    return <tr>
+      <PlanSetting>{label}</PlanSetting>
+      {rows.map((row, index) => (
+        <Locked.Provider key={row.id} value={!!parent && !enabled(parent, index)}>
+          <BoolCell label={row.name + " · " + label} value={Boolean(row[key])}
+            onChange={value => update(index, { [key]: value })} />
+        </Locked.Provider>
+      ))}
+    </tr>;
+  }
+
+  const colSpan = rows.length + 2;
 
   return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
+    <fieldset disabled={isPending} className="min-w-0">
+      <div className="mb-4 flex flex-wrap gap-3 items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Plan Matrix</h1>
-          <p className="text-sm text-slate-500">Configure and compare BuzzinBeats tiers.</p>
+          <h1 className="text-2xl font-bold text-slate-900">Plans &amp; Pricing</h1>
+          <p className="text-sm text-slate-500">Global Off disables a feature across all plans. A dash means the setting applies per plan only. Save Changes applies the whole table.</p>
         </div>
         <button
           onClick={handleSave}
@@ -114,148 +220,125 @@ export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatri
       {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="max-h-[76dvh] overflow-auto">
+          <table className="w-full min-w-[1050px] table-fixed border-separate border-spacing-0 text-sm [&_tbody_td]:border-t [&_tbody_td]:border-slate-100 [&_tbody_th[scope=row]]:border-t [&_tbody_th[scope=row]]:border-slate-100 [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-white [&_thead_th]:border-b [&_thead_th]:border-slate-200 [&_:disabled]:cursor-not-allowed [&_input:disabled]:opacity-40 [&_select:disabled]:opacity-40">
             <thead>
               <tr className="bg-slate-50 text-left text-xs font-bold text-slate-500 uppercase">
-                <th className="px-3 py-3">Features</th>
+                <th className="w-28 p-3">Global</th>
+                <th className="w-[34%] p-3">Feature or setting</th>
                 {rows.map((r, i) => (
                   <th key={r.id} className="min-w-[160px] px-3 py-3">
                     <input
-                      value={r.name}
+                      aria-label={`Plan ${i + 1} name`} value={r.name}
                       onChange={(e) => update(i, { name: e.target.value })}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-bold text-slate-800 normal-case"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2 h-9 text-sm font-bold text-slate-800 normal-case"
                     />
-                    <div className="mt-2 flex items-center gap-3 text-[10px] font-semibold normal-case">
-                      <label className="flex items-center gap-1">
-                        <input type="checkbox" checked={r.is_active} onChange={(e) => update(i, { is_active: e.target.checked })} className="accent-primary" />
-                        Active
-                      </label>
-                      <label className="flex items-center gap-1">
-                        <input type="checkbox" checked={r.is_popular} onChange={(e) => update(i, { is_popular: e.target.checked })} className="accent-primary" />
-                        Popular
-                      </label>
-                    </div>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              <SectionRow label="Pricing" colSpan={colSpan} />
+              <Section label="Plan settings & pricing" colSpan={colSpan}>
+              {option("is_active", "Active plan")}
+              {option("is_popular", "Popular badge")}
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Monthly Price</td>
+                <PlanSetting>Monthly Price</PlanSetting>
                 {rows.map((r, i) => (
                   <NumberCell key={r.id} value={r.monthly_price} onChange={(v) => update(i, { monthly_price: v ?? 0 })} prefix="₹" />
                 ))}
               </tr>
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Yearly Price</td>
+                <PlanSetting>Yearly Price</PlanSetting>
                 {rows.map((r, i) => (
                   <NumberCell key={r.id} value={r.yearly_price} onChange={(v) => update(i, { yearly_price: v })} prefix="₹" />
                 ))}
               </tr>
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Yearly Discount %</td>
+                <PlanSetting>Yearly Discount %</PlanSetting>
                 {rows.map((r, i) => (
                   <NumberCell key={r.id} value={r.yearly_discount_percent} onChange={(v) => update(i, { yearly_discount_percent: v })} />
                 ))}
               </tr>
 
-              <SectionRow label="Broadcast Storage" colSpan={colSpan} />
+              </Section>
+              <Section label="Broadcast" colSpan={colSpan}>
+              {access("broadcast")}
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Media library allowance (MB)<p className="mt-1 text-xs font-normal text-slate-400">1,000 MB = 1 GB. Set 0 to disable new uploads.</p></td>
+                <PlanSetting>Media library allowance (MB)<p className="mt-1 text-xs font-normal text-slate-400">1,000 MB = 1 GB. Set 0 to disable new uploads.</p></PlanSetting>
                 {rows.map((r, i) => (
-                  <NumberCell key={r.id} value={r.broadcast_storage_mb} onChange={(v) => update(i, { broadcast_storage_mb: v ?? 0 })} />
+                  cell(i, "broadcast", <NumberCell key={r.id} value={r.broadcast_storage_mb} onChange={(v) => update(i, { broadcast_storage_mb: v ?? 0 })} />)
                 ))}
               </tr>
-              <SectionRow label="Page Controls" colSpan={colSpan} />
+              </Section>
+              <Section label="Public landing pages" colSpan={colSpan}>
+              {access("layouts")}
+              {option("social_media_tags", "Social media tags", "layouts")}
+              {option("social_media_links", "Social media links", "layouts")}
+              {option("extra_custom_link", "Extra custom link", "layouts")}
+              {access("pages")}
+              {access("create")}
+              {option("profile_on_landing", "Show public profile on landing page", "layouts")}
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Max Active Pages</td>
+                <PlanSetting>Active public pages per account</PlanSetting>
                 {rows.map((r, i) => (
-                  <NumberCell key={r.id} value={r.max_active_pages} onChange={(v) => update(i, { max_active_pages: v ?? 1 })} />
+                  cell(i, "create", <PageLimit key={r.id} value={r.max_active_pages} change={v => update(i, { max_active_pages: v })} />)
                 ))}
               </tr>
+              {option("extra_pages_enabled", "Allow extra pages", "create")}
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Extra Pages Toggle</td>
+                <PlanSetting>Extra Page Price</PlanSetting>
                 {rows.map((r, i) => (
-                  <BoolCell key={r.id} value={r.extra_pages_enabled} onChange={(v) => update(i, { extra_pages_enabled: v })} />
-                ))}
-              </tr>
-              <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Extra Page Price</td>
-                {rows.map((r, i) => (
-                  <NumberCell key={r.id} value={r.extra_page_price} onChange={(v) => update(i, { extra_page_price: v })} prefix="₹" />
-                ))}
-              </tr>
-
-              <SectionRow label="Product Controls" colSpan={colSpan} />
-              <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Products Per Page</td>
-                {rows.map((r, i) => (
-                  <NumberCell key={r.id} value={r.products_per_page} onChange={(v) => update(i, { products_per_page: v ?? 1 })} />
-                ))}
-              </tr>
-              <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Extra Products Toggle</td>
-                {rows.map((r, i) => (
-                  <BoolCell key={r.id} value={r.extra_products_enabled} onChange={(v) => update(i, { extra_products_enabled: v })} />
-                ))}
-              </tr>
-              <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Extra Product Price</td>
-                {rows.map((r, i) => (
-                  <NumberCell key={r.id} value={r.extra_product_price} onChange={(v) => update(i, { extra_product_price: v })} prefix="₹" />
+                  cell(i, "create", <NumberCell key={r.id} value={r.extra_page_price} onChange={(v) => update(i, { extra_page_price: v })} prefix="₹" />)
                 ))}
               </tr>
 
-              <SectionRow label="Visual Aesthetics" colSpan={colSpan} />
-              {([1, 2, 3, 4, 5, 6] as const).map((n) => {
-                const key = `template_${n}_enabled` as keyof PlanMatrixRow;
-                return (
-                  <tr key={n}>
-                    <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Landing Template T{n}</td>
-                    {rows.map((r, i) => (
-                      <BoolCell key={r.id} value={r[key] as boolean} onChange={(v) => update(i, { [key]: v } as Partial<PlanMatrixRow>)} />
-                    ))}
-                  </tr>
-                );
-              })}
-
-              <SectionRow label="Advanced Features" colSpan={colSpan} />
-              {(
-                [
-                  ["auto_product_fetch", "Auto Product Fetch"],
-                  ["branding_removal", "Branding Removal"],
-                  ["bulk_asin_upload", "Bulk ASIN Upload"],
-                  ["social_media_tags", "Social Media Tags"],
-                  ["social_media_links", "Social Media Links"],
-                  ["extra_custom_link", "Extra Custom Link"],
-                  ["profile_on_landing", "Profile on Landing"],
-                  ["product_reorder_highlight", "Product Reorder & Highlight"],
-                ] as const
-              ).map(([key, label]) => (
-                <tr key={key}>
-                  <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">{label}</td>
-                  {rows.map((r, i) => (
-                    <BoolCell key={r.id} value={r[key] as boolean} onChange={(v) => update(i, { [key]: v } as Partial<PlanMatrixRow>)} />
-                  ))}
-                </tr>
-              ))}
-
-              <SectionRow label="Operations" colSpan={colSpan} />
+              </Section>
+              <Section label="Products & commerce" colSpan={colSpan}>
+              {access("products")}
+              {access("digital")}
+              {access("redirects")}
+              {access("amazon")}
+              {access("store")}
+              {option("auto_product_fetch", "Automatic product fetching", "products")}
+              {option("bulk_asin_upload", "Bulk ASIN upload", "products")}
+              {option("product_reorder_highlight", "Reorder and highlight products", "products")}
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Link Monitoring</td>
+                <PlanSetting>Products Per Page</PlanSetting>
                 {rows.map((r, i) => (
-                  <SelectCell key={r.id} value={r.link_monitoring_level} onChange={(v) => update(i, { link_monitoring_level: v })} options={LINK_MONITORING_OPTIONS} />
+                  cell(i, "products", <NumberCell key={r.id} value={r.products_per_page} onChange={(v) => update(i, { products_per_page: v ?? 1 })} />)
+                ))}
+              </tr>
+              {option("extra_products_enabled", "Allow extra products", "products")}
+              <tr>
+                <PlanSetting>Extra Product Price</PlanSetting>
+                {rows.map((r, i) => (
+                  cell(i, "products", <NumberCell key={r.id} value={r.extra_product_price} onChange={(v) => update(i, { extra_product_price: v })} prefix="₹" />)
+                ))}
+              </tr>
+
+              </Section>
+              <Section label="Branding & customization" colSpan={colSpan}>
+                {access("branding")}
+                {option("branding_removal", "Remove branding", "branding")}
+              </Section>
+              <Section label="Analytics & account settings" colSpan={colSpan}>
+                {access("analytics")}
+                {access("settings")}
+              </Section>
+              <Section label="Link health & support" colSpan={colSpan}>
+              {access("health")}
+              <tr>
+                <PlanSetting>Link Monitoring</PlanSetting>
+                {rows.map((r, i) => (
+                  cell(i, "health", <SelectCell key={r.id} value={r.link_monitoring_level} onChange={(v) => update(i, { link_monitoring_level: v })} options={LINK_MONITORING_OPTIONS} />)
                 ))}
               </tr>
               <tr>
-                <td className="border-t border-slate-100 px-3 py-2 font-semibold text-slate-600">Support Level</td>
+                <PlanSetting>Support Level</PlanSetting>
                 {rows.map((r, i) => (
                   <SelectCell key={r.id} value={r.support_level} onChange={(v) => update(i, { support_level: v })} options={SUPPORT_LEVEL_OPTIONS} />
                 ))}
               </tr>
-            </tbody>
+            </Section>
           </table>
         </div>
         <div className="flex items-center justify-between border-t border-slate-200 p-4 text-xs text-slate-400">
@@ -265,6 +348,6 @@ export default function PlanMatrixForm({ initialRows }: { initialRows: PlanMatri
           <span>{savedAt ? `Last updated: ${savedAt.toLocaleTimeString()}` : "Not saved yet"}</span>
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 }

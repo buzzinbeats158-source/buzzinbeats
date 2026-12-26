@@ -1,8 +1,10 @@
+import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage() {
+  const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
 
@@ -45,10 +47,10 @@ export default async function DashboardPage() {
     <div>
       <header className="mb-12">
         <h1 className="mb-2 text-4xl font-extrabold tracking-tight text-slate-900">Welcome back, {user!.name}</h1>
-        <p className="text-lg font-medium text-slate-500">Your links are buzzing! Here&apos;s a quick look at your performance today.</p>
+        <p className="text-lg font-medium text-slate-500">{flags.analytics ? "Here’s a quick look at your performance today." : "Choose a tool from your dashboard to get started."}</p>
       </header>
 
-      <div className="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
+      {flags.analytics && <div className="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
         {STAT_CARDS.map((card) => (
           <div
             key={card.label}
@@ -61,11 +63,17 @@ export default async function DashboardPage() {
             <h3 className="text-4xl font-black text-slate-900">{card.value.toLocaleString()}</h3>
           </div>
         ))}
-      </div>
+      </div>}
 
+      {!flags.create && (!flags.analytics || (!flags.pages && !flags.products)) && (
+        <div className="flex flex-wrap gap-4">
+          {flags.pages && <Link className="rounded-xl bg-primary px-5 py-3 font-bold text-white" href="/dashboard/pages">My Pages</Link>}
+          <Link className="rounded-xl border bg-white px-5 py-3 font-bold" href="/profile/account">Account Info</Link>
+        </div>
+      )}
       <div className="flex flex-col gap-12 lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1 space-y-12 lg:max-w-[calc(66.666%-1.25rem)]">
-          <section>
+        {flags.analytics && (flags.pages || flags.products) && <div className="min-w-0 flex-1 space-y-12">
+          {flags.pages && <section>
             <div className="mb-8 flex items-center gap-3">
               <div className="h-6 w-1.5 rounded-full bg-primary" />
               <h2 className="text-2xl font-bold text-slate-900">Top Performing Pages</h2>
@@ -118,9 +126,9 @@ export default async function DashboardPage() {
                 )}
               </div>
             </div>
-          </section>
+          </section>}
 
-          <section>
+          {flags.products && <section>
             <div className="mb-8 flex items-center gap-3">
               <div className="h-6 w-1.5 rounded-full bg-primary" />
               <h2 className="text-2xl font-bold text-slate-900">Most Clicked Products</h2>
@@ -177,10 +185,10 @@ export default async function DashboardPage() {
                 )}
               </div>
             </div>
-          </section>
-        </div>
+          </section>}
+        </div>}
 
-        <div className="min-w-0 flex-1 lg:max-w-[calc(33.333%-1.25rem)]">
+        {flags.create && <div className="min-w-0 flex-1 lg:max-w-[calc(33.333%-1.25rem)]">
           <div className="relative overflow-hidden rounded-[3rem] border border-slate-100 bg-white p-10 text-center shadow-xl shadow-slate-200/40 transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5">
             <div className="absolute left-0 top-0 h-1.5 w-full bg-primary/20" />
             <div className="mx-auto mb-8 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
@@ -197,7 +205,7 @@ export default async function DashboardPage() {
               Start Building
             </Link>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

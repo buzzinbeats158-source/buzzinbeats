@@ -8,7 +8,7 @@ import { checkCurrentUserIsAdminAction } from "@/lib/data/admin-actions";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
 
-const DASHBOARD_URL = "/manage-56buzzinbeats-qr-master-admin-page/dashboard";
+
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -33,13 +33,13 @@ export default function AdminLoginPage() {
 
     const isAdmin = await checkCurrentUserIsAdminAction();
     if (!isAdmin) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       setLoading(false);
       setError("Access denied. Admins only.");
       return;
     }
 
-    router.push(DASHBOARD_URL);
+    router.replace("/admin-verification");
     router.refresh();
   }
 

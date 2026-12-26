@@ -1,6 +1,7 @@
+import { customerFeatures } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
-import { PLAN_CONFIG } from "@/lib/coupons";
+import { getPlanConfig } from "@/lib/data/subscription-plans";
 import PricingToggle, { type PricingCardData } from "@/components/PricingToggle";
 import { getBroadcastPlanStorage, storageLabel } from "@/lib/broadcast/plans";
 
@@ -101,8 +102,10 @@ function capitalize(value: string) {
 }
 
 export default async function PricingPage() {
+  const PLAN_CONFIG = await getPlanConfig();
   const user = await getCurrentUser();
-  const broadcastStorage = await getBroadcastPlanStorage();
+  const { broadcast } = await customerFeatures();
+  const broadcastStorage = broadcast ? await getBroadcastPlanStorage() : {};
 
   let currentPlanSlug: string | null = null;
   if (user) {
@@ -140,7 +143,7 @@ export default async function PricingPage() {
     const yearlyHref = user ? `/profile/subscription/checkout?plan=${slug}&cycle=yearly` : "/register";
 
     const featuresList = [
-      { label: `${storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage`, enabled: (broadcastStorage[slug] ?? 0) > 0 },
+      ...(broadcast ? [{ label: `${storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage`, enabled: (broadcastStorage[slug] ?? 0) > 0 }] : []),
       { label: `${plan.pages} Pages`, enabled: true },
       { label: `${features.productsPerPage} Products per Page`, enabled: true },
       { label: "Product Reorder / Highlight", enabled: features.productReorderHighlight },

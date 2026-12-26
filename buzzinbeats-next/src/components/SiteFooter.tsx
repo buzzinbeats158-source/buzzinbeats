@@ -24,7 +24,7 @@ export default function SiteFooter() {
             <h4 className="mb-6 font-bold text-slate-900">Product</h4>
             <ul className="space-y-4 text-slate-500">
               <li>
-                <a className="transition-colors hover:text-primary" href="/#features">
+                <a className="transition-colors hover:text-primary" href="/landing#features">
                   Features
                 </a>
               </li>

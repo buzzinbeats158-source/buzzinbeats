@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -8,6 +9,7 @@ export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number;
   const [raw, setRaw] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{
+    preview?: { title: string; asin: string }[];
     created?: { id: number; title: string; asin: string }[];
     failedAsins?: string[];
     invalidAsins?: string[];
@@ -18,19 +20,20 @@ export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number;
     e.preventDefault();
     const asins = raw
       .split(/[\s,]+/)
-      .map((a) => a.trim())
+      .map((a) => a.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})/i)?.[1] ?? a.trim())
       .filter(Boolean)
       .slice(0, 10);
 
     if (asins.length === 0) return;
 
+    const confirmed = result?.preview?.map((item) => item.asin);
     setLoading(true);
     setResult(null);
     try {
       const res = await fetch(`/api/pages/${pageId}/products/auto-add`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ asins }),
+        body: JSON.stringify({ asins: confirmed?.length ? confirmed : asins, preview: !confirmed?.length }),
       });
       const data = await res.json();
       setResult(data);
@@ -49,33 +52,42 @@ export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number;
     return (
       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
         Please add your Amazon Affiliate Store ID in{" "}
-        <a href="/dashboard/settings" className="font-bold underline">
+        <Link href="/dashboard/settings" className="font-bold underline">
           Settings
-        </a>{" "}
+        </Link>{" "}
         before using Auto Add Product.
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <label className="text-sm font-medium text-slate-700">Add via ASIN</label>
+    <form
+      onSubmit={handleSubmit}
+      className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+    >
+      <label className="text-sm font-medium text-slate-700">Amazon URL or ASIN</label>
       <textarea
+        disabled={loading}
         value={raw}
-        onChange={(e) => setRaw(e.target.value)}
-        placeholder="Paste up to 10 ASINs — comma, space, or newline separated"
-        rows={2}
+        onChange={(e) => {
+          setRaw(e.target.value);
+          setResult(null);
+        }}
+        placeholder="Paste an Amazon product URL or up to 10 ASINs"
+        rows={1}
         className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
       />
-      <p className="text-[11px] text-slate-400">
-        Tip: You can enter up to 10 ASINs. Paste comma, space, or line-separated ASINs for quick bulk add.
-      </p>
+      {result?.preview?.map((item) => (
+        <p key={item.asin} className="text-sm font-bold">
+          {item.title}
+        </p>
+      ))}
       <button
         type="submit"
         disabled={loading || !raw.trim()}
         className="self-start rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90 disabled:opacity-60"
       >
-        {loading ? "Fetching from Amazon..." : "Auto Add Product(s)"}
+        {loading ? "Fetching from Amazon..." : result?.preview?.length ? "Confirm and Add" : "Fetch Product"}
       </button>
 
       {result && (
@@ -83,7 +95,8 @@ export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number;
           {result.error && <p className="font-medium text-red-600">{result.error}</p>}
           {result.created && result.created.length > 0 && (
             <p className="font-medium text-green-600">
-              Added {result.created.length} product{result.created.length > 1 ? "s" : ""}: {result.created.map((c) => c.title).join(", ")}
+              Added {result.created.length} product{result.created.length > 1 ? "s" : ""}:{" "}
+              {result.created.map((c) => c.title).join(", ")}
             </p>
           )}
           {result.failedAsins && result.failedAsins.length > 0 && (

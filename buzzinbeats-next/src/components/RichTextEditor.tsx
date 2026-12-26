@@ -174,6 +174,7 @@ export default function RichTextEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
+        link: false,
         heading: false,
         blockquote: false,
         codeBlock: false,

@@ -4,22 +4,27 @@ import PlanMatrixForm from "./PlanMatrixForm";
 import SeedDefaultPlansButton from "./SeedDefaultPlansButton";
 import type { PlanMatrixRow } from "@/lib/data/subscription-settings";
 
+import { readFeatures } from "@/lib/data/features";
+
 export default async function AdminSubscriptionSettingsPage() {
   await requireAdmin();
   const supabase = createAdminClient();
-  const { data: plans } = await supabase
+  const { data: plans, error } = await supabase
     .from("subscription_plans")
     .select("*, subscription_plan_features(*)")
+    .in("slug", ["starter", "growth", "pro"])
     .order("sort_order");
 
-  if (!plans || plans.length === 0) {
+  if (error) throw new Error("Could not load subscription plans.");
+  plans.sort((a,b) => ["starter","growth","pro"].indexOf(a.slug) - ["starter","growth","pro"].indexOf(b.slug));
+
+  if (plans.length !== 3 || plans.some(plan => !plan.subscription_plan_features || plan.subscription_plan_features.length === 0)) {
     return (
       <div>
-        <h1 className="mb-6 text-2xl font-bold text-slate-900">Plan Matrix</h1>
+        <h1 className="mb-6 text-2xl font-bold text-slate-900">Subscription Plans</h1>
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <p className="mb-4 text-slate-500">
-            No subscription plans configured yet — the real account currently uses promotional/bypass access instead of a
-            metered plan.
+            Initialize missing Starter, Growth and Pro settings. Existing values are preserved.
           </p>
           <SeedDefaultPlansButton />
         </div>
@@ -30,7 +35,7 @@ export default async function AdminSubscriptionSettingsPage() {
   const rows: PlanMatrixRow[] = plans
     .filter((p) => p.subscription_plan_features)
     .map((p) => {
-      const f = p.subscription_plan_features;
+      const f = Array.isArray(p.subscription_plan_features) ? p.subscription_plan_features[0] : p.subscription_plan_features;
       return {
         id: p.id,
         slug: p.slug,
@@ -69,5 +74,6 @@ export default async function AdminSubscriptionSettingsPage() {
       };
     });
 
-  return <PlanMatrixForm initialRows={rows} />;
+  const flags = await Promise.all(["all", ...rows.map(row => String(row.id))].map(scope => readFeatures(scope)));
+  return <PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} />;
 }

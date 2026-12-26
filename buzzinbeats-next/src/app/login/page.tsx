@@ -1,10 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import Link from "next/link";
+import GoogleAuth from "@/components/GoogleAuth";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
+
+function GoogleError() {
+  const params = useSearchParams();
+  return params.get("google") === "failed"
+    ? <p role="alert" className="mb-4 text-red-600">Google sign-in was cancelled or failed. Please try again.</p>
+    : null;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -52,6 +61,8 @@ export default function LoginPage() {
           </div>
         )}
 
+        <Suspense fallback={null}><GoogleError /></Suspense>
+        <GoogleAuth label="Sign in with Google" />
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="email">
@@ -79,12 +90,12 @@ export default function LoginPage() {
               <label className="text-sm font-semibold text-slate-700" htmlFor="password">
                 Password
               </label>
-              <a
+              <Link
                 className="text-xs font-bold text-primary transition-colors hover:text-primary-warm"
                 href="/forgot-password"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
             <PasswordInput
               id="password"
@@ -122,9 +133,9 @@ export default function LoginPage() {
       <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center">
         <p className="text-sm text-slate-600">
           New to BuzzinBeats?{" "}
-          <a className="font-bold text-primary transition-colors hover:text-primary-warm" href="/register">
+          <Link className="font-bold text-primary transition-colors hover:text-primary-warm" href="/register">
             Create Account
-          </a>
+          </Link>
         </p>
       </div>
     </AuthShell>

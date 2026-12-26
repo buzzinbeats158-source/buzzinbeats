@@ -1,9 +1,12 @@
+import { customerFeatures } from "@/lib/data/features";
+import { requireFeature } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
 async function updateAmazonStoreIdAction(formData: FormData) {
   "use server";
+  await requireFeature("amazon");
   const supabase = await createClient();
   const {
     data: { user: authUser },
@@ -20,6 +23,7 @@ async function updateAmazonStoreIdAction(formData: FormData) {
 }
 
 export default async function GeneralSettingsPage() {
+  const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
   const { data: deletedPages } = await supabase
@@ -41,7 +45,7 @@ export default async function GeneralSettingsPage() {
         </div>
       </header>
 
-      <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+      {flags.layouts && <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -60,9 +64,9 @@ export default async function GeneralSettingsPage() {
             Select Theme
           </a>
         </div>
-      </section>
+      </section>}
 
-      <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+      {flags.amazon && <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-4 flex items-center gap-3">
           <span className="material-symbols-outlined text-[#FF9900]">shopping_cart</span>
           <div>
@@ -81,9 +85,9 @@ export default async function GeneralSettingsPage() {
             Save
           </button>
         </form>
-      </section>
+      </section>}
 
-      {deletedPages && deletedPages.length > 0 && (
+      {flags.pages && deletedPages && deletedPages.length > 0 && (
         <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
           <h2 className="mb-4 text-xl font-bold">Deleted Pages</h2>
           <div className="flex flex-col gap-2">

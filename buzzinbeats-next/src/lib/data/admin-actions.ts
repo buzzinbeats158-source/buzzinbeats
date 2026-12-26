@@ -1,20 +1,15 @@
 "use server";
 
+import { removeUsers } from "./user-management";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/data/admin";
+import { requireAdmin, getOwner } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendDeletionWarningEmail } from "@/lib/brevo";
-import { getCurrentUser } from "@/lib/data/current-user";
 
 const USERS_BASE = "/manage-56buzzinbeats-qr-master-admin-page/users";
 
-/** Called right after a successful Supabase sign-in on the admin login
- * page — mirrors old AdminController::login()'s role check ("Access
- * denied. Admins only.") without silently bouncing to the generic
- * /login page like requireAdmin() does for already-rendered pages. */
 export async function checkCurrentUserIsAdminAction() {
-  const user = await getCurrentUser();
-  return user?.role === "admin";
+  return Boolean(await getOwner());
 }
 
 export async function toggleBypassSubscriptionAction(userId: number, current: boolean) {
@@ -28,18 +23,17 @@ export async function toggleBypassSubscriptionAction(userId: number, current: bo
 
 async function assertNotAdmin(userId: number) {
   const supabase = createAdminClient();
-  const { data: user } = await supabase.from("users").select("role").eq("id", userId).maybeSingle();
-  if (user?.role === "admin") throw new Error("Cannot perform this action on an admin user.");
+  const { data: user } = await supabase.from("users").select("role,email,is_admin").eq("id", userId).maybeSingle();
+  if (!user || user.role === "admin" || user.is_admin ||
+      ["1967tanu@gmail.com", "buzzinbeats158@gmail.com"].includes(user.email.trim().toLowerCase())) {
+    throw new Error("This account is protected or unavailable.");
+  }
   return supabase;
 }
 
 export async function deleteUserAction(userId: number) {
   await requireAdmin();
-  const supabase = await assertNotAdmin(userId);
-  const { data: user } = await supabase.from("users").select("auth_user_id").eq("id", userId).maybeSingle();
-  const { error } = await supabase.from("users").delete().eq("id", userId);
-  if (error) throw new Error(error.message);
-  if (user?.auth_user_id) await supabase.auth.admin.deleteUser(user.auth_user_id);
+  await removeUsers([String(userId)]);
   revalidatePath(USERS_BASE);
 }
 

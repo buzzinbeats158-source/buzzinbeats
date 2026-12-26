@@ -25,21 +25,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   if (!page) return NextResponse.json({ message: "Not found" }, { status: 404 });
 
-  const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? new URL(request.url).origin);
+  const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "https://buzzinbeats.com");
 
   let logoBuffer: Buffer | null = null;
   if (page.qr_logo_path) {
     try {
       logoBuffer = await downloadPublicObject(page.qr_logo_path);
     } catch {
-      logoBuffer = null;
+      return NextResponse.json({ message: "Logo unavailable. Try again or reset your QR settings." }, { status: 503 });
     }
   }
 
   if (format === "svg") {
-    const svg = await generateQrSvg(publicUrl, { colorHex: page.qr_color });
+    const svg = await generateQrSvg(publicUrl, { colorHex: page.qr_color, logoBuffer });
     return new NextResponse(svg, {
       headers: {
+        "Cache-Control": "private, no-store",
         "Content-Type": "image/svg+xml",
         "Content-Disposition": `attachment; filename="Page${page.id}_QR.svg"`,
       },
@@ -49,6 +50,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const png = await generateQrPng(publicUrl, { colorHex: page.qr_color, logoBuffer });
   return new NextResponse(new Uint8Array(png), {
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "image/png",
       "Content-Disposition": `attachment; filename="Page${page.id}_QR.png"`,
     },

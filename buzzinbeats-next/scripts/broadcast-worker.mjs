@@ -300,8 +300,20 @@ async function main() {
       // Resume persisted sessions after a crash; publishing checkpoints prevent duplicate posts.
       await db.query("update public.broadcast_jobs set status='queued',message='Resuming after worker restart' where status in ('preparing','uploading','processing','publishing') and locked_at<now()-interval '3 minutes'");
       if(iteration++%12===0) await cleanup();
+      // Leave scheduled work queued until the owner publishes Broadcast.
+      const setting = await db.query("select value from public.system_settings where key='feature_broadcast'");
+      if (setting.rows[0]?.value !== "on") { await pause(5000); continue; }
       const claimed=await db.query(`update public.broadcast_jobs set status='preparing',attempts=attempts+1,locked_at=now(),updated_at=now()
-        where id=(select id from public.broadcast_jobs where status='queued' and available_at<=now() order by created_at for update skip locked limit 1)
+        where id=(select j.id from public.broadcast_jobs j
+          join public.users u on u.id=j.user_id
+          left join lateral (select plan from public.subscriptions where user_id=u.id and status='active'
+            and (started_at is null or started_at<=current_date) and (expires_at is null or expires_at>=current_date)
+            order by id desc limit 1) s on true
+          left join public.subscription_plans p on p.slug=s.plan
+          left join public.system_settings a on a.key='access_' || coalesce(p.id::text,
+            case when s.plan is null and u.bypass_subscription then 'bypass' else 'unassigned' end) || '_broadcast'
+          where j.status='queued' and j.available_at<=now() and coalesce(a.value,'on')='on'
+          order by j.created_at for update of j skip locked limit 1)
         returning *`);
       const job=claimed.rows[0];
       if(!job) { await pause(5000); continue; }

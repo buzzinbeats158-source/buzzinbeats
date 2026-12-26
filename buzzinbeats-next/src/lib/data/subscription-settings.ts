@@ -1,5 +1,7 @@
 "use server";
 
+import { keys, type Flags } from "@/lib/features";
+import { accessKey } from "./features";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,7 +35,7 @@ const DEFAULT_PLANS: Array<{
     sort_order: 1,
     features: {
       broadcast_storage_mb: 500,
-      max_active_pages: 5,
+      max_active_pages: 1,
       extra_pages_enabled: false,
       extra_page_price: null,
       products_per_page: 20,
@@ -51,7 +53,7 @@ const DEFAULT_PLANS: Array<{
       social_media_tags: false,
       social_media_links: false,
       extra_custom_link: false,
-      profile_on_landing: false,
+      profile_on_landing: true,
       product_reorder_highlight: false,
       link_monitoring_level: "off",
       support_level: "standard",
@@ -69,7 +71,7 @@ const DEFAULT_PLANS: Array<{
     sort_order: 2,
     features: {
       broadcast_storage_mb: 1000,
-      max_active_pages: 15,
+      max_active_pages: 3,
       extra_pages_enabled: true,
       extra_page_price: 50,
       products_per_page: 50,
@@ -87,45 +89,9 @@ const DEFAULT_PLANS: Array<{
       social_media_tags: true,
       social_media_links: false,
       extra_custom_link: false,
-      profile_on_landing: false,
-      product_reorder_highlight: false,
-      link_monitoring_level: "basic",
-      support_level: "priority",
-    },
-  },
-  {
-    slug: "premium",
-    name: "Premium",
-    monthly_price: 499,
-    yearly_price: 4790,
-    yearly_discount_percent: 20,
-    is_active: true,
-    is_popular: false,
-    badge_label: "Recommended",
-    sort_order: 3,
-    features: {
-      broadcast_storage_mb: 1000,
-      max_active_pages: 50,
-      extra_pages_enabled: true,
-      extra_page_price: 30,
-      products_per_page: 200,
-      extra_products_enabled: true,
-      extra_product_price: 15,
-      template_1_enabled: true,
-      template_2_enabled: true,
-      template_3_enabled: true,
-      template_4_enabled: true,
-      template_5_enabled: true,
-      template_6_enabled: false,
-      auto_product_fetch: true,
-      branding_removal: true,
-      bulk_asin_upload: true,
-      social_media_tags: true,
-      social_media_links: true,
-      extra_custom_link: true,
       profile_on_landing: true,
       product_reorder_highlight: false,
-      link_monitoring_level: "advanced",
+      link_monitoring_level: "basic",
       support_level: "priority",
     },
   },
@@ -138,10 +104,10 @@ const DEFAULT_PLANS: Array<{
     is_active: true,
     is_popular: false,
     badge_label: null,
-    sort_order: 4,
+    sort_order: 3,
     features: {
       broadcast_storage_mb: 5000,
-      max_active_pages: 9999,
+      max_active_pages: 10,
       extra_pages_enabled: true,
       extra_page_price: 10,
       products_per_page: 1000,
@@ -171,13 +137,15 @@ export async function seedDefaultPlansAction() {
   await requireAdmin();
   const supabase = createAdminClient();
 
-  const { count } = await supabase.from("subscription_plans").select("id", { count: "exact", head: true });
-  if (count && count > 0) throw new Error("Plans already exist — cannot re-initialize.");
-
   for (const plan of DEFAULT_PLANS) {
     const { features, ...planFields } = plan;
-    const { data: created, error } = await supabase.from("subscription_plans").insert(planFields).select("id").single();
-    if (error) throw new Error(error.message);
+    const existing = await supabase.from("subscription_plans").select("id").eq("slug", plan.slug).maybeSingle();
+    if (existing.error) throw new Error(existing.error.message);
+    const { data: created, error } = existing.data ? existing : await supabase.from("subscription_plans").insert(planFields).select("id").single();
+    if (error || !created) throw new Error("Could not initialize plan.");
+    const current = await supabase.from("subscription_plan_features").select("id").eq("plan_id", created.id).maybeSingle();
+    if (current.error) throw new Error(current.error.message);
+    if (current.data) continue;
     const { error: featErr } = await supabase.from("subscription_plan_features").insert({ plan_id: created.id, ...features });
     if (featErr) throw new Error(featErr.message);
   }
@@ -222,9 +190,22 @@ export type PlanMatrixRow = {
   support_level: string;
 };
 
-export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
+export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], changes: Partial<Flags>[]) {
   await requireAdmin();
+  if (rows.length !== 3 || changes.length !== 4 ||
+      rows.some((row, index) => row.slug !== ["starter", "growth", "pro"][index])) {
+    throw new Error("Reload the three plans before saving.");
+  }
+  const settings = changes.flatMap((change, index) => keys.flatMap(key => {
+    if (!Object.hasOwn(change, key)) return [];
+    if (typeof change[key] !== "boolean") throw new Error("Invalid feature access.");
+    return [{ key: accessKey(index ? String(rows[index - 1].id) : "all", key), value: change[key] ? "on" : "off" }];
+  }));
   for (const row of rows) {
+    if (!DEFAULT_PLANS.some(plan => plan.slug === row.slug) ||
+        !Number.isSafeInteger(row.max_active_pages) || row.max_active_pages < 1 || row.max_active_pages > 2147483647) {
+      throw new Error("Choose a valid plan and a positive whole number of landing pages.");
+    }
     if (!Number.isInteger(row.broadcast_storage_mb) || row.broadcast_storage_mb < 0 || row.broadcast_storage_mb > 1000000) {
       throw new Error("Broadcast storage must be a whole number between 0 and 1,000,000 MB.");
     }
@@ -244,7 +225,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
         badge_label: row.badge_label,
         sort_order: row.sort_order,
       })
-      .eq("id", row.id);
+      .eq("id", row.id).eq("slug", row.slug).select("id").single();
     if (error) throw new Error(error.message);
 
     const { error: featErr } = await supabase
@@ -274,10 +255,16 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[]) {
         link_monitoring_level: row.link_monitoring_level,
         support_level: row.support_level,
       })
-      .eq("id", row.feature_id);
+      .eq("id", row.feature_id).eq("plan_id", row.id).select("id").single();
     if (featErr) throw new Error(featErr.message);
   }
 
+  if (settings.length) {
+    const { error } = await supabase.from("system_settings").upsert(settings, { onConflict: "key" });
+    if (error) throw new Error("Plan details saved, but access changes failed. Retry saving.");
+    revalidatePath("/dashboard", "layout");
+    revalidatePath("/profile", "layout");
+  }
   revalidatePath(BASE);
   revalidatePath("/pricing");
   revalidatePath("/profile/subscription");

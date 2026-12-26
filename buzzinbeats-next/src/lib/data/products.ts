@@ -1,4 +1,6 @@
 "use server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { activeSubscription, requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -8,12 +10,9 @@ import { uploadPublicObject } from "@/lib/storage/r2";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
 
 export async function listProducts(pageId: number) {
+  await requireFeature("products");
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("page_id", pageId)
-    .order("serial_number");
+  const { data } = await supabase.from("products").select("*").eq("page_id", pageId).order("serial_number");
   return data ?? [];
 }
 
@@ -23,7 +22,42 @@ export async function listProducts(pageId: number) {
  * Cloudflare R2. Uses the create_product RPC (migration 0004) for the
  * concurrency-safe serial number + insert, not a raw insert.
  */
+export async function availableProductSlots(pageId: number, amazon = false) {
+  await requireFeature("products");
+  if (amazon) await requireFeature("amazon");
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Sign in required");
+  const db = createAdminClient();
+  const { data: page } = await db
+    .from("pages")
+    .select("id")
+    .eq("id", pageId)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!page) throw new Error("Page unavailable");
+  const subscription = await activeSubscription(user.id);
+  if (user.bypass_subscription && !subscription?.plan) return Number.MAX_SAFE_INTEGER;
+  const { data: plan, error } = await db
+    .from("subscription_plans")
+    .select("subscription_plan_features(products_per_page,auto_product_fetch)")
+    .eq("slug", subscription?.plan ?? "starter")
+    .single();
+  const config = Array.isArray(plan?.subscription_plan_features)
+    ? plan.subscription_plan_features[0]
+    : plan?.subscription_plan_features;
+  if (error || !config) throw new Error("Could not load product limits.");
+  if (amazon && !config.auto_product_fetch) throw new Error("Upgrade your plan for Amazon import.");
+  const { count, error: countError } = await db
+    .from("products")
+    .select("id", { count: "exact", head: true })
+    .eq("page_id", pageId);
+  if (countError || count === null) throw new Error("Could not count products.");
+  return Math.max(0, config.products_per_page - count);
+}
+
 export async function createProductAction(formData: FormData) {
+  await requireFeature("products");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -44,16 +78,31 @@ export async function createProductAction(formData: FormData) {
   const platforms = formData.getAll("store_platform[]").map(String).filter(Boolean);
   const links = formData.getAll("product_link[]").map(String).filter(Boolean);
 
-  if (!title || links.length === 0 || !imageFile || imageFile.size === 0) {
+  const sourceId = Number(formData.get("source_id"));
+  if (!title || links.length === 0 || (!sourceId && !imageFile?.size)) {
     throw new Error("Title, at least one store link, and image are required");
   }
 
   const supabase = await createClient();
 
-  const imageBuffer = Buffer.from(await imageFile.arrayBuffer());
-  const webpBuffer = await resizeToWebp(imageBuffer, 800, 800);
-  const objectPath = `products/${crypto.randomUUID()}.webp`;
-  await uploadPublicObject(objectPath, webpBuffer, "image/webp");
+  if (!(await availableProductSlots(pageId)))
+    throw new Error("Product limit reached. Upgrade your plan or remove a product.");
+  let objectPath: string;
+  if (imageFile?.size) {
+    const imageBuffer = Buffer.from(await imageFile.arrayBuffer());
+    const webpBuffer = await resizeToWebp(imageBuffer, 800, 800);
+    objectPath = `products/${crypto.randomUUID()}.webp`;
+    await uploadPublicObject(objectPath, webpBuffer, "image/webp");
+  } else {
+    const { data: source } = await supabase
+      .from("products")
+      .select("image_path")
+      .eq("user_id", user.id)
+      .eq("id", sourceId)
+      .maybeSingle();
+    if (!source?.image_path) throw new Error("Choose an image for this listing.");
+    objectPath = source.image_path;
+  }
 
   const { data: product, error } = await supabase.rpc("create_product", {
     p_user_id: user.id,
@@ -87,6 +136,7 @@ export async function createProductAction(formData: FormData) {
  * into one action here for simplicity (image is optional; when omitted,
  * the existing image_path is left untouched). */
 export async function updateProductAction(formData: FormData) {
+  await requireFeature("products");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
@@ -136,6 +186,7 @@ export async function updateProductAction(formData: FormData) {
 }
 
 export async function deleteProductAction(productId: number) {
+  await requireFeature("products");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 

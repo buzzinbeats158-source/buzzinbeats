@@ -24,6 +24,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .maybeSingle();
 
   if (!product) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (product.page_id) {
+    const { data: page } = await supabase
+      .from("pages")
+      .select("content_layout")
+      .eq("id", product.page_id)
+      .eq("user_id", product.user_id)
+      .eq("is_published", true)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!page || page.content_layout?.hidden?.includes("2-" + product.id))
+      return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  }
   if (Number(product.price) <= 0) {
     return NextResponse.json({ error: "This product is free and does not require payment." }, { status: 422 });
   }
@@ -80,7 +93,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     await sendOtpEmail(buyerEmail, otpCode);
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Failed to send verification email. Please try again." }, { status: 500 });
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Failed to send verification email. Please try again." },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json({ sale_id: sale.id, message: "Verification code sent to your email." });

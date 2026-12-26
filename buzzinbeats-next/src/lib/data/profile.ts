@@ -1,4 +1,5 @@
 "use server";
+import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -54,6 +55,7 @@ export async function updatePasswordAction(formData: FormData) {
 }
 
 export async function updateLandingLayoutAction(layout: string) {
+  await requireFeature("layouts");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 

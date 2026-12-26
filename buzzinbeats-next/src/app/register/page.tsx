@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import Script from "next/script";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import GoogleAuth from "@/components/GoogleAuth";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
 
@@ -11,7 +14,11 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [phoneCode, setPhoneCode] = useState("+91");
+  const [otp, setOtp] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkEmail, setCheckEmail] = useState(false);
@@ -20,78 +27,73 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
 
-    // Pure client-side UX check — the confirm-password field itself is
-    // new, but it never touches the signUp call below.
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+    const captchaToken = new FormData(e.currentTarget as HTMLFormElement).get("cf-turnstile-response");
+    if (siteKey && !captchaToken) {
+      setError("Please complete the security check.");
       return;
     }
-
     setLoading(true);
-
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { name } },
-    });
-
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
+    try {
+      const { data, error } = await createClient().auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { name: name.trim(), phone, phone_code: phoneCode },
+          captchaToken: captchaToken?.toString(),
+        },
+      });
+      if (error) throw error;
+      if (data.session) {
+        await createClient().auth.signOut({ scope: "local" });
+        throw new Error("Email confirmation is disabled. Please contact support.");
+      }
+      setPassword("");
+      setCheckEmail(true);
+    } catch (err) {
+      setAttempt(value => value + 1);
+      setError(err instanceof Error ? err.message : "Could not send the code. Try again.");
+    } finally {
+      setLoading(false);
     }
+  }
 
-    // Create the application-side profile row (users table) via a
-    // server route — needs the service-role client since RLS has no
-    // insert policy for this table (see current-user.ts / migration 0001).
-    if (data.user) {
-      const res = await fetch("/api/register-profile", {
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/register-profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ authUserId: data.user.id, name, email }),
+        body: JSON.stringify({ email: email.trim(), otp }),
       });
-      if (!res.ok) {
-        setError("Account created, but profile setup failed — contact support.");
-        return;
-      }
+      if (!response.ok) throw new Error((await response.json()).message);
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verification failed. Try again.");
+    } finally {
+      setLoading(false);
     }
-
-    // Supabase sends a confirmation email by default (email_confirm
-    // required before login) — no active session yet in that case.
-    if (!data.session) {
-      setCheckEmail(true);
-      return;
-    }
-
-    router.push("/dashboard");
-    router.refresh();
   }
 
   if (checkEmail) {
     return (
-      <AuthShell
-        heading={
-          <>
-            Check Your <span className="text-primary">Email</span>
-          </>
-        }
-        subheading="You're almost there."
-      >
-        <div className="p-8 text-center">
-          <div className="mb-4 flex justify-center">
-            <span className="material-symbols-outlined text-5xl text-primary">mark_email_read</span>
-          </div>
-          <p className="text-slate-600">
-            We sent a confirmation link to <span className="font-semibold text-slate-900">{email}</span>.
-            Click it to activate your account, then log in.
-          </p>
-        </div>
-        <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center">
-          <a className="font-bold text-primary transition-colors hover:text-primary-warm" href="/login">
-            Back to Login
-          </a>
-        </div>
+      <AuthShell heading="Verify your email" subheading={`Enter the code sent to ${email}.`}>
+        <form onSubmit={verify} className="space-y-5 p-8">
+          <label htmlFor="otp" className="font-semibold">Email verification code</label>
+          <input id="otp" required inputMode="numeric" autoComplete="one-time-code"
+            pattern="[0-9]{6,10}" value={otp} onChange={e => setOtp(e.target.value.trim())}
+            className="w-full rounded-xl border border-slate-200 p-3 text-center text-xl tracking-widest" />
+          {error && <p role="alert" className="text-red-600">{error}</p>}
+          <button disabled={loading} className="w-full rounded-xl bg-primary p-3 font-bold text-white">
+            {loading ? "Verifying…" : "Verify email and continue"}
+          </button>
+          <button type="button" disabled={loading} className="text-primary"
+            onClick={() => { setCheckEmail(false); setError(null); setOtp(""); }}>
+            Change email or request another code
+          </button>
+        </form>
       </AuthShell>
     );
   }
@@ -112,6 +114,7 @@ export default function RegisterPage() {
           </div>
         )}
 
+        <GoogleAuth label="Sign up with Google" />
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="name">
@@ -122,7 +125,7 @@ export default function RegisterPage() {
                 badge
               </span>
               <input
-                id="name"
+                id="name" maxLength={255} pattern=".*\S.*"
                 type="text"
                 required
                 autoFocus
@@ -155,6 +158,21 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-2">
+            <label htmlFor="phone" className="ml-1 text-sm font-semibold text-slate-700">Phone number</label>
+            <div className="flex gap-2">
+              <select aria-label="Country code" value={phoneCode} onChange={e => setPhoneCode(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2">
+                {["+91", "+1", "+44", "+971", "+61", "+65"].map(code => <option key={code}>{code}</option>)}
+              </select>
+              <input id="phone" type="tel" autoComplete="tel-national" required pattern="[0-9]{7,12}"
+                title="Enter 7 to 12 digits without the country code" placeholder="Phone number"
+                value={phone} onChange={e => setPhone(e.target.value.replace(/[ ()-]/g, ""))}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3" />
+            </div>
+            <p className="text-xs text-slate-500">For payments. We’ll send the code only to your email.</p>
+          </div>
+
+          <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="password">
               Password
             </label>
@@ -170,28 +188,28 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="password_confirmation">
-              Confirm Password
-            </label>
-            <PasswordInput
-              id="password_confirmation"
-              name="password_confirmation"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              required
-              minLength={8}
-            />
-          </div>
+          {siteKey && (
+            <div key={attempt}>
+              <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+                onReady={() => {
+                  const widget = document.getElementById("signup-captcha");
+                  const turnstile = (window as Window & { turnstile?: { render: (node: HTMLElement, options: object) => void } }).turnstile;
+                  if (widget && turnstile && !widget.childElementCount) {
+                    turnstile.render(widget, { sitekey: siteKey, size: "flexible" });
+                  }
+                }}
+                onError={() => setError("Security check could not load. Reload the page to retry.")}
+              />
+              <div id="signup-captcha" />
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-warm py-4 text-lg font-bold text-white shadow-lg shadow-primary/20 transition-all hover:shadow-primary/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span>{loading ? "Creating account..." : "Create My Account"}</span>
+            <span>{loading ? "Sending code…" : "Send email code"}</span>
             <span className="material-symbols-outlined text-xl">arrow_forward</span>
           </button>
         </form>
@@ -200,9 +218,9 @@ export default function RegisterPage() {
       <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center">
         <p className="text-sm text-slate-600">
           Already have an account?{" "}
-          <a className="font-bold text-primary transition-colors hover:text-primary-warm" href="/login">
+          <Link className="font-bold text-primary transition-colors hover:text-primary-warm" href="/login">
             Login here
-          </a>
+          </Link>
         </p>
       </div>
     </AuthShell>

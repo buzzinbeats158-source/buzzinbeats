@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { availableProductSlots } from "@/lib/data/products";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { getItemInfo } from "@/lib/amazon";
@@ -33,13 +34,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const duplicateSkippedCount = cleaned.length - uniqueAsins.length;
 
   const supabase = await createClient();
-  const { count: currentCount } = await supabase
-    .from("products")
-    .select("id", { count: "exact", head: true })
-    .eq("page_id", id);
-
-  const limit = user.bypass_subscription ? 999999 : 0; // no subscription_plan_features configured yet — see admin/system-settings note
-  const slotsAvailable = Math.max(0, limit - (currentCount ?? 0));
+  let slotsAvailable: number;
+  try {
+    slotsAvailable = await availableProductSlots(Number(id), true);
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, error: error instanceof Error ? error.message : "Import unavailable" },
+      { status: 403 },
+    );
+  }
+  if (!slotsAvailable)
+    return NextResponse.json(
+      { success: false, error: "Product limit reached. Upgrade your plan or remove an item." },
+      { status: 403 },
+    );
   const allowedToFetch = Math.min(10, slotsAvailable);
   const limitedAsins = uniqueAsins.slice(0, allowedToFetch);
   const limitSkippedCount = uniqueAsins.length - limitedAsins.length;
@@ -66,6 +74,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       continue;
     }
 
+    if (body.preview === true) {
+      createdProducts.push({ id: 0, title: amazonData.title || "Amazon Product", asin });
+      continue;
+    }
     const imagePath = amazonData.image || null;
 
     const affiliateLink = `https://www.amazon.in/dp/${asin}?tag=${user.amazon_store_id}`;
@@ -97,7 +109,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   return NextResponse.json({
     success: true,
-    created: createdProducts,
+    created: body.preview ? [] : createdProducts,
+    preview: body.preview ? createdProducts : [],
     failedAsins,
     invalidAsins,
     duplicateSkippedCount,
