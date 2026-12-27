@@ -166,6 +166,7 @@ export type PlanMatrixRow = {
   sort_order: number;
   feature_id: number;
   broadcast_storage_mb: number;
+  workspace_limits: Record<string,number>;
   max_active_pages: number;
   extra_pages_enabled: boolean;
   extra_page_price: number | null;
@@ -202,6 +203,10 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], ch
     return [{ key: accessKey(index ? String(rows[index - 1].id) : "all", key), value: change[key] ? "on" : "off" }];
   }));
   for (const row of rows) {
+    const allowed = ["direct","showcase","store","affiliate","external","physical","service","course","download","storage_mb","ai_create","ai_edit","ai_credits","commission_bps"];
+    if (!row.workspace_limits || Object.entries(row.workspace_limits).some(([key,value])=>
+      !allowed.includes(key) || !Number.isSafeInteger(value) || value<0 || value>(key==="commission_bps"?10000:2147483647)))
+      throw Error("Check workspace limits. Commission is in basis points, from 0 to 10000.");
     if (!DEFAULT_PLANS.some(plan => plan.slug === row.slug) ||
         !Number.isSafeInteger(row.max_active_pages) || row.max_active_pages < 1 || row.max_active_pages > 2147483647) {
       throw new Error("Choose a valid plan and a positive whole number of landing pages.");
@@ -231,6 +236,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], ch
     const { error: featErr } = await supabase
       .from("subscription_plan_features")
       .update({
+        workspace_limits:row.workspace_limits,
         max_active_pages: row.max_active_pages,
         broadcast_storage_mb: row.broadcast_storage_mb,
         extra_pages_enabled: row.extra_pages_enabled,

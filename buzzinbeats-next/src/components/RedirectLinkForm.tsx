@@ -1,4 +1,5 @@
 "use client";
+import {suggestLink} from "@/lib/listing-url";
 
 import { useState } from "react";
 import { publicStorageUrl } from "@/lib/storage";
@@ -13,6 +14,7 @@ type RedirectLink = {
   button_text: string;
   open_in_new_tab: boolean;
   image_path: string | null;
+  icon_name?: string | null;
 };
 
 export default function RedirectLinkForm({
@@ -38,6 +40,17 @@ export default function RedirectLinkForm({
     setSubmitting(true);
     setSaveError("");
     const formData = new FormData(form);
+    const destination = String(formData.get("destination_url") ?? "").trim();
+    const normalized = /^[a-z][a-z\d+.-]*:\/\//i.test(destination) ? destination : `https://${destination}`;
+    try {
+      const parsed = new URL(normalized);
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+      formData.set("destination_url", parsed.href);
+    } catch {
+      setSaveError("Enter a valid website address, such as amazon.in.");
+      setSubmitting(false);
+      return;
+    }
     formData.set("page_id", String(pageId));
     try {
       if (editing?.id) {
@@ -65,27 +78,6 @@ export default function RedirectLinkForm({
     >
       <p className="mb-1 text-xs text-slate-500">Send visitors to another website or landing page.</p>
       <input
-        aria-label="Destination URL"
-        name="destination_url"
-        defaultValue={editing?.destination_url ?? ""}
-        onChange={(event) => {
-          const input = event.currentTarget;
-          const title = input.form?.elements.namedItem("title") as HTMLInputElement | null;
-          if (!title || (title.value && title.value !== title.dataset.suggestion)) return;
-          const suggestion =
-            input.value && input.validity.valid && URL.canParse(input.value)
-              ? new URL(input.value).hostname.replace(/^www\./, "")
-              : "";
-          title.value = suggestion;
-          title.dataset.suggestion = suggestion;
-        }}
-        placeholder="Destination URL"
-        required
-        pattern="https?://.+"
-        type="url"
-        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-      />
-      <input
         aria-label="Link title"
         onFocus={(event) => {
           const input = event.currentTarget;
@@ -98,6 +90,30 @@ export default function RedirectLinkForm({
         defaultValue={editing?.title ?? ""}
         placeholder="Title"
         required
+        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+      />
+      <input
+        aria-label="Destination URL"
+        name="destination_url"
+        defaultValue={editing?.destination_url ?? ""}
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const title = input.form?.elements.namedItem("title") as HTMLInputElement | null;
+          if (!title || (title.value && title.value !== title.dataset.suggestion)) return;
+          let suggestion="";
+          if(input.value.trim()) {
+            try {
+              const value = input.value.trim();
+              suggestion=suggestLink(/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`);
+            } catch {suggestion="";}
+          }
+          title.value = suggestion;
+          title.dataset.suggestion = suggestion;
+        }}
+        placeholder="Destination URL (for example, amazon.in/product)"
+        required
+        type="text"
+        inputMode="url"
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
       />
       <details className="space-y-2">
@@ -113,9 +129,26 @@ export default function RedirectLinkForm({
           <input type="checkbox" name="open_in_new_tab" defaultChecked={editing?.open_in_new_tab ?? true} /> Open in new tab
         </label>
 
+        <label className="text-sm">Visual style
+          <select name="visual_type" defaultValue={editing?.image_path ? "image" : "icon"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="icon">Use an icon</option>
+            <option value="image">Use an image</option>
+          </select>
+        </label>
+        <label className="text-sm">Icon (optional)
+          <select name="icon_name" defaultValue={editing?.icon_name ?? "open_in_new"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="open_in_new">Default link</option>
+            <option value="language">Website</option>
+            <option value="shopping_bag">Shopping</option>
+            <option value="play_circle">Video</option>
+            <option value="article">Article</option>
+            <option value="download">Download</option>
+            <option value="map">Location</option>
+          </select>
+        </label>
         <ImageCropField
           name="image"
-          label="Image"
+          label="Image (when using image style)"
           aspectRatio={1280 / 800}
           existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
         />

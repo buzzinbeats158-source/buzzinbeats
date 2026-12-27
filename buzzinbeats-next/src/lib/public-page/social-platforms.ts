@@ -14,12 +14,21 @@ export const SOCIAL_PLATFORMS: Record<string, { label: string; icon: string; col
   soundcloud: { label: "SoundCloud", icon: "cloud", color: "#FF5500" },
   whatsapp: { label: "WhatsApp", icon: "chat", color: "#25D366" },
   telegram: { label: "Telegram", icon: "send", color: "#2CA5E0" },
-  snapchat: { label: "Snapchat", icon: "ghost", color: "#FFFC00" },
+  snapchat: { label: "Snapchat", icon: "photo_camera", color: "#FFFC00" },
   pinterest: { label: "Pinterest", icon: "push_pin", color: "#E60023" },
   twitch: { label: "Twitch", icon: "live_tv", color: "#9146FF" },
   discord: { label: "Discord", icon: "forum", color: "#5865F2" },
   website: { label: "Website", icon: "language", color: "#4CAF50" },
-  custom: { label: "Custom", icon: "link", color: "#607D8B" },
+  "threads": { label: "Threads", icon: "alternate_email", color: "#475569" },
+  "reddit": { label: "Reddit", icon: "forum", color: "#475569" },
+  "github": { label: "Github", icon: "code", color: "#475569" },
+  "medium": { label: "Medium", icon: "article", color: "#475569" },
+  "behance": { label: "Behance", icon: "brush", color: "#475569" },
+  "dribbble": { label: "Dribbble", icon: "sports_basketball", color: "#475569" },
+  "substack": { label: "Substack", icon: "subscriptions", color: "#475569" },
+  "patreon": { label: "Patreon", icon: "volunteer_activism", color: "#475569" },
+  "ko-fi": { label: "Ko-Fi", icon: "local_cafe", color: "#475569" },
+  custom: { label: "Other / Custom link", icon: "link", color: "#607D8B" },
 };
 
 export type SocialLinkRow = {

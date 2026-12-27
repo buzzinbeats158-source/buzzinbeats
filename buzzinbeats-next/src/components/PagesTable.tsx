@@ -19,6 +19,7 @@ type PageRow = {
   productsCount: number;
   redirectLinksCount: number;
   digitalProductsCount: number;
+  catalogueCount?:number;
   disconnected: string[];
   healthy: number;
 };
@@ -70,7 +71,7 @@ export default function PagesTable({
   const columns = [
     { key: "number", label: "Page No", value: (p: PageRow) => p.page_id ?? String(p.serial_number ?? p.id) },
     { key: "title", label: "Page Title", value: (p: PageRow) => p.title },
-    { key: "content", label: "Content", value: (p: PageRow) => p.productsCount + p.redirectLinksCount + p.digitalProductsCount },
+    { key: "content", label: "Content", value: (p: PageRow) => p.productsCount + p.redirectLinksCount + p.digitalProductsCount+(p.catalogueCount??0) },
     ...(showProducts ? [{ key: "products", label: "Products", value: (p: PageRow) => p.productsCount }] : []),
     ...(monitor ? [{ key: "links", label: "Product links", value: (p: PageRow) => p.disconnected.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
     { key: "status", label: "Status", value: (p: PageRow) => statuses[p.id] },
@@ -257,6 +258,7 @@ export default function PagesTable({
                         {key === "content" && <span className="text-xs">{[
                           showProducts && page.productsCount && "Products",
                           page.redirectLinksCount && `${page.redirectLinksCount} redirects`,
+                          page.catalogueCount && `${page.catalogueCount} listings`,
                           page.digitalProductsCount && `${page.digitalProductsCount} digital`,
                         ].filter(Boolean).join(" · ") || "—"}</span>}
                         {key === "products" && page.productsCount}
@@ -314,8 +316,18 @@ export default function PagesTable({
                           <span className="material-symbols-outlined text-sm">tune</span>
                           Continue Editing
                         </a>
+                        <Link
+                          href={`/dashboard/pages/${page.id}?preview=1`}
+                          className="flex items-center gap-1.5 rounded-lg bg-primary/5 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/10"
+                        >
+                          <span aria-hidden="true" className="material-symbols-outlined text-sm">visibility</span>
+                          Preview
+                        </Link>
                         {page.builderDraft ? (
-                          <Link href={`/dashboard/pages/${page.id}`} className="text-xs font-bold text-primary">Review and publish</Link>
+                          <Link href={`/dashboard/pages/${page.id}`} className="flex items-center gap-1.5 rounded-lg bg-primary/5 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/10">
+                            <span aria-hidden="true" className="material-symbols-outlined text-sm">publish</span>
+                            Review and publish
+                          </Link>
                         ) : <PagePublicationButton pageId={page.id} isPublished={page.is_published} />}
                         </div>
                       </div>

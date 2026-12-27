@@ -48,6 +48,7 @@ export default async function AdminSubscriptionSettingsPage() {
         badge_label: p.badge_label,
         sort_order: p.sort_order,
         feature_id: f.id,
+        workspace_limits:f.workspace_limits??{},
         broadcast_storage_mb: f.broadcast_storage_mb ?? 0,
         max_active_pages: f.max_active_pages,
         extra_pages_enabled: f.extra_pages_enabled,

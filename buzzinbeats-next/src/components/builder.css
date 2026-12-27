@@ -17,7 +17,21 @@
   flex: none;
   white-space: nowrap;
   z-index: 2;
+  align-items: center;
+  min-height: 58px;
 }
+.bb-toolbar-left,
+.bb-toolbar-right,
+.bb-toolbar-center {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bb-toolbar-left { flex: 0 1 auto; min-width: 0; }
+.bb-toolbar-left > button:first-child { flex: none; }
+.bb-toolbar-left input { width: clamp(130px, 15vw, 240px); min-width: 130px; }
+.bb-toolbar-center { flex: 1 1 170px; justify-content: center; min-width: 150px; }
+.bb-toolbar-right { flex: none; margin-left: auto; }
 .bb-bar input {
   width: 15vw;
   min-width: 100px;
@@ -90,7 +104,8 @@
   text-align: left;
 }
 .bb-right {
-  width: 38%;
+  width: min(38%, 440px);
+  min-width: 330px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -103,6 +118,24 @@
 .bb-right > * {
   flex-shrink: 0;
 }
+.bb-content-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+.bb-content-row > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 5px 4px;
+}
+.bb-content-row > label input[type="checkbox"] { flex: none; margin: 0; }
+.bb-content-row > label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bb-right label {
   display: block;
   font-size: 13px;
@@ -146,12 +179,16 @@
     left: auto;
     right: 0;
     z-index: 21;
+    min-width: 0;
   }
   .bb-bar {
     flex-wrap: wrap;
     font-size: 12px;
     padding: 4px;
   }
+  .bb-toolbar-left { flex: 1 1 auto; }
+  .bb-toolbar-center { display: none; }
+  .bb-toolbar-right { margin-left: 0; }
   .bb-bar button {
     padding: 5px;
   }
@@ -201,7 +238,7 @@
   .bb-bar > span,
   .bb-bar > input,
   .bb-bar > a:not(.bb-access),
-  .bb-edit > div.flex {
+  .bb-edit > .bb-toolbar-center {
     display: none;
   }
   .bb-bar {

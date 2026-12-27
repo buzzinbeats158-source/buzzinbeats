@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { publicStorageUrl } from "@/lib/storage";
@@ -15,6 +16,7 @@ function fileSizeForHumans(bytes: number | null) {
 }
 
 export default async function DigitalProductsPage() {
+  if (!await canUseModule("store")) return <a href="/dashboard">Return to dashboard</a>;
   const user = await getCurrentUser();
   const supabase = await createClient();
   const { data: digitalProducts } = await supabase
@@ -32,7 +34,7 @@ export default async function DigitalProductsPage() {
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">My Digital Products</h1>
           <p className="mt-1 text-sm text-slate-500">
-            All downloadable products you&apos;ve added across your Content Pages.
+            Manage downloads across storefronts and legacy pages.
           </p>
         </div>
         <a
@@ -40,7 +42,7 @@ export default async function DigitalProductsPage() {
           className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
         >
           <span className="material-symbols-outlined text-sm">add</span>
-          Add Digital Product
+          Choose storefront
         </a>
       </div>
 

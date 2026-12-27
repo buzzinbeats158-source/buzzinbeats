@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -6,11 +7,14 @@ import { activateAllPagesAction, deactivateAllPagesAction, getPlanUsage, toggleP
 import PagesTable from "@/components/PagesTable";
 
 export default async function PagesPage() {
-  const flags = await customerFeatures();
+  const features = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
 
-  const { data: pages } = await supabase
+  const store = user!.last_workspace === "store";
+  if (!await canUseModule(store ? "store":"links")) return <a href="/dashboard">Choose an available workspace</a>;
+  const flags = store ? {...features, health:false, products:false, redirects:false} : features;
+  const { data: allPages } = await supabase
     .from("pages")
     .select("*")
     .eq("user_id", user!.id)
@@ -18,6 +22,7 @@ export default async function PagesPage() {
     .order("created_at", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false });
 
+  const pages = allPages?.filter(page => store ? page.workspace === "store" : page.workspace !== "store");
   const pageIds = (pages ?? []).map((p) => p.id);
 
   const [{ data: products }, { data: redirectLinks }, { data: digitalProducts }, { activeCount, limit }] = await Promise.all([
@@ -75,6 +80,7 @@ export default async function PagesPage() {
     productsCount: productsCountByPage[p.id] ?? 0,
     redirectLinksCount: redirectLinksCountByPage[p.id] ?? 0,
     digitalProductsCount: digitalProductsCountByPage[p.id] ?? 0,
+    catalogueCount:store ? p.content_layout?.catalogue?.length??0 : 0,
     qrVersion: p.updated_at ? String(new Date(p.updated_at).getTime()) : String(p.id),
   }));
 
@@ -95,9 +101,9 @@ export default async function PagesPage() {
     <div className="mx-auto max-w-6xl">
       <div className="mb-10 flex flex-wrap items-center justify-between gap-6">
         <div className="flex flex-col gap-1">
-          <h2 className="text-4xl font-black tracking-tight text-slate-900">My Pages</h2>
+          <h2 className="text-4xl font-black tracking-tight text-slate-900">{store ? "Storefronts" : "My Pages"}</h2>
           <p className="max-w-md text-gray-500">
-            Manage your high-performance landing pages and BuzzinBeats QR codes from one central hub.
+            {store ? "Manage your digital storefronts and QR codes." : "Manage links, showcases, QR codes and legacy pages."}
           </p>
         </div>
         {flags.create && <Link
@@ -105,11 +111,11 @@ export default async function PagesPage() {
           className="flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-bold text-white shadow-sm transition-all hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98]"
         >
           <span className="material-symbols-outlined">add_circle</span>
-          <span>Create New Page</span>
+          <span>Create New</span>
         </Link>}
       </div>
 
-      <PagesTable monitor={flags.health && flags.products} showProducts={flags.products}
+      <PagesTable monitor={!store && flags.health && flags.products} showProducts={!store && flags.products}
         key={pageIds.join(":")}
         pages={rows}
         planLimit={limit}

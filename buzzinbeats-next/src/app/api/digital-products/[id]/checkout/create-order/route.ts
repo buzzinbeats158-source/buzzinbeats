@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { razorpayClient } from "@/lib/razorpay";
@@ -5,6 +6,7 @@ import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
 
 /** Mirrors DigitalProductPaymentController::createOrder() — step 3. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!await canUseModule("store")) return new Response(null,{status:403});
   const { id } = await params;
   const { sale_id: saleId } = await request.json();
   if (!saleId) return NextResponse.json({ error: "Invalid request" }, { status: 422 });
@@ -33,7 +35,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       notes: { digital_product_id: String(id), sale_id: String(sale.id), buyer_email: sale.buyer_email },
     });
 
-    await supabase.from("digital_product_sales").update({ razorpay_order_id: order.id }).eq("id", sale.id);
+    const {error:bindError}=await supabase.from("digital_product_sales").update({razorpay_order_id:order.id})
+      .eq("id",sale.id).eq("status","pending").is("razorpay_order_id",null).select("id").single();
+    if (bindError) return NextResponse.json({error:"A payment order already exists or was closed."},{status:409});
 
     return NextResponse.json({
       order_id: order.id,
@@ -44,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Payment gateway error. Please try again.";
-    await supabase.from("digital_product_sales").update({ status: "failed" }).eq("id", sale.id);
+    await supabase.from("digital_product_sales").update({ status: "failed" }).eq("id", sale.id).is("razorpay_order_id",null).eq("status","pending");
     await supabase
       .from("payment_attempt_logs")
       .insert({ plan_key: `digital_product_${id}`, stage: "create_order", status: "failed", error_message: message });

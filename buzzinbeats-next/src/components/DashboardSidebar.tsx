@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 type SidebarUser = {
+  workspace?: string;
   name: string;
   email: string;
   avatarUrl: string;
@@ -14,13 +15,14 @@ type SidebarUser = {
 };
 
 const NAV_ITEMS = [
-  { href: "/dashboard", icon: "dashboard", label: "Dashboard" },
+  { href: "/dashboard?open=1", icon: "dashboard", label: "Overview" },
   { href: "/dashboard/broadcast", icon: "sensors", label: "Broadcast" },
-  { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New Page" },
+  { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
+  { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
-  { href: "/dashboard/products", icon: "inventory_2", label: "Products" },
-  { href: "/dashboard/analytics", icon: "analytics", label: "Analytics" },
-  { href: "/dashboard/store", icon: "shopping_bag", label: "Store" },
+  { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
+  { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
+  { href: "/dashboard/store", icon: "shopping_bag", label: "Button branding" },
   { href: "/dashboard/link-monitor", icon: "link_off", label: "Link Health" },
   { href: "/dashboard/landing-layouts", icon: "layers", label: "Landing Page" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
@@ -135,6 +137,15 @@ export default function DashboardSidebar({
     </>
   );
 
+  const store = user.workspace === "store";
+  const items = store ? [
+    NAV_ITEMS[0],
+    { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
+    { href: "/dashboard/pages", icon: "storefront", label: "Storefronts" },
+    { href: "/dashboard/inventory", icon: "inventory_2", label: "My Products" },
+    { href: "/dashboard/orders", icon: "receipt_long", label: "Orders & Payments" },
+    { href: "/dashboard/settings", icon: "settings", label: "Settings" },
+  ] : NAV_ITEMS;
   const navigation = (compact: boolean) => (
     <nav
       aria-label="Dashboard"
@@ -143,7 +154,8 @@ export default function DashboardSidebar({
         if ((event.target as Element).closest("a")) mobileMenu.current?.close();
       }}
     >
-      {NAV_ITEMS.filter((item) => visible(flags, item.href)).map((item) => {
+      <Link className="p-2 font-bold text-primary" href="/dashboard">Switch workspace</Link>
+      {items.filter((item) => visible(flags, item.href)).map((item) => {
         const active = isActive(pathname, item.href);
         return (
           <Link
@@ -170,7 +182,6 @@ export default function DashboardSidebar({
     </nav>
   );
 
-  if (/^\/dashboard\/pages\/(?:create|[0-9]+)\/?$/.test(pathname)) return null;
   return (
     <>
       <div className="flex shrink-0 items-center gap-3 border-b border-orange-100 bg-white px-3 py-2 lg:hidden">
@@ -186,7 +197,7 @@ export default function DashboardSidebar({
           Buzzin<span className="text-primary">Beats</span>
         </Link>
         <Link className="ml-auto text-sm font-bold text-primary" href="/dashboard/pages">
-          My Pages
+          {store ? "Storefronts" : "My Pages"}
         </Link>
       </div>
       <dialog
@@ -209,7 +220,7 @@ export default function DashboardSidebar({
         {profileActions}
       </dialog>
       <aside
-        className={`relative hidden lg:flex flex-col justify-between border-r border-orange-100 bg-white p-4 transition-all duration-300 ${
+        className={`relative overflow-y-auto hidden lg:flex flex-col justify-between border-r border-orange-100 bg-white p-4 transition-all duration-300 ${
           collapsed ? "w-20" : "w-64"
         }`}
       >
@@ -226,7 +237,7 @@ export default function DashboardSidebar({
           </span>
         </button>
 
-        <div className="flex flex-col gap-6 pt-20">
+        <div className="flex flex-col gap-3 pt-5">
           <Link
             href="/dashboard"
             className="flex h-10 items-center gap-3 overflow-hidden px-1 transition-transform hover:scale-105"

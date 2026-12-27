@@ -1,3 +1,5 @@
+import { canUseModule } from "@/lib/data/modules";
+import {loadPageOwner,hasActiveSubscription} from "@/lib/data/public-page";
 import { publishedListing } from "@/lib/published-listing";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -18,6 +20,7 @@ import { getPrivateSignedUrl } from "@/lib/storage/r2";
  * either way.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!await canUseModule("store")) return new Response(null,{status:403});
   const { id } = await params;
   const accessToken = request.nextUrl.searchParams.get("token");
   const supabase = createAdminClient();
@@ -35,7 +38,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const listing=await publishedListing(supabase,product,2);
   // A verified purchase remains valid when its page is unpublished.
-  const effectivePrice=listing?.price??1;
+  let effectivePrice=listing?.price??1;
+  const storefront=Number(request.nextUrl.searchParams.get("store"));
+  if (Number.isSafeInteger(storefront) && storefront>0 && Number(product.price)===0 && !accessToken) {
+    const {data:item}=await supabase.from("catalogue_items").select("id").eq("user_id",product.user_id)
+      .eq("download_id",product.id).eq("archived",false).maybeSingle();
+    const {data:page}=await supabase.from("pages").select("content_layout").eq("id",storefront).eq("user_id",product.user_id)
+      .eq("workspace","store").eq("status","active").eq("is_published",true).is("deleted_at",null).maybeSingle();
+    if (item && page?.content_layout?.catalogue?.includes(item.id)) {
+      const seller=await loadPageOwner(product.user_id);
+      if (seller && (seller.bypass_subscription || await hasActiveSubscription(seller.id))) effectivePrice=0;
+    }
+  }
   if (!(await canDownload({...product,price:effectivePrice}, accessToken))) {
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }

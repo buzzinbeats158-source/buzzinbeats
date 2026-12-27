@@ -2,25 +2,44 @@ import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
+import Modules from "@/components/Modules";
+import { canUseModule } from "@/lib/data/modules";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({searchParams}:{searchParams:Promise<{open?:string}>}) {
   const flags = await customerFeatures();
   const user = await getCurrentUser();
+  const current = user?.last_workspace === "store" ? "store" : "links";
+  if ((await searchParams).open !== "1" || !await canUseModule(current)) return <Modules />;
+  if (user?.last_workspace === "store") {
+    return <div className="space-y-5">
+      <h1 className="text-3xl font-black">My Store</h1>
+      <p>Manage products and order requests across your storefronts.</p>
+      <div className="flex flex-wrap gap-3">
+        {flags.create && <Link className="rounded-xl bg-primary px-5 py-3 font-bold text-white" href="/dashboard/pages/create">Create storefront</Link>}
+        {flags.pages && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/pages">Storefronts</Link>}
+        {flags.digital && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/inventory">My Products</Link>}
+        {flags.digital && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/orders">Orders</Link>}
+      </div>
+    </div>;
+  }
   const supabase = await createClient();
 
+  const linkPages = () => supabase.from("pages");
   const [{ count: totalPages }, { count: activeLinksCount }, { data: pagesForScans }, { data: topPages }, { data: topProducts }] =
     await Promise.all([
-      supabase.from("pages").select("id", { count: "exact", head: true }).eq("user_id", user!.id).is("deleted_at", null),
+      linkPages().select("id", { count: "exact", head: true }).or("workspace.is.null,workspace.neq.store").eq("user_id", user!.id).is("deleted_at", null),
       supabase
         .from("pages")
         .select("id", { count: "exact", head: true })
+        .or("workspace.is.null,workspace.neq.store")
         .eq("user_id", user!.id)
         .eq("status", "active")
         .is("deleted_at", null),
-      supabase.from("pages").select("views").eq("user_id", user!.id).is("deleted_at", null),
+      linkPages().select("views").or("workspace.is.null,workspace.neq.store").eq("user_id", user!.id).is("deleted_at", null),
       supabase
         .from("pages")
         .select("id, title, views")
+        .or("workspace.is.null,workspace.neq.store")
         .eq("user_id", user!.id)
         .is("deleted_at", null)
         .order("views", { ascending: false })
@@ -46,7 +65,7 @@ export default async function DashboardPage() {
   return (
     <div>
       <header className="mb-12">
-        <h1 className="mb-2 text-4xl font-extrabold tracking-tight text-slate-900">Welcome back, {user!.name}</h1>
+        <h1 className="mb-2 text-4xl font-extrabold tracking-tight text-slate-900">Manage Your Links</h1>
         <p className="text-lg font-medium text-slate-500">{flags.analytics ? "Here’s a quick look at your performance today." : "Choose a tool from your dashboard to get started."}</p>
       </header>
 

@@ -1,3 +1,4 @@
+import Modules from "@/components/Modules";
 import Link from "next/link";
 import HeroCarousel from "@/components/HeroCarousel";
 import CreatorMarquee from "@/components/CreatorMarquee";
@@ -381,6 +382,7 @@ export default function HomePage() {
       `}</style>
 
       {/* SECTION 1 — HERO CAROUSEL */}
+      <Modules />
       <HeroCarousel />
 
       {/* SECTION 2 — SCROLLING CREATOR CARDS */}

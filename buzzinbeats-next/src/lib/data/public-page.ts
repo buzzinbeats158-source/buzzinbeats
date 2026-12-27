@@ -111,7 +111,7 @@ export async function loadPageOwner(userId: number) {
   const { data: owner } = await supabase
     .from("users")
     .select(
-      "id, name, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
+      "id, name, banner_path, brand_settings, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
     )
     .eq("id", userId)
     .maybeSingle();

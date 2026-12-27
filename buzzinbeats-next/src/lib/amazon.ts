@@ -47,6 +47,12 @@ export async function getItemInfo(asin: string, partnerTag: string): Promise<{ d
       }),
     });
     if (res.status === 401) expiry = 0;
+    if (res.status === 400) {
+      const problem = await res.json().catch(() => null);
+      if (Array.isArray(problem?.fieldList) && problem.fieldList.some((field: {name?: string}) => field?.name === "partnerTag")) {
+        return { data: null, error: "Amazon rejected the saved Store ID (India tracking ID). Your Creators API credentials are accepted, but this tracking ID must belong to the same Amazon Associates account and India marketplace. Update it in Settings, then retry." };
+      }
+    }
     if (!res.ok) return { data: null, error: `Amazon Creators API lookup failed (HTTP ${res.status}).` };
 
     const result = await res.json();

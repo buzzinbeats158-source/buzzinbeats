@@ -6,6 +6,7 @@ type RedirectLink = {
   title: string;
   description: string | null;
   image_path: string | null;
+  icon_name?: string | null;
   button_text: string | null;
   open_in_new_tab: boolean | null;
 };
@@ -38,7 +39,7 @@ export default function RedirectLinkSection({
                 <img src={imageUrl} alt={link.title} className="aspect-[16/10] w-full object-cover" />
               ) : (
                 <div className="flex aspect-[16/10] w-full items-center justify-center bg-primary/10">
-                  <span className="material-symbols-outlined text-4xl text-primary">open_in_new</span>
+                  <span className="material-symbols-outlined text-4xl text-primary">{link.icon_name || "open_in_new"}</span>
                 </div>
               )}
               <div className="flex flex-1 flex-col p-6">

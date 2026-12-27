@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,10 +38,15 @@ export const customerFeatures = cache(async () => {
   return resolveFeatures(flags);
 });
 
-export function resolveFeatures(flags: Flags) {
+export async function resolveFeatures(flags: Flags) {
   if (process.env.BROADCAST_ENABLED === "false") flags.broadcast = false;
   if (!flags.pages) flags.create = flags.products = flags.digital = flags.redirects = false;
   if (!flags.products || !flags.settings) flags.amazon = false;
+  if (!await canUseModule("store")) flags.digital = false;
+  if (!await canUseModule("links")) {
+    flags.products = flags.redirects = flags.amazon = false;
+    if (!flags.digital) flags.create = flags.pages = false;
+  }
   return flags;
 }
 

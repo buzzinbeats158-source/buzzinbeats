@@ -1,3 +1,4 @@
+import { keys, styles } from "./brand";
 import { arrange, type Layout } from "./page-layout";
 
 export const kinds = [
@@ -8,9 +9,14 @@ export const kinds = [
   "Heading and Text",
   "Image and Banner",
   "Video",
-  "Social Icons",
+  "Social Links",
   "WhatsApp Button",
   "Divider and Spacer",
+  "Profile Header",
+  "Cover Banner",
+  "About / Bio",
+  "Contact Buttons",
+  "Business Information",
 ];
 export type Block = {
   id: string;
@@ -61,6 +67,7 @@ export function choices(kind: number) {
   return kind === 1 ? linkLayouts : layouts;
 }
 export type Design = {
+  catalogue?: string[];
   theme?: string;
   title: string;
   description: string;
@@ -73,6 +80,7 @@ export type Design = {
   radius: number;
   gap: number;
   width: number;
+  brand?: import("./brand").Pref;
   branding: boolean;
   card: string;
   blocks: Block[];
@@ -106,6 +114,28 @@ export function initial(
   };
 }
 export function validate(d: Design) {
+  if (d.brand !== undefined) {
+    if (!d.brand || typeof d.brand !== "object" || Array.isArray(d.brand))
+      throw Error("Invalid branding settings");
+    for (const [key, value] of Object.entries(d.brand)) {
+      if (
+        key === "ids" &&
+        Array.isArray(value) &&
+        value.every((id) => Number.isSafeInteger(id) && id > 0)
+      )
+        continue;
+      if (
+        key === "layouts" &&
+        value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.entries(value).every(([id, v]) => styles[+id]?.includes(v))
+      )
+        continue;
+      if (keys.some((k) => k === key) && typeof value === "boolean") continue;
+      throw Error("Invalid branding preference");
+    }
+  }
   if (
     !d.title.trim() ||
     [d.title, d.description, d.seo, d.summary, d.font, d.card].some(
@@ -149,7 +179,9 @@ export function validate(d: Design) {
       !Number.isInteger(b.kind) ||
       !kinds[b.kind] ||
       !Array.isArray(b.refs) ||
-      (b.socialIds !== undefined && (!Array.isArray(b.socialIds) || b.socialIds.some((id) => !Number.isInteger(id) || id < 1))) ||
+      (b.socialIds !== undefined &&
+        (!Array.isArray(b.socialIds) ||
+          b.socialIds.some((id) => !Number.isInteger(id) || id < 1))) ||
       b.refs.some(
         (r) =>
           typeof r !== "string" ||

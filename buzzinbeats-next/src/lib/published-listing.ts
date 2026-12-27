@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Listing = { id:number; page_id:number|null; user_id:number };
@@ -5,7 +6,8 @@ type Snapshot = {id:number; link?:string; destination_url?:string; price?:string
 
 // Legacy pages have no snapshot. Once a design exists, absent records are private.
 export async function publishedListing(db: ReturnType<typeof createAdminClient>, item:Listing, type:0|1|2): Promise<Snapshot|null>{
-  if(!item.page_id)return item;
+  if(type===2 && !await canUseModule("store")) return null;
+  if(!item.page_id)return type===2 ? null : item;
   const {data:page}=await db.from("pages").select("content_layout")
     .eq("id",item.page_id).eq("user_id",item.user_id).eq("is_published",true)
     .eq("status","active").is("deleted_at",null).maybeSingle();

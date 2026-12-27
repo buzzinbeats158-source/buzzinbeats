@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 
@@ -7,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
  * auth.uid() -> users.auth_user_id -> users.id). Returns null if there's
  * no session or the session isn't linked to an application user yet.
  */
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user: authUser },
@@ -22,4 +23,4 @@ export async function getCurrentUser() {
     .maybeSingle();
 
   return appUser;
-}
+});

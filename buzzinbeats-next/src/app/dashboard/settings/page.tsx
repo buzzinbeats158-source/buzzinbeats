@@ -66,12 +66,12 @@ export default async function GeneralSettingsPage() {
         </div>
       </section>}
 
-      {flags.amazon && <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+      {user!.last_workspace !== "store" && flags.amazon && <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-4 flex items-center gap-3">
           <span className="material-symbols-outlined text-[#FF9900]">shopping_cart</span>
           <div>
             <h2 className="text-xl font-bold">Amazon Affiliate Setup</h2>
-            <p className="text-sm text-slate-500">Set your Amazon Associate Store ID to enable Auto Add Product via ASIN.</p>
+            <p className="text-sm text-slate-500">Enter an Amazon India Associates tracking ID (Partner Tag) from the same Associates account linked to the Creators API credentials.</p>
           </div>
         </div>
         <form action={updateAmazonStoreIdAction} className="flex gap-3">

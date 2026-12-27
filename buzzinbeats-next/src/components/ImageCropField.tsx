@@ -14,6 +14,8 @@ export default function ImageCropField({
   required,
   shape = "square",
   sizeClassName = "h-24 w-24",
+  onApply,
+  outputWidth = OUTPUT_WIDTH,
   hoverIcon = "edit",
 }: {
   name: string;
@@ -27,6 +29,8 @@ export default function ImageCropField({
   /** Tailwind size classes for the preview/trigger button, e.g. "h-40 w-40". */
   sizeClassName?: string;
   /** Material Symbols icon name shown on hover. */
+  onApply?: (url: string) => void;
+  outputWidth?: number;
   hoverIcon?: string;
 }) {
   const [preview, setPreview] = useState<string | null>(existingImageUrl ?? null);
@@ -67,6 +71,17 @@ export default function ImageCropField({
     };
   }, [aspectRatio, modalSrc]);
 
+  const original = useRef("");
+  const currentPreview = onApply ? existingImageUrl : preview;
+
+  function openEditor(src: string) {
+    setCropReady(false);
+    setCropError("");
+    setError("");
+    scaleRef.current = { x: 1, y: 1 };
+    setModalSrc(src);
+  }
+
   function handlePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -79,11 +94,20 @@ export default function ImageCropField({
     setError("");
 
     const reader = new FileReader();
-    reader.onload = () => {
-      setCropReady(false);
-      setCropError("");
-      scaleRef.current = { x: 1, y: 1 };
-      setModalSrc(reader.result as string);
+    reader.onload = async () => {
+      const src = reader.result as string;
+      if (onApply) {
+        const photo = new Image();
+        photo.src = src;
+        try {
+          await photo.decode();
+          if (photo.width * photo.height > 36000000) throw Error();
+        } catch {
+          setError("Invalid or oversized image");
+          return;
+        }
+      }
+      openEditor(src);
     };
     reader.onerror = () => setError("Could not read the selected image.");
     reader.readAsDataURL(file);
@@ -97,9 +121,9 @@ export default function ImageCropField({
     const cropper = cropperRef.current;
     if (!cropper || !cropReady) return;
 
-    const outputHeight = Math.round(OUTPUT_WIDTH / aspectRatio);
+    const outputHeight = Math.round(outputWidth / aspectRatio);
     const canvas = cropper.getCroppedCanvas({
-      width: OUTPUT_WIDTH,
+      width: outputWidth,
       height: outputHeight,
       imageSmoothingEnabled: true,
       imageSmoothingQuality: "high",
@@ -107,6 +131,13 @@ export default function ImageCropField({
 
     if (!canvas) {
       setCropError("Could not crop this image. Try selecting it again.");
+      return;
+    }
+
+    if (onApply) {
+      original.current = modalSrc ?? "";
+      onApply(canvas.toDataURL("image/webp", 0.86));
+      closeModal();
       return;
     }
 
@@ -136,8 +167,20 @@ export default function ImageCropField({
       <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
 
       <input ref={fileInputRef} type="file" name={name} accept="image/*" className="hidden" />
-      <input ref={pickerInputRef} type="file" accept="image/*" className="hidden" onChange={handlePick} />
+      <input ref={pickerInputRef} type="file" accept={onApply ? "image/png,image/jpeg,image/webp" : "image/*"} className="hidden" onChange={handlePick} />
 
+      {onApply ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {currentPreview && <div className="w-full"><img src={currentPreview} alt={label} className={sizeClassName + " object-cover " + (shape === "circle" ? "rounded-full" : "rounded-lg")} /></div>}
+          <button type="button" className="rounded-lg bg-violet-700 px-2 py-2 font-semibold text-white hover:bg-violet-800" onClick={() => pickerInputRef.current?.click()}>
+            {currentPreview ? "Replace image" : "Upload image"}
+          </button>
+          {currentPreview && <>
+            <button type="button" className="rounded-lg border border-slate-300 px-2 py-2 font-semibold hover:bg-slate-50" onClick={() => openEditor(original.current || currentPreview)}>Edit</button>
+            <button type="button" className="rounded-lg border border-red-200 px-2 py-2 text-red-700" onClick={() => { original.current = ""; onApply(""); }}>Remove</button>
+          </>}
+        </div>
+      ) : (
       <button
         type="button"
         onClick={() => pickerInputRef.current?.click()}
@@ -154,23 +197,23 @@ export default function ImageCropField({
         <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition-all group-hover:bg-black/40 group-hover:text-white">
           <span className="material-symbols-outlined text-xl">{hoverIcon}</span>
         </span>
-      </button>
+      </button>)}
       {required && !preview && <input type="text" required className="sr-only" tabIndex={-1} />}
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-      {!error && <p className="mt-1 text-[10px] text-slate-400">Click to {preview ? "replace" : "upload"} — you can crop, rotate, and flip before saving.</p>}
+      {!onApply && !error && <p className="mt-1 text-[10px] text-slate-400">Click to {preview ? "replace" : "upload"} — you can crop, rotate, and flip before saving.</p>}
 
       {modalSrc && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/50 p-4 sm:items-center">
-          <div className="w-full max-w-2xl overflow-hidden rounded-lg bg-white text-left shadow-xl">
+        <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/50 p-4 ">
+          <div className="w-full max-w-2xl my-auto overflow-hidden rounded-lg bg-white text-left shadow-xl">
             <div className="px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
-              <h3 className="text-lg font-medium text-slate-900">Crop Image</h3>
-              <div className="mt-4 h-96 w-full overflow-hidden rounded-lg bg-slate-100">
+              <h3 className="text-lg font-medium text-slate-900">{onApply ? label : "Crop Image"}</h3>
+              <div className={`mt-4 h-[min(48dvh,24rem)] w-full overflow-hidden rounded-lg bg-slate-100 ${shape === "circle" ? "[&_.cropper-view-box]:rounded-full [&_.cropper-face]:rounded-full [&_.cropper-view-box]:ring-2 [&_.cropper-view-box]:ring-white" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img ref={cropImageRef} src={modalSrc} alt="Picture to crop" className="max-w-full" onError={() => setCropError("Could not open this image. Try another file.")} />
               </div>
               {cropError && <p role="alert" className="mt-2 text-sm text-red-600">{cropError}</p>}
             </div>
-            <div className="flex flex-col gap-3 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex flex-col gap-3 bg-slate-50 px-4 py-3 sm:flex-row  sm:justify-between sm:px-6">
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" title="Zoom In" onClick={() => cropperRef.current?.zoom(0.1)} className="rounded-full bg-slate-100 p-2 transition-colors hover:bg-slate-200">
                   <span className="material-symbols-outlined">zoom_in</span>
@@ -223,7 +266,7 @@ export default function ImageCropField({
                   disabled={!cropReady}
                   className="rounded-lg border border-transparent bg-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary/90 disabled:opacity-60"
                 >
-                  Save
+                  {onApply ? "Apply" : "Save"}
                 </button>
               </div>
             </div>

@@ -1,4 +1,6 @@
 "use server";
+import { canUseModule } from "@/lib/data/modules";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
@@ -9,6 +11,7 @@ import { uploadPublicObject, uploadPrivateObject, deletePrivateObject } from "@/
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
 
 export async function createDigitalProductAction(formData: FormData) {
+  if (!await canUseModule("store")) throw Error("Store unavailable");
   await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
@@ -51,7 +54,7 @@ export async function createDigitalProductAction(formData: FormData) {
     throw new Error(error.message);
   }
 
-  await supabase
+  const {error:storageError}=await supabase
     .from("digital_products")
     .update({
       cover_image_path: coverImagePath,
@@ -62,13 +65,19 @@ export async function createDigitalProductAction(formData: FormData) {
       mime_type: file.type,
       file_size: file.size,
     })
-    .eq("id", product.id);
+    .eq("id", product.id).select("id").single();
+  if (storageError) {
+    await supabase.from("digital_products").delete().eq("user_id",user.id).eq("id",product.id);
+    await deletePrivateObject(objectKey);
+    throw Error(storageError.message);
+  }
 
   revalidatePath(`/dashboard/pages/${pageId}`);
   revalidatePath("/dashboard/digital-products");
 }
 
 export async function updateDigitalProductAction(formData: FormData) {
+  if (!await canUseModule("store")) throw Error("Store unavailable");
   await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
@@ -86,6 +95,9 @@ export async function updateDigitalProductAction(formData: FormData) {
   if (!title) throw new Error("Title is required");
 
   const supabase = await createClient();
+  const {data:owned}=await supabase.from("digital_products").select("id,page_id")
+    .eq("user_id",user.id).eq("id",id).eq("page_id",pageId).is("deleted_at",null).maybeSingle();
+  if (!owned) throw Error("Download is unavailable.");
   const update: Record<string, unknown> = { title, description, price, updated_at: new Date().toISOString() };
 
   if (coverFile && coverFile.size > 0) {
@@ -95,6 +107,7 @@ export async function updateDigitalProductAction(formData: FormData) {
     update.cover_image_path = coverImagePath;
   }
 
+  let previousFile: {storage_object_key:string; storage_provider:string}|undefined;
   if (file && file.size > 0) {
     const { data: existing } = await supabase
       .from("digital_products")
@@ -114,23 +127,29 @@ export async function updateDigitalProductAction(formData: FormData) {
     update.mime_type = file.type;
     update.file_size = file.size;
 
-    if (existing?.storage_object_key) {
+    if (existing?.storage_object_key) previousFile=existing;
+  }
+
+  const { error } = await supabase.from("digital_products").update(update).eq("id", id).eq("user_id", user.id).select("id").single();
+  if (error) {
+    if (update.storage_object_key) await deletePrivateObject(String(update.storage_object_key));
+    throw new Error(error.message);
+  }
+  if (previousFile) {
+    const existing=previousFile;
       if (existing.storage_provider === "r2") {
         await deletePrivateObject(existing.storage_object_key);
       } else {
         await supabase.storage.from("digital-products").remove([existing.storage_object_key]);
       }
-    }
   }
-
-  const { error } = await supabase.from("digital_products").update(update).eq("id", id).eq("user_id", user.id);
-  if (error) throw new Error(error.message);
 
   revalidatePath(`/dashboard/pages/${pageId}`);
   revalidatePath("/dashboard/digital-products");
 }
 
 export async function deleteDigitalProductAction(id: number, pageId: number) {
+  if (!await canUseModule("store")) throw Error("Store unavailable");
   await requireFeature("digital");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
@@ -143,6 +162,8 @@ export async function deleteDigitalProductAction(id: number, pageId: number) {
     .eq("user_id", user.id)
     .maybeSingle();
 
+  const {count,error:salesError}=await createAdminClient().from("digital_product_sales").select("id",{count:"exact",head:true}).eq("digital_product_id",id);
+  if (salesError || count) throw Error("Keep the file available for existing orders. Hide the listing instead.");
   const { error } = await supabase.from("digital_products").delete().eq("id", id).eq("user_id", user.id);
   if (error) throw new Error(error.message);
 

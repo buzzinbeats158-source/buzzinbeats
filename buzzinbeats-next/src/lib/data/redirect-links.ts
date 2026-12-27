@@ -1,4 +1,5 @@
 "use server";
+import {listingUrl} from "@/lib/listing-url";
 import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
@@ -19,15 +20,16 @@ export async function createRedirectLinkAction(formData: FormData) {
   const description = normalizeDescriptionToHtml((formData.get("description") as string) || null) || null;
   const buttonText = (formData.get("button_text") as string) || "Visit";
   const imageFile = formData.get("image") as File | null;
+  const iconName = String(formData.get("icon_name") ?? "open_in_new");
+  const visualType = formData.get("visual_type") === "image" ? "image" : "icon";
 
-  if (!URL.canParse(destinationUrl) || !["https:", "http:"].includes(new URL(destinationUrl).protocol))
-    throw new Error("Use an HTTP or HTTPS address.");
+  listingUrl(destinationUrl);
   if (!title || !destinationUrl) throw new Error("Title and destination URL are required");
 
   const supabase = await createClient();
 
   let imagePath: string | null = null;
-  if (imageFile && imageFile.size > 0) {
+  if (visualType === "image" && imageFile && imageFile.size > 0) {
     const webpBuffer = await resizeToWebp(Buffer.from(await imageFile.arrayBuffer()), 1280, 800);
     imagePath = `redirect-links/${crypto.randomUUID()}.webp`;
     await uploadPublicObject(imagePath, webpBuffer, "image/webp");
@@ -46,7 +48,8 @@ export async function createRedirectLinkAction(formData: FormData) {
   const { error: updateError } = await supabase
     .from("redirect_links")
     .update({
-      ...(imagePath ? { image_path: imagePath } : {}),
+      ...(imagePath ? { image_path: imagePath } : visualType === "icon" ? { image_path: null } : {}),
+      icon_name: iconName,
       open_in_new_tab: formData.get("open_in_new_tab") === "on",
     })
     .eq("id", link.id)
@@ -70,9 +73,10 @@ export async function updateRedirectLinkAction(formData: FormData) {
   const buttonText = (formData.get("button_text") as string) || "Visit";
   const openInNewTab = formData.get("open_in_new_tab") === "on";
   const imageFile = formData.get("image") as File | null;
+  const iconName = String(formData.get("icon_name") ?? "open_in_new");
+  const visualType = formData.get("visual_type") === "image" ? "image" : "icon";
 
-  if (!URL.canParse(destinationUrl) || !["https:", "http:"].includes(new URL(destinationUrl).protocol))
-    throw new Error("Use an HTTP or HTTPS address.");
+  listingUrl(destinationUrl);
   if (!title || !destinationUrl) throw new Error("Title and destination URL are required");
 
   const supabase = await createClient();
@@ -82,15 +86,17 @@ export async function updateRedirectLinkAction(formData: FormData) {
     description,
     button_text: buttonText,
     open_in_new_tab: openInNewTab,
+    icon_name: iconName,
     updated_at: new Date().toISOString(),
   };
 
-  if (imageFile && imageFile.size > 0) {
+  if (visualType === "image" && imageFile && imageFile.size > 0) {
     const webpBuffer = await resizeToWebp(Buffer.from(await imageFile.arrayBuffer()), 1280, 800);
     const imagePath = `redirect-links/${crypto.randomUUID()}.webp`;
     await uploadPublicObject(imagePath, webpBuffer, "image/webp");
     update.image_path = imagePath;
   }
+  if (visualType === "icon") update.image_path = null;
 
   const { error } = await supabase.from("redirect_links").update(update).eq("id", id).eq("user_id", user.id);
   if (error) throw new Error(error.message);

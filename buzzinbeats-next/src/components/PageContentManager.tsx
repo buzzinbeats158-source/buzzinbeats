@@ -4,6 +4,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AffiliateDisclosure from "./AffiliateDisclosure";
 import PreviewViewport from "./PreviewViewport";
+import LinkPaste from "./LinkPaste";
+import {suggestDesign} from "@/lib/data/studio";
+import StoreListings from "./StoreListings";
+import type {Listing} from "@/lib/data/catalogue";
 import BuilderView from "./BuilderView";
 import {
   choices,
@@ -18,13 +22,19 @@ import AsinImportForm from "@/components/AsinImportForm";
 import ProductForm from "@/components/ProductForm";
 import RedirectLinkForm from "@/components/RedirectLinkForm";
 import DigitalProductForm from "@/components/DigitalProductForm";
-import { SOCIAL_PLATFORMS, type SocialLinkRow } from "@/lib/public-page/social-platforms";
+import { BrandControls } from "./BrandControls";
+import { actions as brandActions, type Brand } from "@/lib/brand";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = any;
 
 export default function PageContentManager({
+  inventory = [],
+  studioReady=false,
+  startStudio=false,
+  workspace,
   library,
   share,
+  initialPreview = false,
   previewHeader,
   previewSections,
   previewFooter,
@@ -53,11 +63,16 @@ export default function PageContentManager({
 
   createDigitalProduct,
   updateDigitalProduct,
-  socialLinks: initialSocialLinks,
-  saveSocialLink,
+  brand,
+  modern,
 }: {
+  inventory?: Listing[];
+  studioReady?:boolean;
+  startStudio?:boolean;
+  workspace?: "links" | "store" | null;
   library: AnyRow[];
   share: React.ReactNode;
+  initialPreview?: boolean;
   previewHeader: React.ReactNode;
   previewSections: React.ReactNode;
   previewFooter: React.ReactNode;
@@ -84,29 +99,33 @@ export default function PageContentManager({
   updateRedirectLink: (formData: FormData) => Promise<void>;
   createDigitalProduct: (formData: FormData) => Promise<void>;
   updateDigitalProduct: (formData: FormData) => Promise<void>;
-  socialLinks: SocialLinkRow[];
-  saveSocialLink: (input: { platform: string; label: string; url: string; icon?: string }) => Promise<SocialLinkRow & { is_enabled: boolean; sort_order: number }>;
+  brand: Brand;
+  modern: boolean;
 }) {
+  const [studio,setStudio]=useState(studioReady && startStudio);
+  const [prompt,setPrompt]=useState("");
+  const [waiting,setWaiting]=useState(false);
+  const [studioMessage,setStudioMessage]=useState("");
+  const [quick, setQuick] = useState(!!workspace && initialLayout.blocks.every(b => b.kind < 3));
   const groups = [products, redirectLinks, digitalProducts];
   const router = useRouter();
   const [design, setDesign] = useState(initialLayout);
-  const [socialLinks, setSocialLinks] = useState(initialSocialLinks);
-  const [newSocial, setNewSocial] = useState({ platform: "instagram", label: "", url: "", icon: "" });
-  const [socialError, setSocialError] = useState("");
-  const [savingSocial, setSavingSocial] = useState(false);
+  const activeDesign=useRef(design);
+  useEffect(()=>{activeDesign.current=design},[design]);
+  const selectedItems=(design.catalogue??[]).flatMap(id=>inventory.filter(item=>item.id===id));
   const [past, setPast] = useState<Design[]>([]),
     [future, setFuture] = useState<Design[]>([]);
   const [size, resize] = useState(390),
-    [preview, setPreview] = useState(false),
+    [preview, setPreview] = useState(initialPreview),
     [search, setSearch] = useState("");
   const [selection, select] = useState("Header"),
     [left, collapseLeft] = useState(false),
-    [right, collapseRight] = useState(false);
+    [right, collapseRight] = useState(quick);
   useEffect(() => {
     const small = matchMedia("(max-width: 899px)");
     function closePanels() {
       if (small.matches) {
-        collapseLeft(true);
+        collapseLeft(!quick);
         collapseRight(true);
         resize(390);
       }
@@ -117,7 +136,7 @@ export default function PageContentManager({
       cancelAnimationFrame(frame);
       small.removeEventListener("change", closePanels);
     };
-  }, []);
+  }, [quick]);
   const [structureWidth, setStructureWidth] = useState(254);
   const [settingsWidth, setSettingsWidth] = useState<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -226,8 +245,8 @@ export default function PageContentManager({
   const [tab, setTab] = useState("Content");
   const [checked, check] = useState<number[]>([]);
   const [problem, report] = useState("");
-  function focus(id: string) {
-    if (!leaveForm()) return;
+  function focus(id: string, confirmed = false) {
+    if (!confirmed && !leaveForm()) return false;
     markForm(false);
     setPosition(undefined);
     setAdding(false);
@@ -239,6 +258,7 @@ export default function PageContentManager({
     setPanel("");
     setEditing(null);
     if (innerWidth < 900) collapseLeft(true);
+    return true;
   }
 
   const focusImported = useEffectEvent((id: string) => focus(id));
@@ -317,16 +337,43 @@ export default function PageContentManager({
       </div>
     );
   }
+  function brandingPanel(kind?: number) {
+    async function manage() {
+      if (formDirty) {
+        window.alert("Save your listing edits before opening branding.");
+        return;
+      }
+      if (await save(design)) {
+        window.location.assign(
+          "/profile/branding?back=" + encodeURIComponent(location.pathname),
+        );
+      }
+    }
+    return (
+      <BrandControls brand={brand} design={design} kind={kind}
+        update={change} manage={manage} />
+    );
+  }
   function insert(kind: number, source?: Block, layout?: string) {
-    const b = { kind, refs: [], layout, ...(kind === 7 && !source ? { socialIds: socialLinks.filter((s) => (s as AnyRow).is_enabled !== false).map((s) => s.id) } : {}), ...source, id: crypto.randomUUID() };
+    if (!leaveForm()) return;
+    const brandingBlock = kind === 7 || kind >= 10;
+    if (brandingBlock) {
+      const existing = design.blocks.find((x) => x.kind === kind);
+      if (existing) {
+        focus(existing.id);
+        return;
+      }
+    }
+    const b = { kind, refs: [], layout, ...source, id: crypto.randomUUID() };
     const blocks = design.blocks.slice();
     blocks.splice(
       source ? blocks.indexOf(source) + 1 : (position ?? blocks.length),
       0,
       b,
     );
-    change({ blocks });
-    focus(b.id);
+    change(brandingBlock ? { blocks, brand: design.brand ?? {} } : { blocks });
+    focus(b.id, true);
+    if (quick) setTab("Content");
     if (kind < 4 && !source)
       setPanel(kind === 0 || kind === 3 ? "choose" : "form");
   }
@@ -472,7 +519,7 @@ export default function PageContentManager({
     const common = { pageId, onCancelEdit: done, editing };
     return (
       <>
-        <div className="flex gap-2 bb-tabs">
+        {!quick && <div className="flex gap-2 bb-tabs">
           {(type < 3
             ? ["Content", "Layout", "Style"]
             : ["Content", "Style"]
@@ -491,10 +538,10 @@ export default function PageContentManager({
               {t}
             </button>
           ))}
-        </div>
+        </div>}
         {tab === "Content" && (
           <>
-            {field("Section title", b.title, (title) => update({ title }))}
+            {!quick && field("Section title", b.title, (title) => update({ title }))}
             {type < 3 && (
               <>
                 {[...rows]
@@ -508,7 +555,7 @@ export default function PageContentManager({
                   .map((row) => {
                     const key = type + "-" + row.id;
                     return (
-                      <div key={key} className="flex items-center gap-1">
+                      <div key={key} className="bb-content-row">
                         <label className="flex-1">
                           <input
                             type="checkbox"
@@ -827,33 +874,7 @@ export default function PageContentManager({
                 (url) => update({ url }),
                 2048,
               )}
-            {b.kind === 7 && (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-500">Choose profile links to show. New links are saved to your profile for reuse on other pages.</p>
-                <div className="space-y-2">
-                  {socialLinks.map((social) => (
-                    <label key={social.id} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={(b.socialIds ?? []).includes(social.id)} onChange={(e) => update({ socialIds: e.target.checked ? [...new Set([...(b.socialIds ?? []), social.id])] : (b.socialIds ?? []).filter((id) => id !== social.id) })} />
-                      <span className="material-symbols-outlined text-base" style={{ color: SOCIAL_PLATFORMS[social.platform]?.color }}>{social.icon || SOCIAL_PLATFORMS[social.platform]?.icon || "link"}</span>
-                      {social.platform === "custom" ? social.label || "Custom link" : SOCIAL_PLATFORMS[social.platform]?.label || social.platform}
-                    </label>
-                  ))}
-                  {!socialLinks.length && <p className="text-xs text-slate-500">No saved links yet. Add one below.</p>}
-                </div>
-                <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-                  <label className="block text-xs font-semibold">Add a profile link</label>
-                  <select className="w-full rounded border p-2 text-sm" value={newSocial.platform} onChange={(e) => setNewSocial({ ...newSocial, platform: e.target.value })}>
-                    {Object.entries(SOCIAL_PLATFORMS).filter(([key]) => key !== "custom").map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
-                    <option value="custom">Custom</option>
-                  </select>
-                  {newSocial.platform === "custom" && <input className="w-full rounded border p-2 text-sm" placeholder="Link name" value={newSocial.label} onChange={(e) => setNewSocial({ ...newSocial, label: e.target.value })} />}
-                  <input className="w-full rounded border p-2 text-sm" placeholder="https://…" value={newSocial.url} onChange={(e) => setNewSocial({ ...newSocial, url: e.target.value })} />
-                  {newSocial.platform === "custom" && <input className="w-full rounded border p-2 text-sm" placeholder="Optional icon name (for example: star)" value={newSocial.icon} onChange={(e) => setNewSocial({ ...newSocial, icon: e.target.value })} />}
-                  {socialError && <p role="alert" className="text-xs text-red-600">{socialError}</p>}
-                  <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50" disabled={savingSocial || !newSocial.url.trim()} onClick={async () => { setSavingSocial(true); setSocialError(""); try { const saved = await saveSocialLink(newSocial); setSocialLinks((items) => [...items, saved]); update({ socialIds: [...new Set([...(b.socialIds ?? []), saved.id])] }); setNewSocial({ platform: "instagram", label: "", url: "", icon: "" }); } catch (error) { setSocialError(error instanceof Error ? error.message : "Could not save this link"); } finally { setSavingSocial(false); } }}>{savingSocial ? "Saving…" : "Save to profile and add"}</button>
-                </div>
-              </div>
-            )}
+            {(b.kind === 7 || b.kind >= 10) && brandingPanel(b.kind)}
             {[4, 5, 8].includes(b.kind) &&
               field(
                 (
@@ -937,6 +958,7 @@ export default function PageContentManager({
           <button onClick={() => setPreview(false)}>Close preview</button>
         ) : (
           <>
+            <div className="bb-toolbar-left">
             <button
               onClick={async () => {
                 if (leaveForm() && (!dirty || (await save(design))))
@@ -946,6 +968,16 @@ export default function PageContentManager({
               <span aria-hidden="true">←</span> Exit
               <span className="hidden sm:inline"> Editor</span>
             </button>
+            {workspace && <button onClick={() => {
+              if (!leaveForm()) return;
+              markForm(false);
+              setQuick(!quick);
+              setTab("Content");
+              setAdding(false);
+              collapseLeft(false);
+              collapseRight(!quick);
+              select("Header");
+            }}>{quick ? "Open Advanced Editor" : "Quick editor"}</button>}
             <span>{pageNumber}</span>
             <input
               aria-label="Page name"
@@ -997,17 +1029,10 @@ export default function PageContentManager({
               collapseRight(!right);
               if (innerWidth < 900) collapseLeft(true);
             })}
+            </div>
           </>
         )}
-        {!preview && !publicAccess && (
-          <Link
-            className="bb-access text-xs text-orange-800 underline"
-            href="/profile/subscription"
-          >
-            Subscription needed for public viewing
-          </Link>
-        )}
-        <div className="flex flex-1 justify-center">
+        <div className="bb-toolbar-center">
           {["smartphone", "tablet_mac", "desktop_windows"].map((x, i) => (
             <span
               key={x}
@@ -1021,6 +1046,8 @@ export default function PageContentManager({
         </div>
         {!preview && (
           <>
+            <div className="bb-toolbar-right">
+            {!publicAccess && <Link className="bb-access text-xs text-orange-800 underline" href="/profile/subscription">Subscription needed</Link>}
             <button
               onClick={() => {
                 setPreview(true);
@@ -1059,6 +1086,7 @@ export default function PageContentManager({
                 {live ? " Changes" : " Page"}
               </span>
             </button>
+            </div>
           </>
         )}
       </div>
@@ -1073,7 +1101,101 @@ export default function PageContentManager({
             style={{ width: adding ? 390 : structureWidth }}
             className="bb-side"
           >
-            {adding ? (
+            {quick ? (
+              <>
+                <h2>{workspace === "store" ? "Quick Store" : "Quick Showcase"}</h2>
+                {workspace==="links" && flags.redirects && <LinkPaste add={createRedirectLink}
+                  prepare={async ()=>leaveForm() && (!dirty || await save(design))}/>}
+                {studioReady && <button onClick={()=>setStudio(!studio)}>{studio?"Close AI Studio":"Design with AI"}</button>}
+                {studio && studioReady && <div className="space-y-2">
+                  <label>Design instructions
+                    <textarea maxLength={1600} className="w-full rounded-lg border p-2" value={prompt}
+                      onChange={event=>setPrompt(event.target.value)} placeholder="Use a dark theme and put links first"/>
+                  </label>
+                  <button disabled={waiting || !prompt.trim()} className="bb-primary" onClick={async ()=>{
+                    if(!leaveForm())return;
+                    setWaiting(true);
+                    setStudioMessage("");
+                    try {
+                      const patch=await suggestDesign(pageId,prompt,design);
+                      if (activeDesign.current!==design) {
+                        setStudioMessage("Your draft changed. Request a new design.");
+                        return;
+                      }
+                      change(patch);
+                      setStudioMessage("Draft updated. Review before publishing or use Undo.");
+                      setPrompt("");
+                    } catch (err) {setStudioMessage(err instanceof Error?err.message:"Studio is unavailable.");}
+                    finally {setWaiting(false);}
+                  }}>{waiting?"Designing…":"Apply to draft · 1 credit"}</button>
+                  <p role="status">{studioMessage}</p>
+                </div>}
+                {workspace === "store" && <p>Order requests are unpaid. Choose existing products or add new ones, then publish your selection.</p>}
+                {workspace === "store" && flags.digital && <>
+                  <a href="/dashboard/inventory" target="_blank" rel="noopener">Add or edit a product ↗</a>
+                  <button type="button" onClick={()=>router.refresh()}>Refresh products</button>
+                  {inventory.map(item=><label key={item.id} className="block"><input type="checkbox" checked={design.catalogue?.includes(item.id)??false} onChange={event=>change({
+                    catalogue:event.target.checked ? [...(design.catalogue??[]),item.id] : design.catalogue?.filter(id=>id!==item.id)
+                  })}/> {item.title} · ₹{item.price_minor/100}</label>)}
+                  {design.catalogue?.map((id,index)=><div key={id} className="flex gap-2">
+                    <span className="min-w-0 flex-1 truncate">{inventory.find(item=>item.id===id)?.title??"Unavailable"}</span>
+                    <button disabled={!index} onClick={()=>{
+                      const ids=[...(design.catalogue??[])];
+                      ids.splice(index,1);ids.splice(index-1,0,id);change({catalogue:ids});
+                    }}>Move up</button>
+                    <button onClick={()=>change({catalogue:design.catalogue?.filter(key=>key!==id)})}>Remove</button>
+                  </div>)}
+                </>}
+                {field("Heading", design.title, title => change({title}), 50)}
+                {field("Description", design.description, description => change({description}), 150, true)}
+                <label><input type="checkbox" checked={design.branding} onChange={event => change({branding:event.target.checked})}/> Show my branding</label>
+                {design.branding && <details className="rounded-lg border border-slate-200 p-3">
+                  <summary className="cursor-pointer font-semibold">Choose profile items to show</summary>
+                  <p className="mt-2 text-xs text-slate-500">Select social icons and contact buttons separately. The active page template controls their layout.</p>
+                  <fieldset className="mt-3 grid gap-2">
+                    <legend className="font-bold">Social icons</legend>
+                    {brand.social.map((social) => {
+                      const ids = design.brand?.ids ?? brand.social.map((item) => item.id);
+                      return <label key={social.id} className="flex items-center gap-2">
+                        <span>{social.label || social.platform}</span>
+                        <input className="ml-auto" type="checkbox" checked={ids.includes(social.id)} onChange={(event) => change({brand:{...design.brand,ids:event.target.checked?[...ids,social.id]:ids.filter((id)=>id!==social.id)}})}/>
+                      </label>;
+                    })}
+                    {!brand.social.length && <p className="text-xs text-slate-500">No social profiles are configured yet.</p>}
+                  </fieldset>
+                  <fieldset className="mt-4 grid gap-2">
+                    <legend className="font-bold">Contact buttons</legend>
+                    {brandActions(brand).map(([label]) => {
+                      const name = String(label);
+                      const ids = design.brand?.contactIds ?? brandActions(brand).map(([item]) => String(item));
+                      return <label key={name} className="flex items-center gap-2">{name}
+                        <input className="ml-auto" type="checkbox" checked={ids.includes(name)} onChange={(event) => change({brand:{...design.brand,contactIds:event.target.checked?[...ids,name]:ids.filter((id)=>id!==name)}})}/>
+                      </label>;
+                    })}
+                    {!brandActions(brand).length && <p className="text-xs text-slate-500">No contact methods are configured yet.</p>}
+                  </fieldset>
+                </details>}
+                <a href="/profile/branding" target="_blank" rel="noopener">Manage Branding ↗</a>
+                {design.blocks.some(b => b.kind > 2) && <p>Custom sections are preserved. Open Advanced Editor to edit them.</p>}
+                {["Affiliate Products","External Links","Digital Products"].map((label,kind) =>
+                  [flags.products,flags.redirects,flags.digital][kind] &&
+                  <div key={label}>
+                    <h3>{label}</h3>
+                    {design.blocks.filter(b => b.kind === kind).map(b =>
+                      <button key={b.id} className="w-full text-left" onClick={() => focus(b.id)}>
+                        {b.title || label} ({b.refs.length}) · Edit
+                      </button>)}
+                    <button className="bb-primary w-full" onClick={() => {
+                      const existing = design.blocks.find(b => b.kind === kind);
+                      if (existing) {
+                        if (!focus(existing.id)) return;
+                        setPanel(kind === 0 ? "choose" : "form");
+                      } else insert(kind, undefined, choices(kind)[0]);
+                    }}>+ {["Add affiliate product","Add external link","Add digital product"][kind]}</button>
+                  </div>)}
+                <a href={settings}>Page and QR settings ↗</a>
+              </>
+            ) : adding ? (
               <div className="bb-library">
                 <button
                   onClick={() =>
@@ -1132,6 +1254,7 @@ export default function PageContentManager({
                                       "public",
                                       "chat",
                                       "remove",
+                                      "account_circle","panorama","article","contact_phone","storefront",
                                     ][i]
                                   }
                                 </span>
@@ -1165,6 +1288,7 @@ export default function PageContentManager({
                   + Add Content
                 </button>
                 {nav("Header", "title")}
+                {nav("Branding", "badge")}
                 {design.blocks.map((b) => (
                   <div
                     key={b.id}
@@ -1215,7 +1339,7 @@ export default function PageContentManager({
             )}
           </aside>
         )}
-        {!preview && !left && !adding && handle(false)}
+        {!quick && !preview && !left && !adding && handle(false)}
         <div ref={canvas} className="min-w-0 flex-1 overflow-auto p-4">
           <div
             style={{
@@ -1226,9 +1350,9 @@ export default function PageContentManager({
           >
             {preview ? (
               <PreviewViewport>
-                {previewHeader}
-                <BuilderView d={design} groups={groups} socialLinks={socialLinks}>
-                  {previewSections}
+                {(!workspace || design.branding) && !design.brand && previewHeader}
+                <BuilderView d={design} groups={groups} brand={(!workspace || design.branding) && (modern || design.brand) ? brand : undefined} socialLinks={brand.social}>
+                  {(!workspace || design.branding) && (!design.brand||modern)&&previewSections}
                 </BuilderView>
                 <AffiliateDisclosure
                   products={products.filter((row) =>
@@ -1237,13 +1361,14 @@ export default function PageContentManager({
                     ),
                   )}
                 />
+                <StoreListings items={selectedItems}/>
                 {design.branding && previewFooter}
               </PreviewViewport>
             ) : (
               <BuilderView
                 d={design}
                 groups={groups}
-                socialLinks={socialLinks}
+                brand={(!workspace || design.branding) && (modern || design.brand) ? brand : undefined} socialLinks={brand.social}
                 wrap={(id, node) => (
                   <div
                     key={id}
@@ -1251,9 +1376,9 @@ export default function PageContentManager({
                       "relative cursor-pointer rounded-lg hover:outline hover:outline-orange-300 " +
                       (selection === id ? "outline-2 outline-orange-500" : "")
                     }
-                    onClick={() => focus(id)}
+                    onClick={() => { if (!quick || design.blocks.some(item => item.id === id && item.kind < 3)) focus(id); }}
                   >
-                    {id !== "Footer" && (
+                    {!quick && id !== "Footer" && (
                       <button
                         className="bb-between"
                         aria-label="Insert content after"
@@ -1267,7 +1392,7 @@ export default function PageContentManager({
                         +
                       </button>
                     )}
-                    {selection === id && block && (
+                    {!quick && selection === id && block && (
                       <div
                         className="sticky top-0 z-10 w-fit shadow"
                         onClick={(e) => e.stopPropagation()}
@@ -1301,10 +1426,11 @@ export default function PageContentManager({
                   </div>
                 )}
               >
-                {previewSections}
+                {(!workspace || design.branding) && (!design.brand||modern)&&previewSections}
               </BuilderView>
             )}
-            {!preview && !design.blocks.length && (
+            {!preview && <StoreListings items={selectedItems}/>}
+            {!quick && !preview && !design.blocks.length && (
               <div className="mt-6 text-center">
                 <button className="bb-primary" onClick={() => openLibrary()}>
                   ＋ Add Content
@@ -1313,8 +1439,8 @@ export default function PageContentManager({
             )}
           </div>
         </div>
-        {!preview && !right && handle(true)}
-        {!preview && !right && (
+        {!preview && !right && (!quick || !!block) && handle(true)}
+        {!preview && !right && (!quick || !!block) && (
           <aside
             style={{ width: settingsWidth ?? undefined }}
             className="bb-side bb-right"
@@ -1323,7 +1449,7 @@ export default function PageContentManager({
           >
             <div className="flex items-center justify-between">
               <h2>{block ? kinds[block.kind] : selection}</h2>
-              {icon("close", "Close settings", () => collapseRight(true))}
+              {icon("close", "Close settings", () => { if (leaveForm()) { collapseRight(true); if (quick) collapseLeft(false); } })}
             </div>
             {block && controls(block)}
             {["Header", "Page Settings"].includes(selection) && (
@@ -1365,6 +1491,7 @@ export default function PageContentManager({
                 )}
               </>
             )}
+            {selection === "Branding" && brandingPanel()}
             {selection === "Theme" && (
               <>
                 <h2>Choose a theme</h2>

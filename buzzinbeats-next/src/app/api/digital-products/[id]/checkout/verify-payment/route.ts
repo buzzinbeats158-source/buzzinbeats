@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyPaymentSignature } from "@/lib/razorpay";
-import { sendPurchaseConfirmationEmail } from "@/lib/brevo";
+import { razorpayClient, verifyPaymentSignature } from "@/lib/razorpay";
+import {recordDigitalCapture} from "@/lib/digital-settlement";
 
 /** Mirrors DigitalProductPaymentController::verifyPayment() — step 4. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -27,34 +27,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   if (!verifyPaymentSignature({ orderId: razorpay_order_id, paymentId: razorpay_payment_id, signature: razorpay_signature })) {
-    await supabase.from("digital_product_sales").update({ status: "failed" }).eq("id", sale.id);
+    // An invalid callback must never downgrade a completed purchase.
     return NextResponse.json({ error: "Payment verification failed. Please contact support if amount was deducted." }, { status: 422 });
   }
 
-  await supabase
-    .from("digital_product_sales")
-    .update({
-      razorpay_payment_id,
-      razorpay_signature,
-      status: "paid",
-      purchased_at: new Date().toISOString(),
-    })
-    .eq("id", sale.id);
-
-  const downloadUrl = `${new URL(request.url).origin}/digital-product/${id}/download?token=${sale.access_token}`;
-  const product = sale.digital_products as unknown as { title: string } | null;
-
-  // Mail failure must never fail an already-successful payment.
+  if (sale.status!=="pending" && sale.status!=="paid") return NextResponse.json({error:"Checkout closed."},{status:409});
   try {
-    await sendPurchaseConfirmationEmail({
-      toEmail: sale.buyer_email,
-      buyerName: sale.buyer_name,
-      productTitle: product?.title ?? "Digital Product",
-      downloadUrl,
-    });
+    const payment=await (await razorpayClient()).payments.fetch(razorpay_payment_id);
+    if(payment.id!==razorpay_payment_id || payment.order_id!==sale.razorpay_order_id ||
+        !await recordDigitalCapture(payment,razorpay_signature))
+      return NextResponse.json({error:"Waiting for confirmed payment."},{status:409});
   } catch {
-    // logged nowhere yet — acceptable, matches Laravel's Log::warning-and-continue
+    return NextResponse.json({error:"Could not confirm payment. Please retry."},{status:503});
   }
-
-  return NextResponse.json({ success: true, access_token: sale.access_token, download_url: downloadUrl });
+  const origin=process.env.NEXT_PUBLIC_SITE_URL || "https://buzzinbeats.com";
+  const downloadUrl=new URL("/digital-product/"+id+"/download?token="+sale.access_token,origin).href;
+  return NextResponse.json({success:true,access_token:sale.access_token,download_url:downloadUrl});
 }

@@ -35,8 +35,8 @@ export default async function ProfileLayout({ children }: { children: React.Reac
           bypass_subscription: user.bypass_subscription ?? false,
         }}
       />
-      <main className="flex flex-1 flex-col overflow-y-auto p-8 lg:p-12">
-        <div className="mx-auto w-full max-w-4xl flex-1">
+      <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 lg:p-6">
+        <div className="mx-auto w-full max-w-4xl has-[#preview]:max-w-[1440px] flex-1">
           <div className="mb-8 flex gap-2 overflow-x-auto border-b border-orange-100 pb-px">
             {TABS.filter(t => visible(flags, t.href)).map((t) => (
               <a

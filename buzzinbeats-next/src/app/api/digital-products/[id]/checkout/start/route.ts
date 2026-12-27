@@ -1,3 +1,4 @@
+import { canUseModule } from "@/lib/data/modules";
 import { publishedListing } from "@/lib/published-listing";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
@@ -8,6 +9,7 @@ import { hashOtp } from "@/lib/otp";
 /** Mirrors DigitalProductPaymentController::startCheckout() — step 1: create
  * a pending sale, send a 6-digit OTP to verify the buyer's email. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!await canUseModule("store")) return new Response(null,{status:403});
   const { id } = await params;
   const body = await request.json();
   const { buyer_name: buyerName, buyer_email: buyerEmail, buyer_phone: buyerPhone } = body;
@@ -31,6 +33,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (Number(listing.price) <= 0) {
     return NextResponse.json({ error: "This product is free and does not require payment." }, { status: 422 });
   }
+
+  // Existing sellers keep their checkout. New storefronts require a verified
+  // seller settlement path before accepting paid orders.
+  const {data: storefront} = await supabase.from("pages")
+    .select("workspace").eq("id",product.page_id).eq("user_id",product.user_id).maybeSingle();
+  if (!storefront || storefront.workspace === "store")
+    return NextResponse.json({error:"Paid checkout is unavailable until seller payments are activated."},{status:403});
 
   // Rate-limit: one OTP request per email per product per 60s.
   const { data: recentSale } = await supabase

@@ -1,4 +1,5 @@
 "use server";
+import {listingUrl} from "@/lib/listing-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { activeSubscription, requireFeature } from "@/lib/data/features";
 
@@ -77,6 +78,7 @@ export async function createProductAction(formData: FormData) {
   // dynamic "Store Links" section.
   const platforms = formData.getAll("store_platform[]").map(String).filter(Boolean);
   const links = formData.getAll("product_link[]").map(String).filter(Boolean);
+  links.forEach(listingUrl);
 
   const sourceId = Number(formData.get("source_id"));
   if (!title || links.length === 0 || (!sourceId && !imageFile?.size)) {
@@ -152,6 +154,7 @@ export async function updateProductAction(formData: FormData) {
   const primaryCountryName = (formData.get("primary_country_name") as string) || null;
   const platforms = formData.getAll("store_platform[]").map(String).filter(Boolean);
   const links = formData.getAll("product_link[]").map(String).filter(Boolean);
+  links.forEach(listingUrl);
   const imageFile = formData.get("image") as File | null;
 
   if (!title || links.length === 0) throw new Error("Title and at least one store link are required");

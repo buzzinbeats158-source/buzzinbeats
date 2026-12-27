@@ -283,6 +283,19 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
                   cell(i, "create", <PageLimit key={r.id} value={r.max_active_pages} change={v => update(i, { max_active_pages: v })} />)
                 ))}
               </tr>
+              {Object.entries({direct:"Direct links",showcase:"Showcase pages",store:"Storefronts",affiliate:"Affiliate products",external:"External links",physical:"Physical products",service:"Services",course:"Courses",download:"Digital products",storage_mb:"Download storage (MB)",ai_create:"AI generations per month",ai_edit:"AI edits per month",ai_credits:"AI credits per month",commission_bps:"Platform commission (basis points)"}).map(([key,label])=>
+                <tr key={key}><PlanSetting>{label}</PlanSetting>
+                  {rows.map((row,i)=><td key={row.id} className="px-3 py-2">
+                    <input type="number" min={0} max={key==="commission_bps"?10000:2147483647} placeholder="Inherit" aria-label={row.name+" "+label}
+                      className="w-28 rounded-lg border p-2" value={row.workspace_limits[key]??""}
+                      onChange={e=>{
+                        const limits={...row.workspace_limits};
+                        if(e.target.value==="") delete limits[key];
+                        else limits[key]=Number(e.target.value);
+                        update(i,{workspace_limits:limits});
+                      }}/>
+                  </td>)}
+                </tr>)}
               {option("extra_pages_enabled", "Allow extra pages", "create")}
               <tr>
                 <PlanSetting>Extra Page Price</PlanSetting>

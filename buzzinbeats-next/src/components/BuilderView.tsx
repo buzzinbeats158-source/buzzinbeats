@@ -1,10 +1,17 @@
+import { BrandStack, BrandPart } from "./Brand";
+import type { Brand } from "@/lib/brand";
 import "./visual.css";
 import Link from "next/link";
 import ProductClassicGrid from "./ProductClassicGrid";
 import RedirectLinkSection from "./RedirectLinkSection";
 import DigitalProductSection from "./DigitalProductSection";
 import type { Design, Block } from "@/lib/builder";
-import { socialLinkColor, socialLinkIcon, socialLinkLabel, type SocialLinkRow } from "@/lib/public-page/social-platforms";
+import {
+  socialLinkColor,
+  socialLinkIcon,
+  socialLinkLabel,
+  type SocialLinkRow,
+} from "@/lib/public-page/social-platforms";
 
 type Product = React.ComponentProps<
   typeof ProductClassicGrid
@@ -24,7 +31,15 @@ function safe(url = "") {
     return "";
   }
 }
-function Content({ b, rows, socialLinks }: { b: Block; rows: Row[]; socialLinks: SocialLinkRow[] }) {
+function Content({
+  b,
+  rows,
+  socialLinks,
+}: {
+  b: Block;
+  rows: Row[];
+  socialLinks: SocialLinkRow[];
+}) {
   const url = safe(b.url);
   const platform = url.match(
     /^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]+)/i,
@@ -63,13 +78,31 @@ function Content({ b, rows, socialLinks }: { b: Block; rows: Row[]; socialLinks:
         <div className="flex flex-wrap gap-4">
           {(b.socialIds?.length
             ? socialLinks.filter((social) => b.socialIds?.includes(social.id))
-            : b.text?.split("\n").filter(safe).map((link, i) => ({ id: -i - 1, platform: "custom", label: link.split("/")[2], url: link, icon: "language" })))
-            ?.map((social) => (
-              <a key={social.id} href={safe(social.url) || undefined} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2" style={{ color: socialLinkColor(social) }}>
-                <span className="material-symbols-outlined">{socialLinkIcon(social)}</span>
-                <span>{socialLinkLabel(social)}</span>
-              </a>
-            ))}
+            : b.text
+                ?.split("\n")
+                .filter(safe)
+                .map((link, i) => ({
+                  id: -i - 1,
+                  platform: "custom",
+                  label: link.split("/")[2],
+                  url: link,
+                  icon: "language",
+                }))
+          )?.map((social) => (
+            <a
+              key={social.id}
+              href={safe(social.url) || undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2"
+              style={{ color: socialLinkColor(social) }}
+            >
+              <span className="material-symbols-outlined">
+                {socialLinkIcon(social)}
+              </span>
+              <span>{socialLinkLabel(social)}</span>
+            </a>
+          ))}
         </div>
       )}
       {b.kind === 8 && (
@@ -126,12 +159,14 @@ export default function BuilderView({
   groups,
   wrap,
   children,
+  brand,
   socialLinks = [],
 }: {
   d: Design;
   groups: Row[][];
   wrap?: (id: string, node: React.ReactNode) => React.ReactNode;
   children?: React.ReactNode;
+  brand?: Brand;
   socialLinks?: SocialLinkRow[];
 }) {
   const rows = new Map(
@@ -144,7 +179,10 @@ export default function BuilderView({
       style={{
         background: d.background,
         color: d.ink,
-        fontFamily: d.font,
+        fontFamily:
+          d.font === "system-ui" && brand?.font && brand.font !== "inherit"
+            ? brand.font
+            : d.font,
         minHeight: "100%",
         overflowWrap: "anywhere",
       }}
@@ -160,9 +198,12 @@ export default function BuilderView({
             <p className="mt-3">{d.description}</p>
           </header>,
         )}
+        {brand && <BrandStack brand={brand} design={d} />}
         {children}
         {d.blocks.map((b) =>
-          b.hidden
+          b.hidden ||
+          ((b.kind === 7 || b.kind >= 10) &&
+            d.blocks.find((x) => x.kind === b.kind && !x.hidden) !== b)
             ? null
             : frame(
                 b.id,
@@ -185,19 +226,38 @@ export default function BuilderView({
                     } as React.CSSProperties
                   }
                   className={
-                    (b.noImage ? "bb-hide " : "") +
-                    "space-y-3 [&_a]:!rounded-[var(--round)] [&_button]:!rounded-[var(--round)] [&_a.flex]:!bg-[var(--bb)] [&_a.bg-primary]:!bg-[var(--bb)] [&_button]:!bg-[var(--bb)] " +
-                    (b.noImage ? "[&_img]:hidden " : "") +
-                    (b.noPrice ? "[&_.builder-price]:hidden " : "")
+                    brand && (b.kind >= 10 || (b.kind === 7 && !b.text))
+                      ? "empty:hidden space-y-3"
+                      : (b.noImage ? "bb-hide " : "") +
+                        "space-y-3 [&_a]:!rounded-[var(--round)] [&_button]:!rounded-[var(--round)] [&_a.flex]:!bg-[var(--bb)] [&_a.bg-primary]:!bg-[var(--bb)] [&_button]:!bg-[var(--bb)] " +
+                        (b.noImage ? "[&_img]:hidden " : "") +
+                        (b.noPrice ? "[&_.builder-price]:hidden " : "")
                   }
                 >
-                  <Content
-                    b={b}
-                    socialLinks={socialLinks}
-                    rows={b.refs
-                      .map((k) => rows.get(k))
-                      .filter((row): row is Row => !!row)}
-                  />
+                  {brand &&
+                  (b.kind >= 10 ||
+                    (b.kind === 7 &&
+                      (!b.text || b.socialIds?.length || d.brand?.ids))) ? (
+                    <BrandPart
+                      brand={brand}
+                      design={d}
+                      kind={b.kind}
+                      prefs={{
+                        ...d.brand,
+                        ids:
+                          d.brand?.ids ??
+                          (b.socialIds?.length ? b.socialIds : undefined),
+                      }}
+                    />
+                  ) : (
+                    <Content
+                      b={b}
+                      socialLinks={d.brand?.social === false ? [] : socialLinks}
+                      rows={b.refs
+                        .map((k) => rows.get(k))
+                        .filter((row): row is Row => !!row)}
+                    />
+                  )}
                 </section>,
               ),
         )}

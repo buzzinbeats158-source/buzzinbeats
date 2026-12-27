@@ -49,6 +49,7 @@ function fixture(user = { id: 1 }) {
     },
   };
   const dependencies = {
+    "@/lib/data/modules": {canUseModule: async key => key === "links"},
     "@/lib/data/features": {requireFeature: async()=>{},activeSubscription:async()=>null},
     "./subscription-plans":{getPlanConfig:async()=>({starter:{pages:2}})},
     "next/cache": { revalidatePath: (p) => invalidated.push(p) },

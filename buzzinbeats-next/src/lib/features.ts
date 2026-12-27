@@ -23,7 +23,7 @@ export function routeFeature(path: string): Feature | undefined {
     "/dashboard/broadcast": "broadcast", "/api/broadcast": "broadcast",
     "/dashboard/pages/create": "create", "/dashboard/pages": "pages",
     "/dashboard/products": "products", "/dashboard/redirect-links": "redirects",
-    "/dashboard/digital-products": "digital", "/dashboard/analytics": "analytics",
+    "/dashboard/orders":"digital", "/dashboard/inventory":"digital", "/dashboard/digital-products": "digital", "/dashboard/analytics": "analytics",
     "/dashboard/store": "store", "/dashboard/link-monitor": "health",
     "/dashboard/landing-layouts": "layouts", "/dashboard/settings": "settings",
     "/profile/branding": "branding",

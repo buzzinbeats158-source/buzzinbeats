@@ -1,9 +1,14 @@
+import { canUseModule } from "@/lib/data/modules";
+import {pageBrand} from "@/lib/brand"
+import {BrandStack} from "@/components/Brand"
 import { builderChrome } from "@/components/BuilderChrome";
+import StoreListings from "@/components/StoreListings";
+import { catalogue } from "@/lib/data/catalogue";
 import BuilderView from "@/components/BuilderView";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { activeSubscription } from "@/lib/data/features";
 import { getPlanConfig } from "@/lib/data/subscription-plans";
-import { notFound } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { loadPublicPage } from "@/lib/data/public-page";
 import SiteFooter from "@/components/SiteFooter";
 import PublicPageHeader, {
@@ -40,7 +45,7 @@ export async function generateMetadata({ params }: Props) {
   const { username, slug } = pageAddress(await params);
   const { data } = await createAdminClient()
     .from("pages")
-    .select("title,description,content_layout")
+    .select("title,description,content_layout,user_id")
     .eq("public_username", username)
     .eq("slug", slug)
     .eq("is_published", true)
@@ -51,7 +56,9 @@ export async function generateMetadata({ params }: Props) {
   const d = data.content_layout?.design;
   const title = d?.seo || data.title,
     description = d?.summary || data.description;
-  return { title, description, openGraph: { title, description } };
+  const {data:profile}=await createAdminClient().from("users").select("brand_settings,public_branding_enabled").eq("id",data.user_id).maybeSingle()
+ const icon=profile?.public_branding_enabled&&profile.brand_settings?.favicon
+  return { title, description,...(icon&&/^https?:\/\//i.test(icon)?{icons:{icon}}:{}), openGraph: { title, description } };
 }
 export default async function PublicPage({ params }: Props) {
   const { username, slug } = pageAddress(await params);
@@ -96,10 +103,18 @@ export default async function PublicPage({ params }: Props) {
     socialLinks,
     landingSections,
   } = result;
+  if (page.workspace === "store" && !await canUseModule("store")) return <main className="p-12 text-center">Store temporarily unavailable</main>;
+  if (page.workspace === "direct") {
+    const target = redirectLinks.find(link => link.status === "active" && link.user_id === page.user_id);
+    if (!target) notFound();
+    redirect("/redirect-link/track/" + target.id);
+  }
   const subscription = await activeSubscription(owner.id);
   const plans = await getPlanConfig(subscription?.plan);
   const showProfile =
     plans[subscription?.plan ?? "starter"]?.showProfile ?? true;
+  const brand = pageBrand(owner, socialLinks, showProfile, username);
+ const modern = !!owner.brand_settings;
   const personalBranding = hasPersonalBranding(owner);
 
   // content_page_sections holds at most one row per section_type (product /
@@ -122,8 +137,9 @@ export default async function PublicPage({ params }: Props) {
     const chrome = builderChrome({owner,socialLinks,landingSections,showProfile});
     return (
       <>
-        {chrome.header}
-        <BuilderView d={design} groups={records} socialLinks={socialLinks}>{chrome.sections}</BuilderView>
+        {(!page.workspace || design.branding) && !modern&&!design.brand&&chrome.header}
+        <BuilderView d={design} groups={records} brand={(!page.workspace || design.branding) && (modern||design.brand)?brand:undefined} socialLinks={brand.social}>{(!page.workspace || design.branding) && (modern||design.brand?chrome.services:chrome.sections)}</BuilderView>
+        {page.workspace==="store" && <StoreListings page={page.id} items={await catalogue(page.user_id,page.content_layout.catalogue??[])}/>}
         <AffiliateDisclosure products={records[0]} />
         {design.branding && chrome.footer}
       </>
@@ -131,8 +147,8 @@ export default async function PublicPage({ params }: Props) {
   }
   return (
     <div className="min-h-screen bg-white">
-      {showProfile && (
-        <PublicPageHeader owner={owner} socialLinks={socialLinks} />
+      {!modern&&showProfile && (
+        <PublicPageHeader owner={owner} socialLinks={brand.social} />
       )}
 
       <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
@@ -147,15 +163,16 @@ export default async function PublicPage({ params }: Props) {
           )}
         </header>
 
-        {showProfile && (
+        {!modern&&showProfile && (
           <AboutSection owner={owner} landingSections={landingSections} />
         )}
         <SocialLinksSection
-          socialLinks={socialLinks}
+          socialLinks={modern ? [] : brand.social}
           landingSections={landingSections}
         />
+        {modern&&<BrandStack brand={brand}/>}
         <ServicesSection owner={owner} landingSections={landingSections} />
-        <ContactSection owner={owner} landingSections={landingSections} />
+        {!modern&&<ContactSection owner={owner} landingSections={landingSections} />}
 
         <div className="mb-32 space-y-20">
           {page.content_layout ? (

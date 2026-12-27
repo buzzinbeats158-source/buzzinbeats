@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyWebhookSignature } from "@/lib/razorpay";
+import {recordDigitalCapture,recordDigitalRefund} from "@/lib/digital-settlement";
+import {verifyWebhookSignature,razorpayClient} from "@/lib/razorpay";
 
 /**
  * Mirrors Laravel PaymentController::webhook(). Razorpay signs the raw
@@ -21,7 +22,20 @@ export async function POST(request: NextRequest) {
   const event = payload.event as string;
   const data = payload.payload?.payment?.entity;
 
+  if (event==="refund.processed" || event==="payment.refunded") {
+    const paymentId=payload.payload?.refund?.entity?.payment_id??data?.id;
+    if (!paymentId) return NextResponse.json({error:"Missing payment reference"},{status:422});
+    const {data:related,error}=await createAdminClient().from("digital_product_sales").select("id")
+      .eq("razorpay_payment_id",paymentId).eq("status","paid").maybeSingle();
+    if (error) return NextResponse.json({error:"Retry refund reconciliation."},{status:503});
+    if (related) {
+      const payment=await (await razorpayClient()).payments.fetch(paymentId);
+      if(payment.id===paymentId && payment.status==="refunded" && Number(payment.amount_refunded)===Number(payment.amount))
+        await recordDigitalRefund(payment.id);
+    }
+  }
   if (event === "payment.captured") {
+    if (data?.order_id && data?.id) await recordDigitalCapture(data);
     await updatePaymentStatus(data?.id, "paid");
   } else if (event === "payment.failed") {
     await updatePaymentStatus(data?.id, "failed");
@@ -36,5 +50,5 @@ async function updatePaymentStatus(razorpayPaymentId: string | undefined, status
   await supabase
     .from("payments")
     .update({ status })
-    .eq("razorpay_payment_id", razorpayPaymentId);
+    .eq("razorpay_payment_id", razorpayPaymentId).neq("status","refunded").neq("status","paid");
 }

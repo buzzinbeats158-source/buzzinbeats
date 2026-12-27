@@ -26,7 +26,25 @@ function slugify(title: string) {
     .replace(/^-+|-+$/g, "");
 }
 
+function normalizeDestination(value: string) {
+  const input = value.trim();
+  if (!input) return "";
+  const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(input) ? input : `https://${input}`;
+  try {
+    const url = new URL(withScheme);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.href.length > 4096) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
 export default function CreatePageScreen() {
+  const [studio,setStudio]=useState(false);
+  const [ready,setReady]=useState(false);
+  const [mode, setMode] = useState("");
+  const [destination, setDestination] = useState("");
+  const [remember, setRemember] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
@@ -81,7 +99,12 @@ export default function CreatePageScreen() {
   useEffect(() => {
     fetch("/api/me")
       .then((r) => r.json())
-      .then((d) => setUsername(d.name ?? ""));
+      .then((d) => {
+        setUsername(d.name ?? "");
+        setReady(d.studio===true);
+        const purpose = d.workspace === "store" ? "store" : "links";
+        setMode(current => current || purpose);
+      }).catch(() => setMode("links"));
   }, []);
 
   useEffect(() => {
@@ -129,6 +152,15 @@ export default function CreatePageScreen() {
 
   async function handleSave() {
     if (reserved.current || saving) return;
+    if (!editId && !mode) return;
+    const normalizedDestination = normalizeDestination(destination);
+    if (mode === "direct" && !editId) {
+      if (!normalizedDestination) {
+        setAlert({type:"error",message:"Enter a valid HTTP or HTTPS address under 4,096 characters."});
+        return;
+      }
+      setDestination(normalizedDestination);
+    }
     if (!title.trim()) {
       setAlert({ type: "error", message: "Please enter a page name." });
       return;
@@ -141,6 +173,9 @@ export default function CreatePageScreen() {
     setAlert(null);
 
     const formData = new FormData();
+    formData.set("mode", mode);
+    formData.set("destination", normalizedDestination || destination);
+    if (remember) formData.set("remember","yes");
     formData.set("title", title);
     formData.set("description", description);
     formData.set("slug", slug);
@@ -155,6 +190,10 @@ export default function CreatePageScreen() {
 
       if (!isEditMode) {
         reserved.current = true;
+        if (mode !== "direct") {
+          window.location.replace(data.redirect_url+(studio?"?studio=1":""));
+          return;
+        }
         try {
           if (qrColor !== "#000000" || logo) await saveQr(data.page_id);
           const response = await fetch(`/api/pages/${data.page_id}/qr-code?format=${format}`);
@@ -168,7 +207,7 @@ export default function CreatePageScreen() {
           router.replace(data.redirect_url + "?qr=retry");
           return;
         }
-        router.replace(data.redirect_url);
+        window.location.replace(data.redirect_url);
         return;
       }
       router.push(data.redirect_url);
@@ -214,9 +253,9 @@ export default function CreatePageScreen() {
     <div className="mx-auto max-w-2xl">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{isEditMode ? "Edit Page Identity" : "Create New Page"}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{isEditMode ? "Edit Page Identity" : "Create New"}</h1>
           <p className="text-slate-500">
-            {isEditMode ? "Update your page details and settings." : "Download your QR now and publish when ready."}
+            {isEditMode ? "Update your page details and settings." : "Choose what you want to share."}
           </p>
         </div>
       </div>
@@ -232,13 +271,34 @@ export default function CreatePageScreen() {
         </div>
       )}
 
-      {/* Page Identity */}
+      {!editId && <section className="mb-4 space-y-4 rounded-xl border border-orange-100 bg-white p-5">
+        {mode && <fieldset className="space-y-2">
+          {mode !== "store" && <label className="block"><input type="radio" name="method" checked={mode === "direct"} onChange={() => {setStudio(false);setMode("direct")}}/> Direct Redirect · Send visitors straight to a URL</label>}
+          <label className="block"><input type="radio" name="method" checked={mode !== "direct" && !studio} onChange={() => {setStudio(false);setMode(mode === "store" ? "store" : "links")}}/>
+            {mode === "store" ? " Quick Store · Products, downloads, services and courses" : " Landing Page · Add external products and affiliate links"}</label>
+          {ready && <label className="block text-slate-500"><input type="radio" name="method" checked={studio} onChange={()=>{setStudio(true);if(mode==="direct")setMode("links")}}/> {mode === "store" ? "AI Store" : "AI Showcase"} · Design a draft</label>}
+        </fieldset>}
+        <label className="block text-sm"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> Remember this as my default choice</label>
+        {mode === "direct" && <label className="block font-bold">Destination URL
+          <input className="mt-2 w-full rounded-lg border p-3 font-normal" type="url" maxLength={4096} placeholder="Paste the full destination URL" value={destination} onChange={event => {
+            const value = event.target.value;
+            setDestination(value);
+            const normalized = normalizeDestination(value);
+            if (!title && normalized) {
+              const name = new URL(normalized).hostname.slice(0,50);
+              setTitle(name);
+              if (!slugTouched) setSlug((slugify(name) || "link") + "-" + crypto.randomUUID().slice(0,6));
+            }
+          }}/>
+          <span className="mt-1 block text-xs font-normal text-slate-500">Long Amazon links are okay. Paste the full URL (up to 4,096 characters).</span>
+        </label>}
+      </section>}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label htmlFor="page-name" className="block text-sm font-medium text-slate-700">
-                Page Name
+                {editId ? "Page name" : mode === "direct" ? "Link name" : mode === "store" ? "Store heading" : "Page heading"}
               </label>
               <span className="text-[10px] text-slate-400">{title.length}/50</span>
             </div>
@@ -258,7 +318,7 @@ export default function CreatePageScreen() {
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
             />
           </div>
-          <div className="space-y-2">
+          <div hidden={!editId && mode === "direct"} className="space-y-2">
             <div className="flex items-center justify-between">
               <label htmlFor="page-description" className="block text-sm font-medium text-slate-700">
                 Description (optional)
@@ -304,8 +364,8 @@ export default function CreatePageScreen() {
                   : ""}
           </p>
         </div>
-        <div className="my-4 flex items-center gap-3 border-y border-slate-100 py-3">
-          <span className="material-symbols-outlined">qr_code_2</span> QR Code
+        {(editId || mode === "direct") && <div className="my-4 flex items-center gap-3 border-y border-slate-100 py-3">
+          QR Code
           <button
             className="ml-auto font-bold text-primary"
             onClick={() => {
@@ -315,7 +375,7 @@ export default function CreatePageScreen() {
           >
             Customize
           </button>
-        </div>
+        </div>}
         <dialog
           onClose={() => {
             setPreviewOpen(false);
@@ -434,11 +494,11 @@ export default function CreatePageScreen() {
           <p className="mb-2 text-xs text-red-600">Use letters and numbers separated by single hyphens.</p>
         )}
         <button
-          disabled={saving || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && available === "!")}
+          disabled={saving || (!editId && !mode) || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && available === "!")}
           onClick={handleSave}
           className="w-full rounded-lg bg-primary p-3 font-bold text-white disabled:opacity-60"
         >
-          {saving ? "Saving…" : page ? "Save Changes" : "Create Page & Download QR"}
+          {saving ? "Saving…" : page ? "Save Changes" : mode === "direct" ? "Create link & download QR" : "Create draft"}
         </button>
         {page && (
           <div className="mt-4 flex justify-between">

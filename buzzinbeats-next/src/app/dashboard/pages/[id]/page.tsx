@@ -1,9 +1,11 @@
+import { canUseModule } from "@/lib/data/modules";
 import { builderChrome } from "@/components/BuilderChrome";
 import { loadPageOwner, loadBranding } from "@/lib/data/public-page";
 import { activeSubscription } from "@/lib/data/features";
 import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { customerFeatures, requireFeature } from "@/lib/data/features";
 import { revalidatePath } from "next/cache";
+import { catalogue } from "@/lib/data/catalogue";
 import { notFound, redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { initial, validate, type Design } from "@/lib/builder";
@@ -23,16 +25,18 @@ import { normalizeDescriptionToHtml } from "@/lib/richtext";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import { SOCIAL_PLATFORMS, type SocialLinkRow } from "@/lib/public-page/social-platforms";
+import {pageBrand} from "@/lib/brand"
 
 export default async function PageDetailsPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ preview?: string; studio?:string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
   const pageId = Number(id);
-  const flags = await customerFeatures();
+  const features = await customerFeatures();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
@@ -46,11 +50,22 @@ export default async function PageDetailsPage({
     .maybeSingle();
 
   if (!page) notFound();
+  const store = page.workspace === "store";
+  if (!await canUseModule(store ? "store":"links")) redirect("/dashboard");
+  const flags = {
+    ...features,
+    products: !store && features.products,
+    redirects: !store && features.redirects,
+    digital: store && features.digital,
+    amazon: !store && features.amazon,
+  };
   const account = await loadPageOwner(user.id);
   if (!account) notFound();
   const [profile, entitlement] = await Promise.all([loadBranding(account), activeSubscription(user.id)]);
   const planConfig = await getPlanConfig(entitlement?.plan);
-  const chrome = builderChrome({owner:account,...profile,showProfile:planConfig[entitlement?.plan ?? "starter"]?.showProfile ?? true});
+  const allowed=planConfig[entitlement?.plan ?? "starter"]?.showProfile ?? true;
+  const brand = pageBrand(account, profile.socialLinks, allowed, page.public_username);
+  const chrome=builderChrome({owner:account,...profile,showProfile:allowed});
   const publicAccess = account?.bypass_subscription === true || await hasActiveSubscription(user.id);
 
   const [
@@ -98,12 +113,6 @@ export default async function PageDetailsPage({
         .neq("page_id", pageId)
         .order("created_at", { ascending: false })
     : { data: [] };
-  const { data: socialLinks } = await supabase
-    .from("user_social_media")
-    .select("id,platform,label,url,icon,is_enabled,sort_order")
-    .eq("user_id", user.id)
-    .order("sort_order");
-
   const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "");
 
   const normalizedProducts = (products ?? []).map((product) => ({
@@ -178,6 +187,7 @@ export default async function PageDetailsPage({
   async function createProduct(formData: FormData) {
     "use server";
     await freezeLegacy();
+    formData.set("page_id",String(pageId));
     await createProductAction(formData);
     revalidatePath(`/dashboard/pages/${pageId}`);
   }
@@ -190,6 +200,7 @@ export default async function PageDetailsPage({
   async function createRedirectLink(formData: FormData) {
     "use server";
     await freezeLegacy();
+    formData.set("page_id",String(pageId));
     await createRedirectLinkAction(formData);
   }
   async function updateRedirectLink(formData: FormData) {
@@ -200,48 +211,13 @@ export default async function PageDetailsPage({
   async function createDigitalProduct(formData: FormData) {
     "use server";
     await freezeLegacy();
+    formData.set("page_id",String(pageId));
     await createDigitalProductAction(formData);
   }
   async function updateDigitalProduct(formData: FormData) {
     "use server";
     await freezeLegacy();
     await updateDigitalProductAction(formData);
-  }
-
-  async function saveSocialLink(input: { platform: string; label: string; url: string; icon?: string }) {
-    "use server";
-    const owner = await getCurrentUser();
-    if (!owner || owner.id !== user!.id) throw Error("Access denied");
-    const platform = input.platform === "custom" ? "custom" : input.platform;
-    const config = SOCIAL_PLATFORMS[platform];
-    if (!config) throw Error("Choose a supported social platform");
-    const label = input.label.trim().slice(0, 60);
-    if (platform === "custom" && !label) throw Error("Enter a name for the custom link");
-    let url: URL;
-    try { url = new URL(input.url); } catch { throw Error("Enter a valid social profile URL"); }
-    if (url.protocol !== "https:") throw Error("Social profile URLs must use HTTPS");
-    const { data: existing } = await supabase.from("user_social_media")
-      .select("id,platform,label,url,icon,is_enabled,sort_order")
-      .eq("user_id", owner.id).eq("platform", platform).eq("url", url.href).maybeSingle();
-    if (existing) {
-      const { data, error } = await supabase.from("user_social_media")
-        .update({ is_enabled: true }).eq("id", existing.id)
-        .select("id,platform,label,url,icon,is_enabled,sort_order").single();
-      if (error) throw Error(error.message);
-      return data as SocialLinkRow & { is_enabled: boolean; sort_order: number };
-    }
-    const { data, error } = await supabase.from("user_social_media").insert({
-      user_id: owner.id,
-      platform,
-      label: platform === "custom" ? label : null,
-      url: url.href,
-      icon: platform === "custom" && input.icon?.trim() ? input.icon.trim().slice(0, 40) : config.icon,
-      is_enabled: true,
-      sort_order: (socialLinks ?? []).length,
-    }).select("id,platform,label,url,icon,is_enabled,sort_order").single();
-    if (error) throw Error(error.message);
-    revalidatePath(`/dashboard/pages/${pageId}`);
-    return data as SocialLinkRow & { is_enabled: boolean; sort_order: number };
   }
 
   async function saveLayout(input: Design, publish = false, freeze = false) {
@@ -251,12 +227,20 @@ export default async function PageDetailsPage({
     if (!owner || owner.id !== user!.id) throw Error("Access denied");
     validate(input);
     const permissions = await customerFeatures();
+    if (input.catalogue !== undefined) {
+      if (!store || !permissions.digital || !Array.isArray(input.catalogue) || input.catalogue.length>200 ||
+        input.catalogue.some(id=>typeof id!=="string" || !/^[0-9a-f-]{36}$/.test(id)) ||
+        new Set(input.catalogue).size!==input.catalogue.length) throw Error("Invalid catalogue selection");
+      if ((await catalogue(owner.id,input.catalogue)).length!==input.catalogue.length) throw Error("Refresh your catalogue selection");
+    }
     const locked = [
-      !permissions.products,
-      !permissions.redirects,
-      !permissions.digital,
+      !permissions.products || store,
+      !permissions.redirects || store,
+      !permissions.digital || !store,
     ];
     for (const b of input.blocks) {
+      if (page.workspace && b.refs.some(ref => store ? !/^2-[0-9]+$/.test(ref) : !/^[01]-[0-9]+$/.test(ref)))
+        throw Error("Invalid workspace reference");
       const type = b.kind === 3 ? 0 : b.kind;
       if (
         locked[type] &&
@@ -313,6 +297,7 @@ export default async function PageDetailsPage({
     );
     {
       const content_layout = {
+        ...(store ? {catalogue:input.catalogue??[]} : {}),
         mode: "Vertical",
         wide: [],
         compact: [],
@@ -346,8 +331,30 @@ export default async function PageDetailsPage({
       revalidatePath("/dashboard/pages");
     }
   }
+  if (page.workspace === "direct") {
+    const target = redirectLinks?.[0];
+    return <div className="mx-auto max-w-xl space-y-5">
+      <a href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</a>
+      <PageHeaderCard flags={flags} page={page} publicUrl={publicUrl}/>
+      {target && flags.redirects && <form action={updateRedirectLinkAction} className="space-y-4 rounded-xl bg-white p-5">
+        <input type="hidden" name="id" value={target.id}/>
+        <input type="hidden" name="page_id" value={pageId}/>
+        <input type="hidden" name="title" value={page.title}/>
+        <label className="block font-bold">Destination URL
+          <input type="url" required name="destination_url" defaultValue={target.destination_url} className="mt-2 w-full rounded-lg border p-3 font-normal"/>
+        </label>
+        <p>{target.clicks} clicks</p>
+        <button className="rounded-lg bg-primary px-4 py-2 font-bold text-white">Save destination</button>
+      </form>}
+    </div>;
+  }
   return (
     <PageContentManager
+      inventory={store && flags.digital ? await catalogue(user.id) : []}
+      studioReady={!!process.env.STUDIO_PROVIDER_URL?.startsWith("https://") && !!process.env.STUDIO_PROVIDER_TOKEN}
+      startStudio={(await searchParams).studio==="1"}
+      workspace={page.workspace}
+      initialPreview={(await searchParams).preview === "1"}
       share={
         <PageHeaderCard
           flags={flags}
@@ -355,8 +362,8 @@ export default async function PageDetailsPage({
           publicUrl={publicUrl}
         />
       }
-      previewHeader={chrome.header}
-      previewSections={chrome.sections}
+      previewHeader={account.brand_settings?null:chrome.header}
+      previewSections={account.brand_settings?chrome.services:chrome.sections}
       previewFooter={chrome.footer}
       publicAccess={publicAccess}
       published={page.is_published}
@@ -366,8 +373,8 @@ export default async function PageDetailsPage({
       pageId={pageId}
       pageNumber={page.page_number}
       library={library ?? []}
-      socialLinks={socialLinks ?? []}
-      saveSocialLink={saveSocialLink}
+      brand={brand} modern={!!account.brand_settings}
+      
       initialLayout={design}
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}

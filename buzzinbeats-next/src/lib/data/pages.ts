@@ -1,4 +1,5 @@
 "use server";
+import { canUseModule } from "@/lib/data/modules";
 import { activeSubscription, requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
@@ -18,6 +19,25 @@ export async function createPageAction(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
+  const mode = String(formData.get("mode") ?? "links");
+  if (!["links","store","direct"].includes(mode)) throw Error("Choose a creation method");
+  if (!await canUseModule(mode === "store" ? "store" : "links")) throw Error("Workspace unavailable");
+  if (mode === "store") await requireFeature("digital");
+  let destination = "";
+  if (mode === "direct") {
+    await requireFeature("redirects");
+    const input = String(formData.get("destination") ?? "").trim();
+    const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(input) ? input : `https://${input}`;
+    let url: URL;
+    try {
+      url = new URL(withScheme);
+    } catch {
+      throw Error("Enter a valid website address, such as amazon.in");
+    }
+    if (!["http:","https:"].includes(url.protocol) || url.username || url.password) throw Error("Enter an HTTP or HTTPS destination");
+    destination = url.href;
+    if (destination.length > 4096) throw Error("Destination URLs must be 4,096 characters or fewer.");
+  }
   const title = String(formData.get("title") ?? "").trim();
   const description = (formData.get("description") as string) || null;
   if (!title) throw new Error("Title is required");
@@ -29,14 +49,16 @@ export async function createPageAction(formData: FormData) {
   if (title.length > 50 || (description?.length ?? 0) > 150 || baseSlug.length > 100)
     throw new Error("The page name, description or slug is too long.");
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(baseSlug)) throw new Error("Choose a valid slug.");
-  const { error: migrationError } = await supabase.from("pages").select("content_layout").limit(0);
+  const { error: migrationError } = await supabase.from("pages").select("content_layout,workspace").limit(0);
   if (migrationError) {
     if (migrationError.code === "42703" || migrationError.code === "PGRST204")
       throw new Error("Draft creation requires the page editor migration.");
     throw new Error("Could not check the page settings. Refresh and try again.");
   }
-  const { data: page, error } = await supabase.rpc("create_page", {
-    p_user_id: user.id,
+  const { data: page, error } = await supabase.rpc("create_workspace_page", {
+    p_mode: mode,
+    p_url: destination,
+    p_remember: formData.has("remember"),
     p_title: title,
     p_slug: baseSlug,
     p_description: description,
@@ -116,25 +138,22 @@ export async function activateAllPagesAction() {
     throw new Error("No active subscription — activate a plan first.");
   }
 
-  const { data: pages } = await supabase
+  const { data: pages,error:listError } = await supabase
     .from("pages")
-    .select("id")
+    .select("id,workspace,status")
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .order("id", { ascending: false });
 
-  const ids = (pages ?? []).map((p) => p.id);
-  const toActivate = ids.slice(0, limit);
-  const toDeactivate = ids.slice(limit);
-
-  await Promise.all([
-    toActivate.length
-      ? supabase.from("pages").update({ status: "active", updated_at: new Date().toISOString() }).in("id", toActivate)
-      : Promise.resolve(),
-    toDeactivate.length
-      ? supabase.from("pages").update({ status: "inactive", updated_at: new Date().toISOString() }).in("id", toDeactivate)
-      : Promise.resolve(),
-  ]);
+  if (listError) throw Error("Could not check available pages.");
+  const store=user.last_workspace==="store";
+  const slots=Math.max(0,limit-pages.filter(p=>p.status==="active").length);
+  const candidates=pages.filter(p=>p.status!=="active" && (p.workspace==="store")===store).slice(0,slots);
+  if(candidates.length){
+    const {error}=await supabase.from("pages").update({status:"active",updated_at:new Date().toISOString()})
+      .eq("user_id",user.id).in("id",candidates.map(p=>p.id));
+    if(error) throw Error(error.message);
+  }
 
   revalidatePath("/dashboard/pages");
   revalidatePath("/dashboard");
@@ -150,6 +169,7 @@ export async function deactivateAllPagesAction() {
   const { error } = await supabase
     .from("pages")
     .update({ status: "inactive", updated_at: new Date().toISOString() })
+    .or(user.last_workspace==="store"?"workspace.eq.store":"workspace.is.null,workspace.neq.store")
     .eq("user_id", user.id)
     .is("deleted_at", null);
 

@@ -24,6 +24,9 @@ export function builderChrome({
     header: showProfile && (
       <PublicPageHeader owner={owner} socialLinks={socialLinks} />
     ),
+    services: (
+      <ServicesSection owner={owner} landingSections={landingSections} />
+    ),
     sections: (
       <>
         {showProfile && (

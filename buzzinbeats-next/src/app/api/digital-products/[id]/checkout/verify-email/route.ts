@@ -1,9 +1,11 @@
+import { canUseModule } from "@/lib/data/modules";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyOtp } from "@/lib/otp";
 
 /** Mirrors DigitalProductPaymentController::verifyEmail() — step 2. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!await canUseModule("store")) return new Response(null,{status:403});
   const { id } = await params;
   const { sale_id: saleId, otp } = await request.json();
 
