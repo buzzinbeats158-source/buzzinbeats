@@ -91,15 +91,20 @@ test("a renamed account keeps its old link and newly downloaded QR destination",
   assert.equal(urls.publicPageUrl(result.page, "https://buzzinbeats.com/"), "https://buzzinbeats.com/Old%20Name/menu");
 
   let qrDestination;
+  Object.assign(tables.pages[0], {page_number:"3B001",title:"Summer: Deals / दिल्ली"});
   const qr = loadModule("src/app/api/pages/[id]/qr-code/route.ts", {
     "next/server": { NextResponse: class { constructor(body, options) { this.body = body; this.options = options; } } },
     "@/lib/data/current-user": { getCurrentUser: async () => tables.users[0] },
     "@/lib/supabase/server": { createClient: async () => database(tables) },
+    "@/lib/qr-filename": loadModule("src/lib/qr-filename.ts"),
     "@/lib/qr": { generateQrSvg: async (url) => { qrDestination = url; return "<svg/>"; } },
     "@/lib/storage/r2": {},
     "@/lib/public-page-url": urls,
   });
-  await qr.GET({ url: "https://buzzinbeats.com/api/pages/10/qr-code?format=svg" }, { params: Promise.resolve({ id: 10 }) });
+  const response = await qr.GET({ url: "https://buzzinbeats.com/api/pages/10/qr-code?format=svg" }, { params: Promise.resolve({ id: 10 }) });
+  const disposition = response.options.headers["Content-Disposition"];
+  assert.ok(disposition.startsWith('attachment; filename="3B001 - Summer Deals '));
+  assert.equal(decodeURIComponent(disposition.split("filename*=UTF-8''")[1]),"3B001 - Summer Deals दिल्ली.svg");
   assert.equal(qrDestination, "https://buzzinbeats.com/Old%20Name/menu");
 });
 

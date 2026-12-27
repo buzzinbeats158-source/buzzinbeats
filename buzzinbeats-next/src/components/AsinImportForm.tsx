@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number; hasStoreId: boolean }) {
+export default function AsinImportForm({ pageId, hasStoreId,beforeImport }: { beforeImport?:()=>Promise<void>;pageId: number; hasStoreId: boolean }) {
   const router = useRouter();
   const [raw, setRaw] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,6 +30,7 @@ export default function AsinImportForm({ pageId, hasStoreId }: { pageId: number;
     setLoading(true);
     setResult(null);
     try {
+      if(confirmed?.length)await beforeImport?.()
       const res = await fetch(`/api/pages/${pageId}/products/auto-add`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

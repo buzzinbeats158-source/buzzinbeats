@@ -26,14 +26,7 @@ export async function loadPublicPage(username: string, slug: string) {
   if (!page) return { kind: "not_found" as const };
 
   if (!page.is_published) return { kind: "draft" as const };
-  const { data: owner } = await supabase
-    .from("users")
-    .select(
-      "id, name, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
-    )
-    .eq("id", page.user_id)
-    .maybeSingle();
-
+  const owner = await loadPageOwner(page.user_id);
   if (!owner) return { kind: "not_found" as const };
 
   if (page.status !== "active") return { kind: "inactive" as const };
@@ -64,8 +57,7 @@ export async function loadPublicPage(username: string, slug: string) {
     { data: redirectLinks },
     { data: digitalProducts },
     { data: sections },
-    { data: socialLinks },
-    { data: landingSections },
+    { socialLinks, landingSections },
   ] = await Promise.all([
     supabase.from("products").select("*").eq("page_id", page.id).order("serial_number"),
     supabase
@@ -88,14 +80,7 @@ export async function loadPublicPage(username: string, slug: string) {
       .eq("content_page_id", page.id)
       .eq("is_enabled", true)
       .order("section_order"),
-    // Personal-branding content: only meaningful when the creator has
-    // branding enabled, mirrors the old Laravel page's $enabledSocials.
-    owner.public_branding_enabled
-      ? supabase.from("user_social_media").select("*").eq("user_id", owner.id).eq("is_enabled", true).order("sort_order")
-      : Promise.resolve({ data: [] }),
-    owner.public_branding_enabled
-      ? supabase.from("user_landing_sections").select("*").eq("user_id", owner.id).eq("is_enabled", true)
-      : Promise.resolve({ data: [] }),
+    loadBranding(owner),
   ]);
 
   return {
@@ -111,7 +96,7 @@ export async function loadPublicPage(username: string, slug: string) {
   };
 }
 
-async function hasActiveSubscription(userId: number) {
+export async function hasActiveSubscription(userId: number) {
   const supabase = createAdminClient();
   const { count } = await supabase
     .from("subscriptions")
@@ -119,4 +104,32 @@ async function hasActiveSubscription(userId: number) {
     .eq("user_id", userId)
     .eq("status", "active");
   return (count ?? 0) > 0;
+}
+
+export async function loadPageOwner(userId: number) {
+  const supabase = createAdminClient();
+  const { data: owner } = await supabase
+    .from("users")
+    .select(
+      "id, name, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
+    )
+    .eq("id", userId)
+    .maybeSingle();
+
+  return owner;
+}
+
+export async function loadBranding(owner: NonNullable<Awaited<ReturnType<typeof loadPageOwner>>>) {
+  const supabase = createAdminClient();
+  const [{ data: socialLinks }, { data: landingSections }] = await Promise.all([
+    // Personal-branding content: only meaningful when the creator has
+    // branding enabled, mirrors the old Laravel page's $enabledSocials.
+    owner.public_branding_enabled
+      ? supabase.from("user_social_media").select("*").eq("user_id", owner.id).eq("is_enabled", true).order("sort_order")
+      : Promise.resolve({ data: [] }),
+    owner.public_branding_enabled
+      ? supabase.from("user_landing_sections").select("*").eq("user_id", owner.id).eq("is_enabled", true)
+      : Promise.resolve({ data: [] }),
+  ]);
+  return {socialLinks: socialLinks ?? [], landingSections: landingSections ?? []};
 }

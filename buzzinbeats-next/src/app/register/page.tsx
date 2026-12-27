@@ -174,7 +174,7 @@ export default function RegisterPage() {
 
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="password">
-              Password
+              Create a strong password
             </label>
             <PasswordInput
               id="password"

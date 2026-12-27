@@ -1,0 +1,217 @@
+import "./visual.css";
+import Link from "next/link";
+import ProductClassicGrid from "./ProductClassicGrid";
+import RedirectLinkSection from "./RedirectLinkSection";
+import DigitalProductSection from "./DigitalProductSection";
+import type { Design, Block } from "@/lib/builder";
+import { socialLinkColor, socialLinkIcon, socialLinkLabel, type SocialLinkRow } from "@/lib/public-page/social-platforms";
+
+type Product = React.ComponentProps<
+  typeof ProductClassicGrid
+>["products"][number];
+type Redirect = React.ComponentProps<
+  typeof RedirectLinkSection
+>["items"][number];
+type Digital = React.ComponentProps<
+  typeof DigitalProductSection
+>["items"][number];
+type Row = Product | Redirect | Digital;
+function safe(url = "") {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+function Content({ b, rows, socialLinks }: { b: Block; rows: Row[]; socialLinks: SocialLinkRow[] }) {
+  const url = safe(b.url);
+  const platform = url.match(
+    /^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]+)/i,
+  );
+  return (
+    <>
+      {!b.noTitle && b.title && (
+        <h3 style={{ fontSize: 24, fontWeight: 750 }}>{b.title}</h3>
+      )}
+      {b.kind === 4 && <p className="whitespace-pre-wrap">{b.text}</p>}
+      {b.kind === 5 && url && (
+        <a href={safe(b.text) || undefined}>
+          {/* Creators host banners on arbitrary HTTPS domains. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            loading="lazy"
+            className="w-full"
+            src={url}
+            alt={b.title || ""}
+          />
+        </a>
+      )}
+      {b.kind === 6 &&
+        url &&
+        (platform ? (
+          <iframe
+            title={b.title || "Video"}
+            className="aspect-video w-full"
+            src={"https://www.youtube-nocookie.com/embed/" + platform[1]}
+            allowFullScreen
+          />
+        ) : (
+          <video className="w-full" src={url} controls />
+        ))}
+      {b.kind === 7 && (
+        <div className="flex flex-wrap gap-4">
+          {(b.socialIds?.length
+            ? socialLinks.filter((social) => b.socialIds?.includes(social.id))
+            : b.text?.split("\n").filter(safe).map((link, i) => ({ id: -i - 1, platform: "custom", label: link.split("/")[2], url: link, icon: "language" })))
+            ?.map((social) => (
+              <a key={social.id} href={safe(social.url) || undefined} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2" style={{ color: socialLinkColor(social) }}>
+                <span className="material-symbols-outlined">{socialLinkIcon(social)}</span>
+                <span>{socialLinkLabel(social)}</span>
+              </a>
+            ))}
+        </div>
+      )}
+      {b.kind === 8 && (
+        <a
+          className="inline-block bg-green-700 px-5 py-3 text-white"
+          href={
+            "https://wa.me/" +
+            b.url?.replace(/\D/g, "") +
+            "?text=" +
+            encodeURIComponent(b.text || "")
+          }
+        >
+          {b.button || "WhatsApp"}
+        </a>
+      )}
+      {b.kind === 9 && (
+        <div style={{ paddingBlock: b.gap ?? 16 }}>
+          <hr />
+        </div>
+      )}
+      <div
+        data-layout={b.layout}
+        className={
+          "bb-items " +
+          (b.layout === "Carousel"
+            ? "flex snap-x gap-3 overflow-x-auto *:min-w-[80%]"
+            : b.layout === "Grid"
+              ? "grid grid-cols-[repeat(auto-fit,minmax(min(230px,100%),1fr))] gap-3"
+              : "grid gap-3")
+        }
+      >
+        {rows.map((row) => (
+          <div
+            key={row.id}
+            className="min-w-0 [&_h2]:hidden [&_.grid]:!grid-cols-1 [&_section]:!my-0"
+          >
+            {b.kind === 1 && "button_text" in row ? (
+              <RedirectLinkSection
+                items={[b.button ? { ...row, button_text: b.button } : row]}
+              />
+            ) : b.kind === 2 && "price" in row ? (
+              <DigitalProductSection items={[row]} />
+            ) : "store_platform" in row ? (
+              <ProductClassicGrid products={[row]} buttonLabel={b.button} />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+export default function BuilderView({
+  d,
+  groups,
+  wrap,
+  children,
+  socialLinks = [],
+}: {
+  d: Design;
+  groups: Row[][];
+  wrap?: (id: string, node: React.ReactNode) => React.ReactNode;
+  children?: React.ReactNode;
+  socialLinks?: SocialLinkRow[];
+}) {
+  const rows = new Map(
+    groups.flatMap((g, i) => g.map((r) => [i + "-" + r.id, r] as const)),
+  );
+  const frame = wrap ?? ((id, node) => <div key={id}>{node}</div>);
+  return (
+    <div
+      data-theme={d.theme}
+      style={{
+        background: d.background,
+        color: d.ink,
+        fontFamily: d.font,
+        minHeight: "100%",
+        overflowWrap: "anywhere",
+      }}
+    >
+      <main
+        style={{ maxWidth: d.width, gap: d.gap }}
+        className="mx-auto grid grid-cols-1 p-5"
+      >
+        {frame(
+          "Header",
+          <header className="py-8 text-center">
+            <h1 className="text-4xl font-black">{d.title}</h1>
+            <p className="mt-3">{d.description}</p>
+          </header>,
+        )}
+        {children}
+        {d.blocks.map((b) =>
+          b.hidden
+            ? null
+            : frame(
+                b.id,
+                <section
+                  style={
+                    {
+                      color: b.color || d.ink,
+                      borderRadius: b.radius ?? d.radius,
+                      boxShadow: ["Shadow", "Raised"].includes(b.card || d.card)
+                        ? "0 4px 16px #0002"
+                        : undefined,
+                      border:
+                        (b.card || d.card) === "Outline"
+                          ? "1px solid #9996"
+                          : undefined,
+                      padding: (b.card || d.card) === "Plain" ? 0 : 12,
+                      "--ratio": b.ratio,
+                      "--bb": b.accent || d.accent,
+                      "--round": (b.radius ?? d.radius) + "px",
+                    } as React.CSSProperties
+                  }
+                  className={
+                    (b.noImage ? "bb-hide " : "") +
+                    "space-y-3 [&_a]:!rounded-[var(--round)] [&_button]:!rounded-[var(--round)] [&_a.flex]:!bg-[var(--bb)] [&_a.bg-primary]:!bg-[var(--bb)] [&_button]:!bg-[var(--bb)] " +
+                    (b.noImage ? "[&_img]:hidden " : "") +
+                    (b.noPrice ? "[&_.builder-price]:hidden " : "")
+                  }
+                >
+                  <Content
+                    b={b}
+                    socialLinks={socialLinks}
+                    rows={b.refs
+                      .map((k) => rows.get(k))
+                      .filter((row): row is Row => !!row)}
+                  />
+                </section>,
+              ),
+        )}
+        {frame(
+          "Footer",
+          <footer className="py-6 text-center text-sm">
+            {d.branding && (
+              <Link href="/" style={{ color: d.accent }}>
+                Powered by BuzzinBeats
+              </Link>
+            )}
+          </footer>,
+        )}
+      </main>
+    </div>
+  );
+}

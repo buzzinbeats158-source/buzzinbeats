@@ -56,7 +56,7 @@ export default function DigitalProductSection({
                   <p className="mt-2 text-xs italic text-slate-400">{product.delivery_note}</p>
                 )}
                 <div className="mt-auto flex items-center justify-between pt-4">
-                  <span className="text-xl font-black text-primary">
+                  <span className="builder-price text-xl font-black text-primary">
                     {product.currency_symbol}
                     {Number(product.price).toFixed(2)}
                   </span>

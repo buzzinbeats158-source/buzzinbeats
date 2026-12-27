@@ -1,0 +1,256 @@
+.bb {
+  --primary: #ea580c;
+  accent-color: #ea580c;
+}
+.bb-bar,
+.bb-actions,
+.bb-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bb-bar {
+  background: white;
+  padding: 10px;
+  box-shadow: 0 1px 4px #13223016;
+  overflow: auto;
+  flex: none;
+  white-space: nowrap;
+  z-index: 2;
+}
+.bb-bar input {
+  width: 15vw;
+  min-width: 100px;
+  font-weight: 750;
+  padding: 8px;
+}
+.bb-bar > span {
+  font-size: 12px;
+  background: #f1f5f9;
+  border-radius: 24px;
+  padding: 5px 10px;
+}
+.bb-bar button,
+.bb-side > button,
+.bb-actions button,
+.bb-nav,
+.bb-side button[aria-label] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bb button:disabled {
+  opacity: 0.35;
+}
+.bb .material-symbols-outlined {
+  font-size: 19px;
+}
+.bb-bar button:hover,
+.bb-side > button:hover,
+.bb-actions button:hover,
+.bb-nav:hover,
+.bb .chosen {
+  background: #fff0e5;
+  color: #c44205;
+}
+.bb .bb-primary {
+  background: #eb570b;
+  color: white;
+  padding: 10px 15px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.bb-side {
+  width: 254px;
+  overflow: auto;
+  background: white;
+  padding: 16px;
+  border: 1px solid #e4e7ed;
+  overflow-wrap: anywhere;
+}
+.bb-side h2 {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #637184;
+  margin: 16px 0;
+}
+.bb-side .bb-nav {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+  white-space: normal;
+  text-align: left;
+}
+.bb-right {
+  width: 38%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (min-width: 900px) {
+  .bb-right[data-theme-panel="true"] {
+    min-width: 510px;
+  }
+}
+.bb-right > * {
+  flex-shrink: 0;
+}
+.bb-right label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bb-right
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"], .sr-only),
+    select,
+    textarea
+  ) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid #dce0e6;
+  border-radius: 8px;
+  padding: 9px;
+  font-weight: 400;
+}
+.bb-right input[type="color"] {
+  height: 44px;
+}
+.bb-right input[type="checkbox"] {
+  margin-right: 8px;
+}
+.bb-right > button {
+  border: 1px solid #e4e7ed;
+}
+.bb-right > a {
+  color: #d44b07;
+}
+@media (max-width: 899px) {
+  .bb-side {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    max-width: 90vw;
+  }
+  .bb-right {
+    width: 100%;
+    left: auto;
+    right: 0;
+    z-index: 21;
+  }
+  .bb-bar {
+    flex-wrap: wrap;
+    font-size: 12px;
+    padding: 4px;
+  }
+  .bb-bar button {
+    padding: 5px;
+  }
+}
+
+.bb-resize {
+  flex: none;
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.bb-resize:hover,
+.bb-resize:focus-visible {
+  background: #fa8137;
+}
+.bb-side {
+  flex: none;
+}
+.bb-actions {
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+.bb-side > .bb-nav {
+  flex: none;
+}
+.bb-side:first-child > .bb-primary {
+  margin-bottom: 12px;
+}
+.bb .chosen {
+  box-shadow: inset 3px 0 #ee640e;
+  border-radius: 8px;
+}
+.bb-bar .chosen {
+  box-shadow: none;
+}
+.bb-bar button,
+.bb-right button {
+  cursor: pointer;
+}
+@media (max-width: 899px) {
+  .bb-resize {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .bb-bar > span,
+  .bb-bar > input,
+  .bb-bar > a:not(.bb-access),
+  .bb-edit > div.flex {
+    display: none;
+  }
+  .bb-bar {
+    gap: 2px;
+    padding: 4px;
+    justify-content: space-between;
+  }
+  .bb-bar .bb-access {
+    order: 10;
+    width: 100%;
+    text-align: center;
+  }
+  .bb .bb-bar button {
+    font-size: 12px;
+    min-height: 34px;
+    min-width: 30px;
+    padding: 4px;
+  }
+  .bb-bar button .material-symbols-outlined {
+    font-size: 18px;
+  }
+}
+@media (max-width: 520px) {
+  .bb-edit > button[aria-label="Toggle settings"]::after {
+    content: "Settings";
+  }
+  .bb-edit > button[aria-label="Toggle structure"]::after {
+    content: "Layers";
+  }
+  .bb-edit > button[aria-label="Toggle settings"] {
+    margin-right: auto;
+  }
+  .bb-edit > button[aria-label="Toggle structure"] {
+    margin-left: auto;
+  }
+  .bb-edit > button:first-child,
+  .bb-edit > button[aria-live] {
+    order: 1;
+  }
+  .bb-edit > button:not([aria-label], [aria-live], :first-child) {
+    order: 2;
+  }
+  .bb-edit > button[aria-live] {
+    margin-right: auto;
+  }
+  .bb-edit::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    height: 0;
+  }
+}

@@ -1,3 +1,4 @@
+import { publishedListing } from "@/lib/published-listing";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detectDeviceType } from "@/lib/analytics";
@@ -24,6 +25,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
 
+  const listing = await publishedListing(supabase,link,1);
+  if(!listing?.destination_url)return NextResponse.json({message:"Unavailable"},{status:404});
   await Promise.all([
     supabase.from("redirect_links").update({ clicks: (link.clicks ?? 0) + 1 }).eq("id", link.id),
     supabase.from("analytics_events").insert({
@@ -37,5 +40,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }),
   ]);
 
-  return NextResponse.redirect(link.destination_url);
+  return NextResponse.redirect(listing.destination_url);
 }

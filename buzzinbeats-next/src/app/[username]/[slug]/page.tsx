@@ -1,10 +1,20 @@
+import { builderChrome } from "@/components/BuilderChrome";
+import BuilderView from "@/components/BuilderView";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { activeSubscription } from "@/lib/data/features";
 import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { notFound } from "next/navigation";
 import { loadPublicPage } from "@/lib/data/public-page";
 import SiteFooter from "@/components/SiteFooter";
-import PublicPageHeader, { hasPersonalBranding } from "@/components/PublicPageHeader";
-import { AboutSection, ContactSection, ServicesSection, SocialLinksSection } from "@/components/PublicBrandingSections";
+import PublicPageHeader, {
+  hasPersonalBranding,
+} from "@/components/PublicPageHeader";
+import {
+  AboutSection,
+  ContactSection,
+  ServicesSection,
+  SocialLinksSection,
+} from "@/components/PublicBrandingSections";
 import ProductClassicGrid from "@/components/ProductClassicGrid";
 import RedirectLinkSection from "@/components/RedirectLinkSection";
 import DigitalProductSection from "@/components/DigitalProductSection";
@@ -17,18 +27,48 @@ type Props = {
   params: Promise<{ username: string; slug: string }>;
 };
 
+// Decode each encoded path segment once, preserving literal percent signs.
+function pageAddress({ username, slug }: Awaited<Props["params"]>) {
+  try {
+    return { username: decodeURIComponent(username), slug: decodeURIComponent(slug) };
+  } catch {
+    notFound();
+  }
+}
+
+export async function generateMetadata({ params }: Props) {
+  const { username, slug } = pageAddress(await params);
+  const { data } = await createAdminClient()
+    .from("pages")
+    .select("title,description,content_layout")
+    .eq("public_username", username)
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .eq("status", "active")
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!data) return {};
+  const d = data.content_layout?.design;
+  const title = d?.seo || data.title,
+    description = d?.summary || data.description;
+  return { title, description, openGraph: { title, description } };
+}
 export default async function PublicPage({ params }: Props) {
-  const { username, slug } = await params;
-  // Next.js has already decoded route params (including literal % signs).
+  const { username, slug } = pageAddress(await params);
   const result = await loadPublicPage(username, slug);
 
   if (result.kind === "not_found") notFound();
 
-  if (result.kind === "draft") return <main className="py-32 text-center text-3xl font-bold">Coming Soon</main>;
+  if (result.kind === "draft")
+    return (
+      <main className="py-32 text-center text-3xl font-bold">Coming Soon</main>
+    );
   if (result.kind === "inactive") {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-2 px-6 text-center">
-        <h1 className="text-xl font-semibold">This page isn&apos;t available right now</h1>
+        <h1 className="text-xl font-semibold">
+          This page isn&apos;t available right now
+        </h1>
       </main>
     );
   }
@@ -36,16 +76,30 @@ export default async function PublicPage({ params }: Props) {
   if (result.kind === "subscription_required") {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-2 px-6 text-center">
-        <h1 className="text-xl font-semibold">This creator&apos;s page is temporarily unavailable</h1>
-        <p className="text-sm text-neutral-500">Their subscription needs to be renewed.</p>
+        <h1 className="text-xl font-semibold">
+          This creator&apos;s page is temporarily unavailable
+        </h1>
+        <p className="text-sm text-neutral-500">
+          Their subscription needs to be renewed.
+        </p>
       </main>
     );
   }
 
-  const { owner, page, products, redirectLinks, digitalProducts, sections, socialLinks, landingSections } = result;
+  const {
+    owner,
+    page,
+    products,
+    redirectLinks,
+    digitalProducts,
+    sections,
+    socialLinks,
+    landingSections,
+  } = result;
   const subscription = await activeSubscription(owner.id);
   const plans = await getPlanConfig(subscription?.plan);
-  const showProfile = plans[subscription?.plan ?? "starter"]?.showProfile ?? true;
+  const showProfile =
+    plans[subscription?.plan ?? "starter"]?.showProfile ?? true;
   const personalBranding = hasPersonalBranding(owner);
 
   // content_page_sections holds at most one row per section_type (product /
@@ -53,20 +107,39 @@ export default async function PublicPage({ params }: Props) {
   // to its already-fetched item list, matching the old Laravel page's
   // per-section item loading.
   const sectionRenderers: Record<string, () => React.ReactNode> = {
-    product: () => (products.length > 0 ? <ProductClassicGrid products={products} /> : null),
+    product: () =>
+      products.length > 0 ? <ProductClassicGrid products={products} /> : null,
     redirect_link: () => <RedirectLinkSection items={redirectLinks} />,
     digital_product: () => <DigitalProductSection items={digitalProducts} />,
   };
   const orderedSectionTypes =
-    sections.length > 0 ? sections.map((s) => s.section_type) : ["product", "redirect_link", "digital_product"];
+    sections.length > 0
+      ? sections.map((s) => s.section_type)
+      : ["product", "redirect_link", "digital_product"];
 
+  if (page.content_layout?.design) {
+    const { design, records } = page.content_layout;
+    const chrome = builderChrome({owner,socialLinks,landingSections,showProfile});
+    return (
+      <>
+        {chrome.header}
+        <BuilderView d={design} groups={records} socialLinks={socialLinks}>{chrome.sections}</BuilderView>
+        <AffiliateDisclosure products={records[0]} />
+        {design.branding && chrome.footer}
+      </>
+    );
+  }
   return (
     <div className="min-h-screen bg-white">
-      {showProfile && <PublicPageHeader owner={owner} socialLinks={socialLinks} />}
+      {showProfile && (
+        <PublicPageHeader owner={owner} socialLinks={socialLinks} />
+      )}
 
       <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <header className="mb-20 text-center">
-          <h1 className="mb-6 text-4xl font-black tracking-tight text-slate-900 lg:text-7xl">{page.title}</h1>
+          <h1 className="mb-6 text-4xl font-black tracking-tight text-slate-900 lg:text-7xl">
+            {page.title}
+          </h1>
           {page.description && page.description.trim() !== "" && (
             <p className="mx-auto max-w-2xl text-lg font-medium leading-relaxed text-slate-500 lg:text-xl">
               {page.description}
@@ -74,18 +147,31 @@ export default async function PublicPage({ params }: Props) {
           )}
         </header>
 
-        {showProfile && <AboutSection owner={owner} landingSections={landingSections} />}
-        <SocialLinksSection socialLinks={socialLinks} landingSections={landingSections} />
+        {showProfile && (
+          <AboutSection owner={owner} landingSections={landingSections} />
+        )}
+        <SocialLinksSection
+          socialLinks={socialLinks}
+          landingSections={landingSections}
+        />
         <ServicesSection owner={owner} landingSections={landingSections} />
         <ContactSection owner={owner} landingSections={landingSections} />
 
         <div className="mb-32 space-y-20">
           {page.content_layout ? (
             <div className="grid grid-cols-2 gap-4">
-              {arrange([products, redirectLinks, digitalProducts], page.content_layout)
-                .filter((item) => !page.content_layout.hidden.includes(item.key))
+              {arrange(
+                [products, redirectLinks, digitalProducts],
+                page.content_layout,
+              )
+                .filter(
+                  (item) => !page.content_layout.hidden.includes(item.key),
+                )
                 .map(({ key, type, row }) => (
-                  <div key={key} className={placement(page.content_layout, key)}>
+                  <div
+                    key={key}
+                    className={placement(page.content_layout, key)}
+                  >
                     {type === 0 ? (
                       <ProductClassicGrid products={[row]} />
                     ) : type === 1 ? (
@@ -97,14 +183,22 @@ export default async function PublicPage({ params }: Props) {
                 ))}
             </div>
           ) : (
-            orderedSectionTypes.map((type) => <div key={type}>{sectionRenderers[type]?.()}</div>)
+            orderedSectionTypes.map((type) => (
+              <div key={type}>{sectionRenderers[type]?.()}</div>
+            ))
           )}
-          {products.length === 0 && redirectLinks.length === 0 && digitalProducts.length === 0 && (
-            <div className="rounded-[3rem] border border-dashed border-slate-200 bg-slate-50 py-20 text-center">
-              <span className="material-symbols-outlined mb-4 text-6xl text-slate-300">layers</span>
-              <p className="text-lg font-bold text-slate-500">Nothing shared here yet.</p>
-            </div>
-          )}
+          {products.length === 0 &&
+            redirectLinks.length === 0 &&
+            digitalProducts.length === 0 && (
+              <div className="rounded-[3rem] border border-dashed border-slate-200 bg-slate-50 py-20 text-center">
+                <span className="material-symbols-outlined mb-4 text-6xl text-slate-300">
+                  layers
+                </span>
+                <p className="text-lg font-bold text-slate-500">
+                  Nothing shared here yet.
+                </p>
+              </div>
+            )}
         </div>
 
         <AffiliateDisclosure products={products} />

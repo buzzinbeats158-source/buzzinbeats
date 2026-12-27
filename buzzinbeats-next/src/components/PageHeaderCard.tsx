@@ -16,6 +16,7 @@ export default function PageHeaderCard({
   page: {
     id: number;
     page_id: string | null;
+    page_number?: string;
     title: string;
     description: string | null;
     public_username: string;
@@ -47,7 +48,7 @@ export default function PageHeaderCard({
   return (
     <header className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold">
       <div className="min-w-0 flex-auto">
-        <h1 className="text-xl font-bold">{page.title}</h1>
+        <h1 className="text-xl font-bold">{page.page_number} {page.title}</h1>
         <p className="break-all text-xs text-slate-500">{publicUrl}</p>
       </div>
       {retry && (
@@ -61,11 +62,14 @@ export default function PageHeaderCard({
         Download QR
       </a>
       {flags.create && <Link href={settings}>Page Settings</Link>}
+      <Link href={settings+"&qr=1"}>Customize QR Code</Link>
+      <a href={"https://wa.me/?text="+encodeURIComponent(publicUrl)} target="_blank" rel="noopener">WhatsApp</a>
+      <a href={"https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(publicUrl)} target="_blank" rel="noopener">Facebook</a>
       <a target="_blank" rel="noopener" href={publicUrl}>
         View Page
       </a>
       <span className="text-xs text-slate-500">
-        {page.is_published ? "Saved changes are live" : "Draft · Only you can preview"}
+        {page.is_published ? "Published version" : "Draft · Only you can preview"}
       </span>
       <PagePublicationButton pageId={page.id} isPublished={page.is_published} />
       <dialog ref={dialog} className="fixed m-auto rounded-xl p-5 backdrop:bg-black/40">

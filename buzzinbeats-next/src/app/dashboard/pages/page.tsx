@@ -15,7 +15,8 @@ export default async function PagesPage() {
     .select("*")
     .eq("user_id", user!.id)
     .is("deleted_at", null)
-    .order("serial_number");
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: false });
 
   const pageIds = (pages ?? []).map((p) => p.id);
 
@@ -60,7 +61,7 @@ export default async function PagesPage() {
 
   const rows = (pages ?? []).map((p) => ({
     id: p.id,
-    page_id: p.page_id,
+    page_id: p.page_number ?? p.page_id,
     serial_number: p.serial_number,
     title: p.title,
     description: p.description,
@@ -68,6 +69,7 @@ export default async function PagesPage() {
     public_username: p.public_username,
     status: p.status,
     is_published: p.is_published,
+    builderDraft: !p.is_published && p.content_layout && !p.content_layout.design,
     disconnected: broken.get(p.id) ?? [],
     healthy: healthy.get(p.id) ?? 0,
     productsCount: productsCountByPage[p.id] ?? 0,

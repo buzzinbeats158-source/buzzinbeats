@@ -1,3 +1,4 @@
+import { qrAttachment, qrFilename } from "@/lib/qr-filename";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
@@ -17,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const supabase = await createClient();
   const { data: page } = await supabase
     .from("pages")
-    .select("id, public_username, slug, qr_color, qr_logo_path")
+    .select("id, page_number, title, public_username, slug, qr_color, qr_logo_path")
     .eq("id", id)
     .eq("user_id", user.id)
     .is("deleted_at", null)
@@ -42,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       headers: {
         "Cache-Control": "private, no-store",
         "Content-Type": "image/svg+xml",
-        "Content-Disposition": `attachment; filename="Page${page.id}_QR.svg"`,
+        "Content-Disposition": qrAttachment(qrFilename(page.page_number, page.title, "svg")),
       },
     });
   }
@@ -52,7 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     headers: {
       "Cache-Control": "private, no-store",
       "Content-Type": "image/png",
-      "Content-Disposition": `attachment; filename="Page${page.id}_QR.png"`,
+      "Content-Disposition": qrAttachment(qrFilename(page.page_number, page.title, "png")),
     },
   });
 }

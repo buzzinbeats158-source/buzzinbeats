@@ -23,6 +23,8 @@ export async function POST(request: Request) {
     return Response.json({
       success: true,
       page_id: page.id,
+      page_number: page.page_number,
+      title: page.title,
       slug: page.slug,
       is_published: page.is_published,
       redirect_url: `/dashboard/pages/${page.id}`,

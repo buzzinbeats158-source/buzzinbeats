@@ -21,9 +21,9 @@ type Product = {
  */
 export default function ProductClassicGrid({
   products,
-  renderActions,
+  renderActions,buttonLabel,
 }: {
-  products: Product[];
+  products: Product[];buttonLabel?:string;
   /** Optional per-card corner overlay (edit/delete) — the dashboard preview passes this; the public page never does. */
   renderActions?: (product: Product) => React.ReactNode;
 }) {
@@ -73,7 +73,7 @@ export default function ProductClassicGrid({
                   />
                 )}
                 {product.show_price && price !== null && (
-                  <div className="mb-4 text-2xl font-black text-primary">
+                  <div className="builder-price mb-4 text-2xl font-black text-primary">
                     {product.currency_symbol ?? "$"}
                     {price.toFixed(2)}
                   </div>
@@ -93,7 +93,7 @@ export default function ProductClassicGrid({
                         className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-base font-bold shadow-md transition-all hover:brightness-110"
                       >
                         <span className="material-symbols-outlined text-xl">shopping_cart</span>
-                        Buy on {storeName}
+                         {buttonLabel||"Buy on"} {storeName}
                       </a>
                     );
                   })}

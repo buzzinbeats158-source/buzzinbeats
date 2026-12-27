@@ -1,3 +1,4 @@
+import { publishedListing } from "@/lib/published-listing";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,25 +20,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: product } = await supabase
     .from("digital_products")
     .select("id, page_id, user_id, price, currency_code, status")
-    .eq("id", id)
+    .eq("id", id).is("deleted_at",null)
     .eq("status", "active")
     .maybeSingle();
 
   if (!product) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (product.page_id) {
-    const { data: page } = await supabase
-      .from("pages")
-      .select("content_layout")
-      .eq("id", product.page_id)
-      .eq("user_id", product.user_id)
-      .eq("is_published", true)
-      .eq("status", "active")
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (!page || page.content_layout?.hidden?.includes("2-" + product.id))
-      return NextResponse.json({ error: "Unavailable" }, { status: 404 });
-  }
-  if (Number(product.price) <= 0) {
+  const listing=await publishedListing(supabase,product,2);
+  if(listing?.price==null||!Number.isFinite(Number(listing.price)))
+    return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  if (Number(listing.price) <= 0) {
     return NextResponse.json({ error: "This product is free and does not require payment." }, { status: 422 });
   }
 
@@ -64,8 +55,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       buyer_name: buyerName,
       buyer_email: buyerEmail,
       buyer_phone: buyerPhone ?? null,
-      amount: product.price,
-      currency: product.currency_code ?? "INR",
+      amount: listing.price,
+      currency: listing.currency_code ?? "INR",
       status: "pending",
       access_token: crypto.randomUUID(),
       created_at: new Date().toISOString(),

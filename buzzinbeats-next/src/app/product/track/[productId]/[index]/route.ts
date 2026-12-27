@@ -1,3 +1,4 @@
+import { publishedListing } from "@/lib/published-listing";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detectDeviceType } from "@/lib/analytics";
@@ -25,11 +26,13 @@ export async function GET(
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
 
-  let url = product.link;
+  const listing = await publishedListing(supabase,product,0);
+  if(!listing?.link)return NextResponse.json({message:"Unavailable"},{status:404});
+  let url = listing.link;
   try {
-    const links = JSON.parse(product.link);
+    const links = JSON.parse(listing.link);
     if (Array.isArray(links)) {
-      url = links[Number(index)] ?? product.link;
+      url = links[Number(index)] ?? listing.link;
     }
   } catch {
     // product.link wasn't JSON — use it as a plain URL, matching Laravel's

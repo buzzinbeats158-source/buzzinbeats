@@ -1,4 +1,5 @@
 "use client";
+import { qrFilename } from "@/lib/qr-filename";
 import Image from "next/image";
 
 import { useEffect, useRef, useState } from "react";
@@ -160,7 +161,7 @@ export default function CreatePageScreen() {
           if (!response.ok) throw new Error();
           const anchor = document.createElement("a");
           anchor.href = URL.createObjectURL(await response.blob());
-          anchor.download = `Page${data.page_id}_QR.${format}`;
+          anchor.download = qrFilename(data.page_number, data.title, format);
           anchor.click();
           setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
         } catch {

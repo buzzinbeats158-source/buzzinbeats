@@ -23,7 +23,7 @@ export default async function AdminContentPagesPage({ searchParams }: { searchPa
 
   const { data: pages, count: totalPages } = await supabase
     .from("pages")
-    .select("id, title, public_username, slug, page_id, status, is_published, created_at, users(name, username)", { count: "exact" })
+    .select("id, title, public_username, slug, page_id, page_number, status, is_published, created_at, users(name, username)", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(from, to);
 
@@ -66,7 +66,7 @@ export default async function AdminContentPagesPage({ searchParams }: { searchPa
                 const types = typesByPage.get(p.id) ?? [];
                 return (
                   <tr key={p.id}>
-                    <td className="px-4 py-3 text-slate-500">{p.page_id ?? `#${p.id}`}</td>
+                    <td className="px-4 py-3 text-slate-500">{p.page_number ?? p.page_id ?? `#${p.id}`}</td>
                     <td className="px-4 py-3 font-bold text-slate-800">{p.title}</td>
                     <td className="px-4 py-3 text-slate-500">{owner?.name}</td>
                     <td className="px-4 py-3 text-slate-500">{types.length ? types.join(" + ") : <span className="text-slate-300">None</span>}</td>

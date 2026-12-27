@@ -1,3 +1,4 @@
+import { publishedListing } from "@/lib/published-listing";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canDownload, findPaidSaleByToken } from "@/lib/services/digital-product-access";
@@ -32,26 +33,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
 
-  if (!(await canDownload(product, accessToken))) {
+  const listing=await publishedListing(supabase,product,2);
+  // A verified purchase remains valid when its page is unpublished.
+  const effectivePrice=listing?.price??1;
+  if (!(await canDownload({...product,price:effectivePrice}, accessToken))) {
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
-
-  // Existing paid orders keep their access even after a page returns to draft.
-  if (Number(product.price) === 0 && product.page_id) {
-    const { data: page } = await supabase
-      .from("pages")
-      .select("content_layout")
-      .eq("id", product.page_id)
-      .eq("user_id", product.user_id)
-      .eq("status", "active")
-      .eq("is_published", true)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (!page || page.content_layout?.hidden?.includes("2-" + product.id)) {
-      return NextResponse.json({ message: "Not found" }, { status: 404 });
-    }
-  }
-  const isPaid = Number(product.price) > 0 && accessToken;
+  const isPaid = Number(effectivePrice)>0 && accessToken;
 
   await Promise.all([
     supabase

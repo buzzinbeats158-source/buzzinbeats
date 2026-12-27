@@ -170,6 +170,7 @@ export default function DashboardSidebar({
     </nav>
   );
 
+  if (/^\/dashboard\/pages\/(?:create|[0-9]+)\/?$/.test(pathname)) return null;
   return (
     <>
       <div className="flex shrink-0 items-center gap-3 border-b border-orange-100 bg-white px-3 py-2 lg:hidden">

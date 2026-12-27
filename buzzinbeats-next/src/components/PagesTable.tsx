@@ -15,6 +15,7 @@ type PageRow = {
   public_username: string;
   status: string;
   is_published: boolean;
+  builderDraft?: boolean;
   productsCount: number;
   redirectLinksCount: number;
   digitalProductsCount: number;
@@ -313,7 +314,9 @@ export default function PagesTable({
                           <span className="material-symbols-outlined text-sm">tune</span>
                           Continue Editing
                         </a>
-                        <PagePublicationButton pageId={page.id} isPublished={page.is_published} />
+                        {page.builderDraft ? (
+                          <Link href={`/dashboard/pages/${page.id}`} className="text-xs font-bold text-primary">Review and publish</Link>
+                        ) : <PagePublicationButton pageId={page.id} isPublished={page.is_published} />}
                         </div>
                       </div>
                     </td>

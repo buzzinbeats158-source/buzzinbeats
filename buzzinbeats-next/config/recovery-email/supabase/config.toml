@@ -4,3 +4,7 @@ project_id = "buzzinbeats-recovery-email"
 [auth.email.template.recovery]
 subject = "Your BuzzinBeats password reset code"
 content_path = "./supabase/recovery.html"
+
+[auth.email.template.confirmation]
+subject = "Your BuzzinBeats verification code"
+content_path = "./supabase/confirmation.html"
