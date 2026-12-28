@@ -1,5 +1,5 @@
 import { canUseModule } from "@/lib/data/modules";
-import {pageBrand} from "@/lib/brand"
+import {pageBrand,templateBrand} from "@/lib/brand"
 import {BrandStack} from "@/components/Brand"
 import { builderChrome } from "@/components/BuilderChrome";
 import StoreListings from "@/components/StoreListings";
@@ -135,6 +135,12 @@ export default async function PublicPage({ params }: Props) {
   if (page.content_layout?.design) {
     const { design, records } = page.content_layout;
     const chrome = builderChrome({owner,socialLinks,landingSections,showProfile});
+    if (page.workspace==="links" && design.template) return <>
+      <BuilderView d={design} groups={records} brand={design.branding?templateBrand(brand,owner,landingSections,showProfile):undefined} socialLinks={brand.social}>
+        {design.branding && chrome.services}
+      </BuilderView>
+      {design.branding && chrome.footer}
+    </>;
     return (
       <>
         {(!page.workspace || design.branding) && !modern&&!design.brand&&chrome.header}

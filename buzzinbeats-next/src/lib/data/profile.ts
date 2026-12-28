@@ -1,5 +1,4 @@
 "use server";
-import { requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -54,20 +53,6 @@ export async function updatePasswordAction(formData: FormData) {
   if (error) throw new Error(error.message);
 }
 
-export async function updateLandingLayoutAction(layout: string) {
-  await requireFeature("layouts");
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Not authenticated");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("users")
-    .update({ landing_layout: layout, updated_at: new Date().toISOString() })
-    .eq("id", user.id);
-  if (error) throw new Error(error.message);
-
-  revalidatePath("/dashboard/landing-layouts");
-}
 
 export async function createSupportTicketAction(formData: FormData) {
   const user = await getCurrentUser();

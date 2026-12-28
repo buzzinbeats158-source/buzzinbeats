@@ -14,6 +14,7 @@ const BASE = "/manage-56buzzinbeats-qr-master-admin-page";
  * old panel too.
  */
 export const ADMIN_NAV = [
+  { href: `${BASE}/templates`, label: "Template Library", icon: "dashboard_customize" },
   { href: `${BASE}/dashboard`, label: "Dashboard", icon: "dashboard" },
   { href: `${BASE}/users`, label: "Users", icon: "people_alt" },
   { href: `${BASE}/content-pages`, label: "Content Pages", icon: "article" },

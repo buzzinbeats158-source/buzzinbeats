@@ -1,3 +1,5 @@
+import PageTemplate from "./PageTemplate"
+import {templates} from "@/lib/templates"
 import { LAYOUTS } from "@/lib/landing-layouts";
 import LandingShare from "./LandingShare";
 import { BrandStack, BrandPart } from "./Brand";
@@ -186,6 +188,13 @@ export default function BuilderView({
   brand?: Brand;
   socialLinks?: SocialLinkRow[];
 }) {
+  if (d.template && Object.hasOwn(templates,d.template)) {
+    return <PageTemplate d={d} brand={brand} products={groups[0] as Product[]} links={groups[1] as Redirect[]}
+      share={<LandingShare title={d.title} url={shareUrl}/>}
+      extra={b=><Content b={b} design={d} rows={[]} socialLinks={socialLinks}/>}>
+      {children}
+    </PageTemplate>
+  }
   const preset = LAYOUTS.find(layout => layout.key === d.landingLayout);
   const share = preset && <LandingShare title={d.title} url={shareUrl} />;
   const stack = brand && <BrandStack brand={brand} design={d} kinds={preset?.top} />;

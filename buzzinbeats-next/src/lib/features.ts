@@ -8,7 +8,7 @@ export const features = {
   analytics: ["Analytics", "See performance reports and dashboard rankings."],
   store: ["Store", "Manage store connections."],
   health: ["Link Health", "Review broken product links."],
-  layouts: ["Landing Page", "Choose a layout for the public profile."],
+  layouts: ["Page Templates", "Choose a template for a landing page."],
   branding: ["Public Branding", "Customize public profile branding."],
   settings: ["Settings", "Manage affiliate settings and page recovery."],
   amazon: ["Amazon Import", "Import products by ASIN and configure the affiliate ID."],

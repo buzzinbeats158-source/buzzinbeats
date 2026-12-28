@@ -6,8 +6,7 @@ import "./quick-editor.css";
 export const quickSections = {
   profile: ["person", "Profile & Branding", "Profile"],
   content: ["view_list", "Content", "Content"],
-  layout: ["dashboard", "Landing Page Layout", "Layout"],
-  design: ["palette", "Appearance", "Design"],
+  templates: ["dashboard", "Templates", "Templates"],
   settings: ["settings", "Page Settings", "Settings"],
   share: ["qr_code_2", "QR & Sharing", "Share"],
 } as const;
@@ -66,7 +65,7 @@ function desktopOnServer() {
   return false;
 }
 
-export default function QuickEditorShell({ toolbar, section, navigate, mobileOpen, close, preview, canvas, panel, advanced, count, editorForm, editorFormTitle, closeEditorForm }: {
+export default function QuickEditorShell({ toolbar, section, navigate, mobileOpen, close, preview, canvas, panel, count, editorForm, editorFormTitle, closeEditorForm }: {
   toolbar: ReactNode;
   section: QuickSection;
   navigate: (section: QuickSection) => void;
@@ -75,7 +74,7 @@ export default function QuickEditorShell({ toolbar, section, navigate, mobileOpe
   preview: boolean;
   canvas: ReactNode;
   panel: ReactNode;
-  advanced: ReactNode;
+
   count: number;
   editorForm?: ReactNode;
   editorFormTitle?: string;
@@ -97,7 +96,7 @@ export default function QuickEditorShell({ toolbar, section, navigate, mobileOpe
     <div className="qe-workspace">
       {!preview && <nav className="qe-sidebar" aria-label="Editor sections">
         <div>{navigation(false)}</div>
-        {advanced}
+
       </nav>}
       <section className="qe-canvas" aria-label="Live landing page preview">{canvas}</section>
       {!preview && !mobile && <aside className="qe-inspector" aria-label={editorFormTitle ?? quickSections[section][1]}>
