@@ -32,6 +32,7 @@ export type Block = {
   accent?: string;
   radius?: number;
   hidden?: boolean;
+  hiddenRefs?: string[];
   layout?: string;
   noImage?: boolean;
   noPrice?: boolean;
@@ -55,6 +56,13 @@ export const layouts = [
   "Horizontal Carousel",
   "Magazine Layout",
 ];
+export const showcaseLayouts = [
+  "Classic Card", "Compact Horizontal", "Two-Column Grid",
+  "Minimal Link", "Featured Product", "Product Catalogue",
+] as const;
+export type ShowcaseLayout = typeof showcaseLayouts[number];
+export const showcaseLinkLayouts = ["Classic Buttons", "Image Cards", "Horizontal Cards"] as const;
+
 export const linkLayouts = [
   "Classic Buttons",
   "Icon List",
@@ -67,6 +75,12 @@ export function choices(kind: number) {
   return kind === 1 ? linkLayouts : layouts;
 }
 export type Design = {
+  known?: string[];
+  showcaseLayout?: ShowcaseLayout;
+  showcaseLinks?: typeof showcaseLinkLayouts[number];
+  fontSize?: number;
+  buttonRadius?: number;
+  imageRatio?: string;
   catalogue?: string[];
   theme?: string;
   title: string;
@@ -114,6 +128,14 @@ export function initial(
   };
 }
 export function validate(d: Design) {
+  if (
+    (d.known !== undefined && (!Array.isArray(d.known) || d.known.some(ref => typeof ref !== "string" || !/^[012]-[0-9]+$/.test(ref)))) ||
+    (d.showcaseLayout !== undefined && !showcaseLayouts.includes(d.showcaseLayout)) ||
+    (d.showcaseLinks !== undefined && !showcaseLinkLayouts.includes(d.showcaseLinks)) ||
+    (d.fontSize !== undefined && (!Number.isFinite(d.fontSize) || d.fontSize < 14 || d.fontSize > 20)) ||
+    (d.buttonRadius !== undefined && (!Number.isFinite(d.buttonRadius) || d.buttonRadius < 0 || d.buttonRadius > 32)) ||
+    (d.imageRatio !== undefined && !["1/1", "16/9", "4/5"].includes(d.imageRatio))
+  ) throw Error("Invalid appearance");
   if (d.brand !== undefined) {
     if (!d.brand || typeof d.brand !== "object" || Array.isArray(d.brand))
       throw Error("Invalid branding settings");
@@ -132,6 +154,7 @@ export function validate(d: Design) {
         Object.entries(value).every(([id, v]) => styles[+id]?.includes(v))
       )
         continue;
+      if (key === "contactIds" && Array.isArray(value) && value.every(id => typeof id === "string")) continue;
       if (keys.some((k) => k === key) && typeof value === "boolean") continue;
       throw Error("Invalid branding preference");
     }
@@ -179,6 +202,7 @@ export function validate(d: Design) {
       !Number.isInteger(b.kind) ||
       !kinds[b.kind] ||
       !Array.isArray(b.refs) ||
+      (b.hiddenRefs !== undefined && (!Array.isArray(b.hiddenRefs) || b.hiddenRefs.some(ref => typeof ref !== "string" || !/^[012]-[0-9]+$/.test(ref)))) ||
       (b.socialIds !== undefined &&
         (!Array.isArray(b.socialIds) ||
           b.socialIds.some((id) => !Number.isInteger(id) || id < 1))) ||

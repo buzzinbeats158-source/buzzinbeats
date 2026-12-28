@@ -17,6 +17,11 @@ import {
   type Block,
 } from "@/lib/builder";
 import "./builder.css";
+import QuickEditorShell, { QuickDialog, QuickIcon, type QuickSection } from "./QuickEditorShell";
+import QuickSharing from "./QuickSharing";
+import PagePublicationButton from "./PagePublicationButton";
+import { publicStorageUrl } from "@/lib/storage";
+import { showcaseLayouts, showcaseLinkLayouts } from "@/lib/builder";
 import type { Flags } from "@/lib/features";
 
 import AsinImportForm from "@/components/AsinImportForm";
@@ -35,9 +40,12 @@ export default function PageContentManager({
   workspace,
   library,
   share,
+  qrColor,
+  hasQrLogo,
   initialPreview = false,
   previewHeader,
   previewSections,
+  previewServices,
   previewFooter,
   publicAccess,
   published,
@@ -73,9 +81,12 @@ export default function PageContentManager({
   workspace?: "links" | "store" | null;
   library: AnyRow[];
   share: React.ReactNode;
+  qrColor?: string | null;
+  hasQrLogo?: boolean;
   initialPreview?: boolean;
   previewHeader: React.ReactNode;
   previewSections: React.ReactNode;
+  previewServices?: React.ReactNode;
   previewFooter: React.ReactNode;
   publicAccess: boolean;
   published: boolean;
@@ -107,7 +118,14 @@ export default function PageContentManager({
   const [prompt,setPrompt]=useState("");
   const [waiting,setWaiting]=useState(false);
   const [studioMessage,setStudioMessage]=useState("");
-  const [quick, setQuick] = useState(!!workspace && initialLayout.blocks.every(b => b.kind < 3));
+  const redesigned = workspace === "links";
+  const [quickSection, setQuickSection] = useState<QuickSection>("content");
+  const [mobileSheet, setMobileSheet] = useState(false);
+  const [quickAdd, setQuickAdd] = useState(false);
+  const [quickForm, setQuickForm] = useState<{ kind: number; row: AnyRow } | null>(null);
+  const quickWrite = useRef(false);
+  const dismissed = useRef(new Set<string>());
+  const [quick, setQuick] = useState(redesigned || (!!workspace && initialLayout.blocks.every(b => b.kind < 3)));
   const groups = [products, redirectLinks, digitalProducts];
   const router = useRouter();
   const [design, setDesign] = useState(initialLayout);
@@ -123,8 +141,9 @@ export default function PageContentManager({
     [left, collapseLeft] = useState(false),
     [right, collapseRight] = useState(quick);
   useEffect(() => {
-    const small = matchMedia("(max-width: 899px)");
+    const small = matchMedia("(max-width: 960px)");
     function closePanels() {
+      if (!matchMedia("(max-width: 960px)").matches) setMobileSheet(false);
       if (small.matches) {
         collapseLeft(!quick);
         collapseRight(true);
@@ -141,16 +160,17 @@ export default function PageContentManager({
   const [structureWidth, setStructureWidth] = useState(254);
   const [settingsWidth, setSettingsWidth] = useState<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const quickCanvas = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(1280);
   useEffect(() => {
-    const container = canvas.current;
+    const container = redesigned && quick ? quickCanvas.current : canvas.current;
     if (!container) return;
     const observer = new ResizeObserver(([entry]) =>
       setAvailable(entry.contentRect.width),
     );
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [redesigned, quick]);
   function handle(rightSide: boolean) {
     const update = rightSide ? setSettingsWidth : setStructureWidth;
     return (
@@ -202,7 +222,8 @@ export default function PageContentManager({
   function save(doc: Design, publish = false) {
     setPendingWrites((n) => n + 1);
     setStatus(publish ? "Publishing…" : "Saving…");
-    const task = queue.current.then(() => saveLayout(doc, publish));
+    const input = dismissed.current.size ? { ...doc, known: [...new Set([...(doc.known ?? []), ...dismissed.current])] } : doc;
+    const task = queue.current.then(() => saveLayout(input, publish));
     queue.current = task.catch(() => {});
     return task.then(
       () => {
@@ -226,7 +247,7 @@ export default function PageContentManager({
   useEffect(() => {
     if (!dirty && !formDirty) return;
     const timer =
-      dirty && !pendingWrites && status !== "Failed · Retry"
+      dirty && design.title.trim() && !pendingWrites && status !== "Failed · Retry"
         ? setTimeout(() => autosave(design), 850)
         : undefined;
     function warn(e: BeforeUnloadEvent) {
@@ -275,7 +296,7 @@ export default function PageContentManager({
               b.id === selection &&
               (b.kind === 3 ? 0 : b.kind) === fresh[0].kind,
           );
-          if (!target) return { ...prev, blocks: [...prev.blocks, ...fresh] };
+          if ((redesigned && quick) || !target) return { ...prev, blocks: [...prev.blocks, ...fresh] };
           return {
             ...prev,
             blocks: [
@@ -287,14 +308,14 @@ export default function PageContentManager({
             ],
           };
         });
-        focusImported(
+        if (!(redesigned && quick)) focusImported(
           block && (block.kind === 3 ? 0 : block.kind) === fresh[0].kind
             ? block.id
             : fresh[0].id,
         );
       });
     }
-  }, [initialLayout, selection, block]);
+  }, [initialLayout, selection, block, redesigned, quick]);
   function patch(b: Block, p: Partial<Block>) {
     change({
       blocks: design.blocks.map((x) => (x === b ? { ...b, ...p } : x)),
@@ -345,7 +366,7 @@ export default function PageContentManager({
         return;
       }
       if (await save(design)) {
-        window.location.assign(
+        router.push(
           "/profile/branding?back=" + encodeURIComponent(location.pathname),
         );
       }
@@ -936,6 +957,339 @@ export default function PageContentManager({
         )}
       </>
     );
+  }
+
+  if (redesigned && quick) {
+    const listings = design.blocks.flatMap(b => b.kind > 1 ? [] : b.refs.flatMap(ref => {
+      const row = groups[b.kind]?.find(item => ref === b.kind + "-" + item.id);
+      return row ? [{ b, ref, row }] : [];
+    }));
+    const openSection = (section: QuickSection) => {
+      if (quickWrite.current || !leaveForm()) return;
+      setQuickForm(null);
+      markForm(false);
+      setQuickSection(section);
+      setMobileSheet(matchMedia("(max-width: 960px)").matches);
+    };
+    const closeForm = () => {
+      if (quickWrite.current || !leaveForm()) return;
+      markForm(false);
+      setQuickForm(null);
+    };
+    const submitQuick = (action: typeof createProduct) => async (fd: FormData) => {
+      if (quickWrite.current) return;
+      quickWrite.current = true;
+      setBusy(true);
+      try {
+        if (dirty && !await save(design)) throw Error("Save your draft before editing content.");
+        await action(fd);
+        markForm(false);
+        setQuickForm(null);
+        router.refresh();
+      } finally {
+        quickWrite.current = false;
+        setBusy(false);
+      }
+    };
+    const editListing = (kind: number, row: AnyRow) => {
+      if (quickWrite.current || !leaveForm()) return;
+      setQuickSection("content");
+      markForm(false);
+      const entry = row?.id && listings.find(item => item.b.kind === kind && item.row.id === row.id);
+      if (entry) select(entry.b.id + ":" + entry.ref);
+      setQuickForm({ kind, row });
+    };
+    const isVisible = (b: Block, ref: string) => !b.hidden && !b.hiddenRefs?.includes(ref);
+    const history = (redo: boolean) => {
+      if (redo) {
+        setPast([...past, design]);
+        setDesign(future[0]);
+        setFuture(future.slice(1));
+      } else {
+        setFuture([design, ...future]);
+        setDesign(past.at(-1)!);
+        setPast(past.slice(0, -1));
+      }
+      setStatus("Unsaved");
+    };
+    const exit = async () => {
+      if (leaveForm() && (!dirty || await save(design))) router.push("/dashboard");
+    };
+    const advanced = <button type="button" className="qe-button" onClick={() => {
+      if (!leaveForm()) return;
+      setQuick(false);
+      setMobileSheet(false);
+      collapseLeft(innerWidth < 900);
+      collapseRight(innerWidth < 900);
+      select("Header");
+    }}><QuickIcon name="tune" /> Advanced Editor</button>;
+    function reorder(source: typeof listings[number], target: typeof listings[number]) {
+      if (source.b === target.b) {
+        const refs = source.b.refs.filter(ref => ref !== source.ref);
+        refs.splice(source.b.refs.indexOf(target.ref), 0, source.ref);
+        patch(source.b, { refs });
+      } else if (source.b.refs.length === 1) {
+        move(source.b, design.blocks.indexOf(target.b));
+      } else {
+        const sourceIndex = design.blocks.indexOf(source.b);
+        const targetIndex = design.blocks.indexOf(target.b);
+        const blocks = design.blocks.slice();
+        blocks[sourceIndex] = {
+          ...source.b,
+          refs: source.b.refs.filter(ref => ref !== source.ref),
+          hiddenRefs: source.b.hiddenRefs?.filter(ref => ref !== source.ref),
+        };
+        blocks.splice(targetIndex + (targetIndex > sourceIndex ? 1 : 0), 0, {
+          ...source.b,
+          id: crypto.randomUUID(),
+          title: undefined,
+          refs: [source.ref],
+          hidden: !isVisible(source.b, source.ref),
+          hiddenRefs: undefined,
+        });
+        change({ blocks });
+      }
+    }
+    const panels: Record<QuickSection, React.ReactNode> = {
+      profile: <div className="qe-fields">
+        {field("Page heading", design.title, title => change({ title }), 50)}
+        {field("Page description", design.description, description => change({ description }), 150, true)}
+        {!brand.logo && <p className="text-slate-600">No profile image has been uploaded.</p>}
+        {!brand.social.length && <p className="text-slate-600">No social links are configured.</p>}
+        <label><input type="checkbox" checked={design.branding} onChange={event => change({ branding: event.target.checked })} /> Show branding</label>
+        {design.branding && brandingPanel()}
+        <Link className="qe-button border border-slate-200" href="/profile/branding" target="_blank" rel="noopener">Edit saved branding ↗</Link>
+      </div>,
+      content: <div className="qe-fields">
+        <button className="qe-primary" disabled={!flags.products && !flags.redirects} onClick={() => setQuickAdd(true)}><QuickIcon name="add" /> Add Content</button>
+        {!flags.products && !flags.redirects && <p>Content creation is unavailable on your current plan.</p>}
+        {["Affiliate Products", "External Links"].map((name, kind) => {
+          const entries = listings.filter(item => item.b.kind === kind);
+          return <section key={name} className="grid gap-2">
+            <h3 className="font-bold">{name} ({entries.length})</h3>
+            {!entries.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{kind ? "No external links have been added." : "No affiliate products have been added."}</p>}
+            {entries.map((item, index) => {
+              const { b, ref, row } = item;
+              const image = publicStorageUrl(row.image_path);
+              return <div key={b.id + ":" + ref} className="qe-listing"
+                onDragOver={event => event.preventDefault()}
+                onDrop={event => {
+                  event.preventDefault();
+                  const source = listings.find(entry => entry.b.id + ":" + entry.ref === drag.current);
+                  if (source && source !== item) reorder(source, item);
+                  drag.current = "";
+                }}>
+                <span draggable onDragStart={event => {
+                  drag.current = b.id + ":" + ref;
+                  event.dataTransfer.setData("text/plain", drag.current);
+                  event.dataTransfer.effectAllowed = "move";
+                }} className="cursor-grab text-slate-500" title="Drag to reorder"><QuickIcon name="drag_indicator" /></span>
+                <span className="qe-thumb">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {image ? <img src={image} alt="" /> : <QuickIcon name={kind ? "link" : "shopping_bag"} />}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
+                <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
+                  onClick={() => {
+                    const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
+                    patch(b, { hidden: false, hiddenRefs: hiddenRefs.includes(ref) ? hiddenRefs.filter(key => key !== ref) : [...hiddenRefs, ref] });
+                  }}><QuickIcon name={isVisible(b, ref) ? "visibility" : "visibility_off"} /></button>
+                <button className="qe-icon" aria-label={"Edit " + row.title} onClick={() => editListing(kind, row)}><QuickIcon name="edit" /></button>
+                <details onClick={event => {
+                  if (event.target instanceof Element && event.target.closest("button")) event.currentTarget.open = false;
+                }}>
+                  <summary className="qe-icon" aria-label={"More options for " + row.title}><QuickIcon name="more_vert" /></summary>
+                  <div className="qe-menu">
+                    <button className="qe-button" disabled={!index} onClick={() => reorder(item, entries[index - 1])}>Move up</button>
+                    <button className="qe-button" disabled={index === entries.length - 1} onClick={() => reorder(item, entries[index + 1])}>Move down</button>
+                    <button className="qe-button" onClick={() => editListing(kind, { ...row, id: 0, sourceId: row.id })}>Duplicate</button>
+                    <button className="qe-button text-red-700" onClick={() => {
+                      if (!window.confirm("Remove this item from the draft? The published page updates when you publish again.")) return;
+                      dismissed.current.add(ref);
+                      if (b.refs.length > 1) patch(b, { refs: b.refs.filter(key => key !== ref), hiddenRefs: b.hiddenRefs?.filter(key => key !== ref) });
+                      else change({ blocks: design.blocks.filter(block => block !== b) });
+                    }}>Remove from page</button>
+                  </div>
+                </details>
+              </div>;
+            })}
+          </section>;
+        })}
+        {flags.redirects && <details><summary>Paste multiple links</summary><LinkPaste add={createRedirectLink} prepare={async () => !dirty || await save(design)} /></details>}
+        {studioReady && <details open={studio}>
+          <summary onClick={() => setStudio(!studio)}>AI Studio</summary>
+          <label>Design instructions<textarea maxLength={1600} value={prompt} onChange={event => setPrompt(event.target.value)} /></label>
+          <button className="qe-button" disabled={waiting || !prompt.trim()} onClick={async () => {
+            setWaiting(true);
+            try {
+              const suggestion = await suggestDesign(pageId, prompt, design);
+              if (activeDesign.current !== design) throw Error("Your draft changed. Request a new design.");
+              change(suggestion);
+              setStudioMessage("Draft updated.");
+            } catch (error) { setStudioMessage(error instanceof Error ? error.message : "Studio is unavailable."); }
+            finally { setWaiting(false); }
+          }}>{waiting ? "Designing…" : "Apply to draft · 1 credit"}</button>
+          <p role="status">{studioMessage}</p>
+        </details>}
+      </div>,
+      design: <div className="qe-fields">
+        <h3 className="font-bold">Templates</h3>
+        <div className="qe-layouts">{Object.entries(presets).map(([name, [background, ink, accent, font]]) => (
+          <button key={name} aria-pressed={design.theme === name} onClick={() => change({ theme: name, background, ink, accent, font })}>
+            <span className="qe-sample" style={{ background, color: ink }} aria-hidden="true"><strong>Aa</strong><b style={{ background: accent }} /></span>{name}
+          </button>
+        ))}</div>
+        <h3 className="font-bold">Product layout</h3>
+        <div className="qe-layouts">{showcaseLayouts.map(layout => <button key={layout} aria-pressed={design.showcaseLayout === layout}
+          onClick={() => change({ showcaseLayout: layout })}>
+          <span className="qe-sample" data-layout={layout} aria-hidden="true"><i />{layout === "Two-Column Grid" && <i />}<b /><b /></span>
+          {layout}
+        </button>)}</div>
+        <label>External link layout<select value={design.showcaseLinks ?? ""} onChange={event => change({ showcaseLinks: (event.target.value || undefined) as Design["showcaseLinks"] })}>
+          <option value="">Original layout</option>{showcaseLinkLayouts.map(layout => <option key={layout}>{layout}</option>)}
+        </select></label>
+        {color("Primary colour", design.accent, accent => change({ accent }))}
+        {color("Background colour", design.background, background => change({ background }))}
+        <details className="space-y-3">
+          <summary className="cursor-pointer font-bold">Advanced Styling</summary>
+          <label>Font<select value={design.font} onChange={event => change({ font: event.target.value })}>
+            {[...new Set([design.font, "system-ui", "Arial", "Georgia", "Verdana"])].map(font => <option key={font}>{font}</option>)}
+          </select></label>
+          {range("Font size", design.fontSize ?? 16, 20, fontSize => change({ fontSize }), 14)}
+          {range("Card corner radius", design.radius, 32, radius => change({ radius }), 0)}
+          {range("Button corner radius", design.buttonRadius ?? design.radius, 32, buttonRadius => change({ buttonRadius }), 0)}
+          {range("Card spacing", design.gap, 48, gap => change({ gap }), 0)}
+          {range("Page width", design.width, 1280, width => change({ width }), 360)}
+          <label>Card shadow<select value={design.card} onChange={event => change({ card: event.target.value })}>
+            {[...new Set([design.card, "Plain", "Shadow"])].map(card => <option key={card}>{card}</option>)}
+          </select></label>
+          <label>Image aspect ratio<select value={design.imageRatio ?? ""} onChange={event => change({ imageRatio: event.target.value || undefined })}>
+            <option value="">Automatic</option><option value="1/1">Square</option><option value="16/9">Wide</option><option value="4/5">Portrait</option>
+          </select></label>
+        </details>
+        <button className="qe-button border border-slate-200" onClick={() => {
+          const [background, ink, accent, font] = presets.Minimal;
+          change({ theme: undefined, background, ink, accent, font, width: 920, radius: 12, gap: 18, card: "Plain",
+            showcaseLayout: "Compact Horizontal", showcaseLinks: "Classic Buttons", fontSize: undefined, buttonRadius: undefined, imageRatio: undefined });
+        }}>Reset to Default</button>
+      </div>,
+      settings: <div className="qe-fields">
+        {field("Page title", design.title, title => change({ title }), 50)}
+        {field("SEO title", design.seo, seo => change({ seo }), 70)}
+        {field("SEO description", design.summary, summary => change({ summary }), 160, true)}
+        <label>Permanent URL<input readOnly value={publicUrl} /></label>
+        <p>{live ? publicAccess ? "Published" : "Published · Access paused" : "Draft"}</p>
+        {live && <PagePublicationButton pageId={pageId} isPublished={live} onChange={() => setLive(false)} />}
+        <button className="qe-button border border-slate-200" onClick={() => { setMobileSheet(false); setPreview(true); }}>Preview Page</button>
+        {advanced}
+      </div>,
+      share: <QuickSharing pageId={pageId} url={publicUrl} published={live} color={qrColor} hasLogo={hasQrLogo} canCustomize={flags.create} />,
+    };
+    const frameZoom = size > 390 && !mobileSheet && available > 500 ? Math.min(1, available / size) : 1;
+    const canvas = <div ref={quickCanvas} className="qe-frame" style={{ maxWidth: size }}>
+      <div className="h-full" style={frameZoom < 1 ? { width: size, height: (100 / frameZoom) + "%", zoom: frameZoom } : undefined}>
+      <PreviewViewport>
+        {design.branding && !design.brand && previewHeader}
+        <BuilderView d={design} groups={groups} brand={design.branding && (modern || design.brand) ? brand : undefined}
+          socialLinks={brand.social} wrapRow={preview ? undefined : (b, ref, node) => {
+            const item = listings.find(entry => entry.b.id === b.id && entry.ref === ref);
+            if (!item) return node;
+            const id = b.id + ":" + ref;
+            const activate = () => { select(id); editListing(b.kind, item.row); };
+            return <div key={id} role="button" tabIndex={0} className={"qe-preview-hit " + (selection === id ? "qe-preview-selection" : "")}
+              aria-label={"Edit " + item.row.title} onClick={activate} onKeyDown={event => {
+                if (["Enter", " "].includes(event.key)) { event.preventDefault(); activate(); }
+              }}><div inert>{node}</div></div>;
+          }} wrap={preview ? undefined : (id, node) => {
+            const profile = ["Header", "Profile"].includes(id);
+            if (profile) return <div key={id} className={"qe-preview-hit " + (selection === id ? "qe-preview-selection" : "")}
+              role="button" tabIndex={0} aria-label="Edit page profile"
+              onClick={() => { select(id); openSection("profile"); }}
+              onKeyDown={event => {
+                if (["Enter", " "].includes(event.key)) {
+                  event.preventDefault();
+                  select(id);
+                  openSection("profile");
+                }
+              }}><div inert>{node}</div></div>;
+            return <div key={id} className={listings.some(entry => entry.b.id === id && entry.b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>;
+          }}>
+          {design.branding && (design.brand && !modern ? previewServices : previewSections)}
+        </BuilderView>
+        <AffiliateDisclosure products={products.filter(row => design.blocks.some(b => isVisible(b, "0-" + row.id) && b.refs.includes("0-" + row.id)))} />
+        {design.branding && previewFooter}
+      </PreviewViewport>
+      </div>
+    </div>;
+    const formTitle = quickForm
+      ? (quickForm.row?.id ? "Edit " : quickForm.row?.sourceId ? "Duplicate " : "Add ") + (quickForm.kind ? "External Link" : "Affiliate Product")
+      : undefined;
+    const editorForm = quickForm && (
+        <div className="qe-fields" onInputCapture={() => markForm(true)}>
+          {quickForm.kind === 0 && !quickForm.row && library.length > 0 && <details>
+            <summary>Use a saved product</summary>
+            <div className="grid gap-1 pt-2">{library.map(row => <button key={row.id} type="button"
+              className="qe-button justify-start border border-slate-200" onClick={() => {
+                editListing(0, { ...row, id: 0, sourceId: row.id });
+              }}>{row.title}</button>)}</div>
+          </details>}
+          {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} userStores={userStores}
+            key={quickForm.row?.sourceId ?? quickForm.row?.id ?? "new"} defaultShowPrice={defaultShowPrice} editing={quickForm.row} onCancelEdit={closeForm}
+            createAction={submitQuick(createProduct)} updateAction={submitQuick(updateProduct)} compact />
+            : <RedirectLinkForm pageId={pageId} editing={quickForm.row} onCancelEdit={closeForm}
+              createAction={submitQuick(createRedirectLink)} updateAction={submitQuick(updateRedirectLink)} compact />}
+        </div>
+    );
+    return <>
+      <QuickEditorShell section={quickSection} navigate={openSection} mobileOpen={mobileSheet}
+        close={() => setMobileSheet(false)} preview={preview} canvas={canvas} panel={panels[quickSection]}
+        advanced={advanced} count={listings.length} editorForm={editorForm} editorFormTitle={formTitle}
+        closeEditorForm={closeForm} toolbar={<>
+          {preview ? <button onClick={() => setPreview(false)}><QuickIcon name="arrow_back" /> Back to Editor</button> : <>
+            <button onClick={exit} aria-label="Back to Dashboard"><QuickIcon name="arrow_back" /><span className="qe-desktop">Dashboard</span></button>
+            <input aria-label="Page title" maxLength={50} value={design.title} onChange={event => change({ title: event.target.value })} />
+            <span className="qe-draft qe-status">{live ? "Published" : "Draft"}</span>
+            <span className="qe-status" role="status">{status === "Failed · Retry" ? "Unable to save" : dirty && !design.title.trim() ? "Title required" : pendingWrites || dirty ? "Saving…" : "All changes saved"}</span>
+            {status === "Failed · Retry" && <button onClick={() => save(design)}>Retry</button>}
+            <div className="qe-spacer" />
+            <div className="qe-desktop flex">
+              {icon("undo", "Undo", () => history(false), !past.length)}
+              {icon("redo", "Redo", () => history(true), !future.length)}
+            </div>
+          </>}
+          <div className="qe-desktop flex" aria-label="Preview size">
+            <button aria-label="Mobile preview" aria-pressed={size === 390} onClick={() => resize(390)}><QuickIcon name="smartphone" /></button>
+            <button aria-label="Desktop preview" aria-pressed={size !== 390} onClick={() => resize(1440)}><QuickIcon name="desktop_windows" /></button>
+          </div>
+          {!preview && <>
+            <button className="qe-desktop" onClick={() => {
+              if (quickWrite.current || !leaveForm()) return;
+              setQuickForm(null);
+              markForm(false);
+              setPreview(true);
+            }}>Preview</button>
+            <button className="qe-desktop" onClick={() => openSection("share")}>Share</button>
+            <button className="qe-primary whitespace-nowrap" disabled={busy || formDirty || !design.title.trim()} onClick={async () => {
+              if (quickWrite.current) return;
+              quickWrite.current = true;
+              setBusy(true);
+              try { await save(design, true); }
+              finally { quickWrite.current = false; setBusy(false); }
+            }}>Publish<span className="qe-desktop">{live ? " Changes" : " Page"}</span></button>
+          </>}
+        </>} />
+      {quickAdd && <QuickDialog title="Add Content" close={() => setQuickAdd(false)}>
+        <div className="qe-fields">
+          {[[0, "shopping_bag", "Affiliate Product", "Showcase products from Amazon or another store."],
+            [1, "link", "External Link", "Link to a website, video, service or social profile."]].map(([kind, glyph, title, hint]) =>
+              (kind === 0 ? flags.products : flags.redirects) && <button key={kind} className="qe-option" onClick={() => {
+                setQuickAdd(false);
+                editListing(Number(kind), null);
+              }}><QuickIcon name={String(glyph)} /><span><strong>{title}</strong><small className="block text-slate-600">{hint}</small></span></button>)}
+        </div>
+      </QuickDialog>}
+
+    </>;
   }
 
   return (

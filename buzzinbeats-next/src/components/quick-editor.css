@@ -1,0 +1,91 @@
+.qe {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #f6f7f9;
+  color: #1f2937;
+  font-size: 14px;
+}
+.qe-glyph {
+  display: inline-block;
+  inline-size: 24px;
+  block-size: 24px;
+  font-size: 24px;
+  line-height: 1;
+  overflow: hidden;
+  flex: none;
+}
+.qe-toolbar, .qe-sidebar, .qe-inspector, .qe-bottom { background: #fff; }
+.qe-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #e5e7eb; }
+.qe-toolbar input { min-width: 0; width: clamp(100px, 15vw, 220px); font-weight: 700; }
+.qe-toolbar .qe-spacer { flex: 1; }
+.qe-status { white-space: nowrap; color: #4b5563; font-size: 12px; }
+.qe-toolbar button, .qe-button, .qe-primary, .qe-icon {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; border-radius: 9px; padding: 7px 11px; font-weight: 650;
+}
+.qe-toolbar button:hover, .qe-button:hover, .qe-icon:hover { background: #f6f7f9; }
+.qe-toolbar .qe-primary, .qe-primary { background: #ff6500; color: #241308; }
+.qe-toolbar .qe-primary:hover, .qe-primary:hover { background: #f05e00; }
+.qe button:disabled { opacity: .45; }
+.qe-icon { min-width: 44px; padding: 0; }
+.qe-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 224px minmax(0,1fr) 336px; }
+.qe[data-preview="true"] .qe-workspace { grid-template-columns: minmax(0, 1fr); }
+.qe-sidebar, .qe-inspector, .qe-canvas { overflow: auto; min-width: 0; overscroll-behavior: contain; }
+.qe-sidebar { border-right: 1px solid #e5e7eb; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 12px; gap: 16px; }
+.qe-sidebar button, .qe-bottom button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; text-align: left; }
+.qe-sidebar button[aria-pressed="true"], .qe-bottom button[aria-pressed="true"], .qe-toolbar button[aria-pressed="true"], .qe-layouts button[aria-pressed="true"] { color: #9a3400; background: #fff1e6; }
+.qe-sidebar small { margin-left: auto; font-variant-numeric: tabular-nums; }
+.qe-inspector { padding: 20px; border-left: 1px solid #e5e7eb; }
+.qe-inspector h2, .qe-dialog h2 { margin: 0; font-size: 18px; font-weight: 750; }
+.qe-inspector h2 { margin-bottom: 16px; }
+.qe-canvas { padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.qe-frame { flex: 1; min-height: 0; width: 100%; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 16px; background: white; }
+.qe-bottom { display: none; }
+.qe-dialog { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 24px)); max-height: 86dvh; overflow: hidden; border-radius: 16px; background: white; color: #1f2937; }
+.qe-dialog::backdrop { background: rgb(15 23 42 / .45); }
+.qe-dialog header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-bottom: 1px solid #e5e7eb; }
+.qe-dialog-body { max-height: calc(86dvh - 62px); padding: 16px; overflow: auto; overscroll-behavior: contain; }
+.qe-fields { display: grid; gap: 12px; min-width: 0; }
+.qe-fields label:has(> :is(input:not([type=checkbox]), select, textarea)) { display: grid; gap: 5px; font-weight: 600; }
+.qe-fields :is(input:not([type=checkbox],[type=file]), select, textarea) { min-width: 0; max-width: 100%; min-height: 44px; border: 1px solid #e5e7eb; padding: 7px 10px; border-radius: 9px; background: #fff; }
+.qe-fields input[type=checkbox] { accent-color: #bf4400; }
+.qe-fields input[type=file] { width: 100%; }
+.qe-layouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.qe-layouts button, .qe-option { border: 1px solid #e5e7eb; padding: 8px; border-radius: 10px; text-align: left; }
+.qe-layouts button[aria-pressed=true] { border-color: #ff6500; }
+.qe-sample { display: grid; gap: 3px; align-content: center; padding: 6px; height: 54px; margin-bottom: 5px; border-radius: 5px; background: #f6f7f9; }
+.qe-sample i { background: #e6a278; border-radius: 3px; height: 21px; }
+.qe-sample b { background: #c4cbd5; border-radius: 2px; height: 4px; width: 70%; }
+.qe-sample[data-layout="Compact Horizontal"], .qe-sample[data-layout="Product Catalogue"] { grid-template-columns: 24px 1fr; align-items: center; }
+.qe-sample[data-layout="Two-Column Grid"] { grid-template-columns: repeat(2, 1fr); }
+.qe-sample[data-layout="Minimal Link"] i { height: 5px; }
+.qe-sample[data-layout="Featured Product"] i { height: 30px; }
+.qe-listing { display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid #e5e7eb; border-radius: 10px; }
+.qe-listing .qe-icon { min-width: 34px; }
+.qe-listing details { position: relative; }
+.qe-listing summary { list-style: none; cursor: pointer; }
+.qe-menu { position: absolute; right: 0; bottom: 100%; z-index: 2; min-width: 128px; padding: 4px; background: white; border: 1px solid #e5e7eb; border-radius: 8px; }
+.qe-menu button { width: 100%; justify-content: start; }
+.qe-thumb { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 7px; overflow: hidden; background: #fff1e6; }
+.qe-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.qe-option { display: flex; width: 100%; gap: 12px; padding: 14px; align-items: center; }
+.qe-option:hover { border-color: #ff6500; }
+@media (max-width: 1100px) { .qe-workspace { grid-template-columns: 205px minmax(0,1fr) 320px; } .qe-toolbar .qe-draft { display: none; } }
+@media (max-width: 960px) {
+  .qe-workspace { grid-template-columns: minmax(0,1fr); }
+  .qe-sidebar, .qe-inspector, .qe-toolbar .qe-desktop { display: none; }
+  .qe-toolbar { padding: max(5px, env(safe-area-inset-top)) 8px 5px; }
+  .qe-toolbar input { flex: 1; width: 0; }
+  .qe-toolbar .qe-spacer { display: none; }
+  .qe-canvas { padding: 8px; }
+  .qe-frame { max-width: none !important; }
+  .qe-bottom { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 4px 4px max(4px,env(safe-area-inset-bottom)); border-top: 1px solid #e5e7eb; }
+  .qe-bottom button { flex-direction: column; justify-content: center; gap: 0; padding: 4px; font-size: 11px; }
+  .qe-dialog { inset: auto 0 var(--qe-keyboard, 0px); max-height: min(86dvh, var(--qe-viewport, 100dvh)); margin: 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; }
+  .qe-dialog-body { max-height: calc(min(86dvh, var(--qe-viewport, 100dvh)) - 62px); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
+  .qe-dialog input:not([type=checkbox]), .qe-dialog select, .qe-dialog textarea { font-size: 16px; }
+}

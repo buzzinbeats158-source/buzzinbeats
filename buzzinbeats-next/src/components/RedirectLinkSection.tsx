@@ -15,8 +15,10 @@ type RedirectLink = {
 export default function RedirectLinkSection({
   items,
   renderActions,
+  showcaseLayout,
 }: {
   items: RedirectLink[];
+  showcaseLayout?: import("@/lib/builder").Design["showcaseLinks"];
   /** Optional per-card corner overlay (edit/delete) — the dashboard preview passes this; the public page never does. */
   renderActions?: (item: RedirectLink) => React.ReactNode;
 }) {
@@ -28,9 +30,17 @@ export default function RedirectLinkSection({
         {items.map((link) => {
           const imageUrl = publicStorageUrl(link.image_path);
           const descriptionHtml = normalizeDescriptionToHtml(link.description);
+          if (showcaseLayout === "Classic Buttons") return (
+            <a key={link.id} className="showcase-link-button flex items-center justify-between gap-3 px-4 py-3 font-bold text-white"
+              href={`/redirect-link/track/${link.id}`} target={link.open_in_new_tab ? "_blank" : undefined}
+              rel={link.open_in_new_tab ? "noopener noreferrer" : undefined}>
+              <span>{link.title}</span><span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </a>
+          );
           return (
             <div
               key={link.id}
+              data-showcase-link={showcaseLayout}
               className="relative flex flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm transition-all hover:border-primary/30 hover:shadow-md"
             >
               {renderActions && <div className="absolute right-3 top-3 z-10 flex items-center gap-1">{renderActions(link)}</div>}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getOwner } from "@/lib/data/admin";
 import { canUseModule } from "@/lib/data/modules";
 import { builderChrome } from "@/components/BuilderChrome";
@@ -150,10 +151,16 @@ export default async function PageDetailsPage({
     normalizedRedirectLinks,
     normalizedDigitalProducts,
   ];
+  const legacyLayout = page.content_layout?.mode ? page.content_layout : null;
+  const defaultDesign = initial(page.title, page.description, groups, legacyLayout);
+  if (page.workspace === "links" && !page.is_published && !page.content_layout && groups.every(group => !group.length)) {
+    defaultDesign.showcaseLayout = "Compact Horizontal";
+    defaultDesign.showcaseLinks = "Classic Buttons";
+  }
   const base: Design =
     state?.draft ??
     page.content_layout?.design ??
-    initial(page.title, page.description, groups, page.content_layout);
+    defaultDesign;
   const known = new Set<string>(
     state?.draft?.known ?? page.content_layout?.known ?? [],
   );
@@ -166,21 +173,62 @@ export default async function PageDetailsPage({
       ? { ...base, blocks: [...base.blocks, ...added] }
       : base;
 
+  async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number) {
+    const results = await Promise.all(
+      ["products", "redirect_links", "digital_products"].map((table, i) => {
+        let q = db
+          .from(table)
+          .select(
+            [
+              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
+              "id,title,description,image_path,button_text,open_in_new_tab,destination_url,icon_name,created_at",
+              "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
+            ][i],
+          )
+          .eq("page_id", pageId)
+          .eq("user_id", ownerId)
+          .order("serial_number");
+        if (i) q = q.is("deleted_at", null).eq("status", "active");
+        return q;
+      }),
+    );
+    if (results.some((r) => r.error)) throw Error("Could not read content");
+    return results.map(
+      (r) => (r.data ?? []) as unknown as { id: number }[],
+    );
+  }
   async function freezeLegacy() {
     "use server";
     if (!page.is_published || page.content_layout?.design) return;
+    await requireFeature("pages");
     const owner = await getCurrentUser();
     if (owner?.id !== user!.id) throw Error("Access denied");
     const db = createAdminClient();
     const { data } = await db
       .from("pages")
-      .select("content_layout")
+      .select("content_layout, is_published")
       .eq("id", pageId)
       .eq("user_id", owner.id)
       .single();
-    if (data?.content_layout?.design) return;
+    if (!data) throw Error("Could not read the published page.");
+    if (!data.is_published || data.content_layout?.design || data.content_layout?.legacyRecords) return;
+    if (page.workspace === "links") {
+      const legacyRecords = await readSnapshot(db, owner.id);
+      let write = db.from("pages")
+        .update({ content_layout: { ...data.content_layout, legacyRecords } })
+        .eq("id", pageId)
+        .eq("user_id", owner.id)
+        .eq("is_published", true)
+        .is("deleted_at", null);
+      write = data.content_layout === null
+        ? write.is("content_layout", null)
+        : write.eq("content_layout", JSON.stringify(data.content_layout));
+      const { data: savedSnapshot, error } = await write.select("id").maybeSingle();
+      if (error || !savedSnapshot) throw Error("The published page changed. Refresh before editing content.");
+      return;
+    }
     await saveLayout(
-      initial(page.title, page.description, groups, page.content_layout),
+      initial(page.title, page.description, groups, legacyLayout),
       true,
       true,
     );
@@ -260,7 +308,7 @@ export default async function PageDetailsPage({
     if (!owned) throw Error("Page unavailable");
     const draft = {
       ...input,
-      known: [...new Set([...known, ...input.blocks.flatMap((b) => b.refs)])],
+      known: [...new Set([...known, ...(input.known ?? []), ...input.blocks.flatMap((b) => b.refs)])],
     };
     if (!freeze) {
       const { error } = await db
@@ -269,32 +317,12 @@ export default async function PageDetailsPage({
       if (error) throw Error("Save failed");
     }
     if (publish !== true) return;
-    const results = await Promise.all(
-      ["products", "redirect_links", "digital_products"].map((table, i) => {
-        let q = db
-          .from(table)
-          .select(
-            [
-              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link",
-              "id,title,description,image_path,button_text,open_in_new_tab,destination_url",
-              "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
-            ][i],
-          )
-          .eq("page_id", pageId)
-          .eq("user_id", owner.id);
-        if (i) q = q.is("deleted_at", null).eq("status", "active");
-        return q;
-      }),
-    );
-    if (results.some((r) => r.error)) throw Error("Could not read content");
-    const records = results.map(
-      (r) => (r.data ?? []) as unknown as { id: number }[],
-    );
+    const records = await readSnapshot(db, owner.id);
     const keys = records.flatMap((rows, i) =>
       rows.map((row) => i + "-" + row.id),
     );
     const visible = new Set(
-      input.blocks.filter((b) => !b.hidden).flatMap((b) => b.refs),
+      input.blocks.filter((b) => !b.hidden).flatMap((b) => b.refs.filter(ref => !b.hiddenRefs?.includes(ref))),
     );
     {
       const content_layout = {
@@ -335,7 +363,7 @@ export default async function PageDetailsPage({
   if (page.workspace === "direct") {
     const target = redirectLinks?.[0];
     return <div className="mx-auto max-w-xl space-y-5">
-      <a href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</a>
+      <Link href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</Link>
       <PageHeaderCard flags={flags} page={page} publicUrl={publicUrl}/>
       {target && flags.redirects && <form action={updateRedirectLinkAction} className="space-y-4 rounded-xl bg-white p-5">
         <input type="hidden" name="id" value={target.id}/>
@@ -356,6 +384,8 @@ export default async function PageDetailsPage({
       startStudio={(await searchParams).studio==="1"}
       workspace={page.workspace}
       initialPreview={(await searchParams).preview === "1"}
+      qrColor={page.qr_color}
+      hasQrLogo={!!page.qr_logo_path}
       share={
         <PageHeaderCard
           flags={flags}
@@ -365,6 +395,7 @@ export default async function PageDetailsPage({
       }
       previewHeader={account.brand_settings?null:chrome.header}
       previewSections={account.brand_settings?chrome.services:chrome.sections}
+      previewServices={chrome.services}
       previewFooter={chrome.footer}
       publicAccess={publicAccess}
       published={page.is_published}

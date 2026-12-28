@@ -66,6 +66,7 @@ test("creation returns the reserved draft and opens its editor", async () => {
   const api=loadModule("src/app/api/pages/route.ts",{
     ...f.dependencies,
     "@/lib/data/pages":actions,
+    "@/lib/data/page-address": { creationUsername: async user => user.name },
     "@/lib/supabase/admin":{},
   });
   const response=await api.POST({formData:async()=>new Map([["title","Rank Pulse"],["slug","rank-pulse"]])});

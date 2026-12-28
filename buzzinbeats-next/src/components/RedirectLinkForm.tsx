@@ -7,6 +7,7 @@ import ImageCropField from "@/components/ImageCropField";
 import RichTextEditor from "@/components/RichTextEditor";
 
 type RedirectLink = {
+  sourceId?: number;
   id: number;
   title: string;
   description: string | null;
@@ -19,12 +20,14 @@ type RedirectLink = {
 
 export default function RedirectLinkForm({
   pageId,
+  compact = false,
   editing,
   onCancelEdit,
   createAction,
   updateAction,
 }: {
   pageId: number;
+  compact?: boolean;
   editing: RedirectLink | null;
   onCancelEdit: () => void;
   createAction: (formData: FormData) => Promise<void>;
@@ -40,6 +43,12 @@ export default function RedirectLinkForm({
     setSubmitting(true);
     setSaveError("");
     const formData = new FormData(form);
+    if (compact) {
+      const image = formData.get("image");
+      const uploaded = image instanceof File && image.size > 0;
+      formData.set("visual_type", uploaded || (editing?.image_path && !formData.has("remove_image")) ? "image" : "icon");
+      if (editing?.sourceId) formData.set("source_id", String(editing.sourceId));
+    }
     const destination = String(formData.get("destination_url") ?? "").trim();
     const normalized = /^[a-z][a-z\d+.-]*:\/\//i.test(destination) ? destination : `https://${destination}`;
     try {
@@ -70,11 +79,20 @@ export default function RedirectLinkForm({
     }
   }
 
+  const optionalCopy = <>
+    <RichTextEditor name="description" defaultValue={editing?.description ?? ""} placeholder="Short description (optional)" />
+    <label className="grid gap-1 text-sm">
+      Button text (optional)
+      <input name="button_text" defaultValue={editing?.button_text ?? ""} placeholder="Visit"
+        className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+    </label>
+  </>;
+
   return (
     <form
       key={editing?.id ?? `new-${resetCount}`}
       onSubmit={handleSubmit}
-      className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      className={compact ? "flex min-w-0 flex-col gap-3" : "flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"}
     >
       <p className="mb-1 text-xs text-slate-500">Send visitors to another website or landing page.</p>
       <input
@@ -116,25 +134,31 @@ export default function RedirectLinkForm({
         inputMode="url"
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
       />
+      {compact && (
+        <ImageCropField
+          name="image"
+          label="Thumbnail (optional)"
+          aspectRatio={1280 / 800}
+          existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
+        />
+      )}
+      {compact && editing?.image_path && <label className="flex items-center gap-2">
+        <input type="checkbox" name="remove_image" /> Remove thumbnail
+      </label>}
+      {compact && optionalCopy}
       <details className="space-y-2">
         <summary className="cursor-pointer text-sm font-bold text-primary">Additional Details</summary>
-        <RichTextEditor name="description" defaultValue={editing?.description ?? ""} placeholder="Description" />
-        <input
-          name="button_text"
-          defaultValue={editing?.button_text ?? ""}
-          placeholder="Button text (default: Visit)"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        />
+        {!compact && optionalCopy}
         <label className="flex items-center gap-2 text-xs font-bold text-slate-500">
           <input type="checkbox" name="open_in_new_tab" defaultChecked={editing?.open_in_new_tab ?? true} /> Open in new tab
         </label>
 
-        <label className="text-sm">Visual style
+        {!compact && <label className="text-sm">Visual style
           <select name="visual_type" defaultValue={editing?.image_path ? "image" : "icon"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
             <option value="icon">Use an icon</option>
             <option value="image">Use an image</option>
           </select>
-        </label>
+        </label>}
         <label className="text-sm">Icon (optional)
           <select name="icon_name" defaultValue={editing?.icon_name ?? "open_in_new"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
             <option value="open_in_new">Default link</option>
@@ -146,12 +170,14 @@ export default function RedirectLinkForm({
             <option value="map">Location</option>
           </select>
         </label>
+        {!compact && (
         <ImageCropField
           name="image"
           label="Image (when using image style)"
           aspectRatio={1280 / 800}
           existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
         />
+        )}
       </details>
       {saveError && (
         <p role="alert" className="text-sm text-red-600">

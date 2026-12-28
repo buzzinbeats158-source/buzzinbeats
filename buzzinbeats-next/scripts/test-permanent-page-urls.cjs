@@ -177,3 +177,21 @@ test("another account cannot edit an existing page address or content", async ()
   assert.equal((await api.PUT(request, { params: Promise.resolve({ id: 10 }) })).status, 404);
   assert.equal(db.updates.length, 0);
 });
+
+test("a legacy publication keeps its original cards and destinations while the draft changes", async () => {
+  const tables = fixture();
+  const snapshot = { id: 21, title: "Published product", link: '["https://example.com/?tag=original"]' };
+  const editable = { ...snapshot, title: "Draft product", link: '["https://example.com/?tag=updated"]', user_id: 1, page_id: 10 };
+  tables.pages[0].content_layout = { legacyRecords: [[snapshot], [], []] };
+  tables.products = [editable, { ...editable, id: 22, title: "New draft item" }];
+
+  const publicPage = await publicLoader(tables)("Old Name", "menu");
+  assert.equal(publicPage.kind, "ok");
+  assert.deepEqual(publicPage.products, [snapshot]);
+
+  const { publishedListing } = loadModule("src/lib/published-listing.ts", {
+    "@/lib/data/modules": { canUseModule: async () => true },
+  });
+  assert.equal((await publishedListing(database(tables), editable, 0)).link, snapshot.link);
+  assert.equal(await publishedListing(database(tables), tables.products[1], 0), null);
+});
