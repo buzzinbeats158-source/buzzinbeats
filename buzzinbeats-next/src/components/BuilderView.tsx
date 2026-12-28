@@ -1,3 +1,5 @@
+import { LAYOUTS } from "@/lib/landing-layouts";
+import LandingShare from "./LandingShare";
 import { BrandStack, BrandPart } from "./Brand";
 import type { Brand } from "@/lib/brand";
 import "./visual.css";
@@ -45,6 +47,7 @@ function Content({
   rows: Row[];
   socialLinks: SocialLinkRow[];
 }) {
+  const landing = (b.kind === 0 || b.kind === 3) && design.landingLayout;
   const url = safe(b.url);
   const platform = url.match(
     /^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]+)/i,
@@ -129,9 +132,9 @@ function Content({
         </div>
       )}
       <div
-        data-layout={b.layout}
+        data-layout={landing ? undefined : b.layout}
         className={
-          "bb-items " +
+          landing ? "landing-items" : "bb-items " +
           (b.layout === "Carousel"
             ? "flex snap-x gap-3 overflow-x-auto *:min-w-[80%]"
             : b.layout === "Grid"
@@ -153,7 +156,7 @@ function Content({
             ) : b.kind === 2 && "price" in row ? (
               <DigitalProductSection items={[row]} />
             ) : "store_platform" in row ? (
-              <ProductClassicGrid products={[row]} buttonLabel={b.button} showcaseLayout={design.showcaseLayout} />
+              <ProductClassicGrid products={[row]} buttonLabel={b.button} marketplaceTabs={landing === "tabbed_marketplace"} showcaseLayout={landing ? "Classic Card" : design.showcaseLayout} />
             ) : null}
           </div>
           );
@@ -172,8 +175,10 @@ export default function BuilderView({
   children,
   brand,
   socialLinks = [],
+  shareUrl,
 }: {
   d: Design;
+  shareUrl?: string | null;
   groups: Row[][];
   wrapRow?: RowWrapper;
   wrap?: (id: string, node: React.ReactNode) => React.ReactNode;
@@ -181,10 +186,14 @@ export default function BuilderView({
   brand?: Brand;
   socialLinks?: SocialLinkRow[];
 }) {
+  const preset = LAYOUTS.find(layout => layout.key === d.landingLayout);
+  const share = preset && <LandingShare title={d.title} url={shareUrl} />;
+  const stack = brand && <BrandStack brand={brand} design={d} kinds={preset?.top} />;
+  const profile = preset && stack ? <div className="landing-profile">{stack}</div> : stack;
   const rows = new Map(
     groups.flatMap((g, i) => g.map((r) => [i + "-" + r.id, r] as const)),
   );
-  const frame = wrap ?? ((id, node) => <div key={id} className={d.showcaseLayout && d.blocks.some(b => b.id === id && b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>);
+  const frame = wrap ?? ((id, node) => <div key={id} className={(d.landingLayout || d.showcaseLayout) && d.blocks.some(b => b.id === id && b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>);
   return (
     <div
       data-theme={d.theme}
@@ -203,6 +212,7 @@ export default function BuilderView({
       <main
         style={{ maxWidth: d.width, gap: d.gap }}
         className="showcase-page mx-auto grid grid-cols-1 p-5"
+        data-landing={d.landingLayout}
         data-product-layout={d.showcaseLayout}
       >
         {frame(
@@ -212,7 +222,8 @@ export default function BuilderView({
             <p className="mt-3">{d.description}</p>
           </header>,
         )}
-        {brand && (wrap ? frame("Profile", <BrandStack brand={brand} design={d} />) : <BrandStack brand={brand} design={d} />)}
+        {profile && (wrap ? frame("Profile", profile) : profile)}
+        {preset?.share === "header" && share}
         {children}
         {d.blocks.map((b) =>
           b.hidden ||
@@ -245,9 +256,9 @@ export default function BuilderView({
                   className={
                     brand && (b.kind >= 10 || (b.kind === 7 && !b.text))
                       ? "empty:hidden space-y-3"
-                      : (b.noImage ? "bb-hide " : "") +
+                      : (b.noImage && !(d.landingLayout && (b.kind === 0 || b.kind === 3)) ? "bb-hide " : "") +
                         "space-y-3 [&_a]:!rounded-[var(--round)] [&_button]:!rounded-[var(--round)] [&_a.flex]:!bg-[var(--bb)] [&_a.bg-primary]:!bg-[var(--bb)] [&_button]:!bg-[var(--bb)] " +
-                        (b.noImage ? "[&_img]:hidden " : "") +
+                        (b.noImage && !(d.landingLayout && (b.kind === 0 || b.kind === 3)) ? "[&_img]:hidden " : "") +
                         (b.noPrice ? "[&_.builder-price]:hidden " : "")
                   }
                 >
@@ -284,6 +295,8 @@ export default function BuilderView({
         {frame(
           "Footer",
           <footer className="py-6 text-center text-sm">
+            {preset && brand && <BrandStack brand={brand} design={d} kinds={preset.bottom} />}
+            {preset?.share === "footer" && share}
             {d.branding && (
               <Link href="/" style={{ color: d.accent }}>
                 Powered by BuzzinBeats

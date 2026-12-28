@@ -51,6 +51,7 @@ export function BrandPart({
   const icons = ["Circular", "Rounded", "Minimal", "Icons"].includes(layout);
   return (
     <div
+      data-brand-part={kind}
       className="grid min-w-0 gap-3 break-words text-center empty:hidden"
       style={{
         fontFamily:
@@ -221,13 +222,15 @@ export function BrandPart({
 export function BrandStack({
   brand,
   design,
+  kinds = [11, 10, 12, 7, 13, 14],
 }: {
+  kinds?: readonly number[];
   brand: Brand;
   design?: Design;
 }) {
   return (
     <>
-      {[11, 10, 12, 7, 13, 14].map((kind) => {
+      {kinds.map((kind) => {
         if (
           design?.blocks.some((x) => x.kind === kind) ||
           (kind === 11 &&

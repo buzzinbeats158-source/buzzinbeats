@@ -21,6 +21,7 @@ import QuickEditorShell, { QuickDialog, QuickIcon, type QuickSection } from "./Q
 import QuickSharing from "./QuickSharing";
 import PagePublicationButton from "./PagePublicationButton";
 import { publicStorageUrl } from "@/lib/storage";
+import { LAYOUTS, landingPreset } from "@/lib/landing-layouts";
 import { showcaseLayouts, showcaseLinkLayouts } from "@/lib/builder";
 import type { Flags } from "@/lib/features";
 
@@ -1051,6 +1052,21 @@ export default function PageContentManager({
       }
     }
     const panels: Record<QuickSection, React.ReactNode> = {
+      layout: !flags.layouts ? <p>Landing page layouts are unavailable on your current plan.</p> : <div className="qe-layouts !grid-cols-1">
+        {LAYOUTS.map(layout => (
+          <button type="button" key={layout.key} aria-pressed={design.landingLayout === layout.key}
+            onClick={() => {
+              change(landingPreset(layout, design.brand));
+              setMobileSheet(false);
+            }}>
+            <span className="flex items-center gap-2 font-bold">
+              <QuickIcon name={layout.icon} />{layout.label}
+              {design.landingLayout === layout.key && <QuickIcon name="check" />}
+            </span>
+            <span className="mt-1 block text-xs text-slate-600">{layout.profile} profile · {layout.description}</span>
+          </button>
+        ))}
+      </div>,
       profile: <div className="qe-fields">
         {field("Page heading", design.title, title => change({ title }), 50)}
         {field("Page description", design.description, description => change({ description }), 150, true)}
@@ -1141,7 +1157,7 @@ export default function PageContentManager({
         ))}</div>
         <h3 className="font-bold">Product layout</h3>
         <div className="qe-layouts">{showcaseLayouts.map(layout => <button key={layout} aria-pressed={design.showcaseLayout === layout}
-          onClick={() => change({ showcaseLayout: layout })}>
+          onClick={() => change({ landingLayout: undefined, showcaseLayout: layout })}>
           <span className="qe-sample" data-layout={layout} aria-hidden="true"><i />{layout === "Two-Column Grid" && <i />}<b /><b /></span>
           {layout}
         </button>)}</div>
@@ -1170,7 +1186,7 @@ export default function PageContentManager({
         <button className="qe-button border border-slate-200" onClick={() => {
           const [background, ink, accent, font] = presets.Minimal;
           change({ theme: undefined, background, ink, accent, font, width: 920, radius: 12, gap: 18, card: "Plain",
-            showcaseLayout: "Compact Horizontal", showcaseLinks: "Classic Buttons", fontSize: undefined, buttonRadius: undefined, imageRatio: undefined });
+            landingLayout: undefined, showcaseLayout: "Compact Horizontal", showcaseLinks: "Classic Buttons", fontSize: undefined, buttonRadius: undefined, imageRatio: undefined });
         }}>Reset to Default</button>
       </div>,
       settings: <div className="qe-fields">
@@ -1190,7 +1206,7 @@ export default function PageContentManager({
       <div className="h-full" style={frameZoom < 1 ? { width: size, height: (100 / frameZoom) + "%", zoom: frameZoom } : undefined}>
       <PreviewViewport>
         {design.branding && !design.brand && previewHeader}
-        <BuilderView d={design} groups={groups} brand={design.branding && (modern || design.brand) ? brand : undefined}
+        <BuilderView shareUrl={live ? publicUrl : null} d={design} groups={groups} brand={design.branding && (modern || design.brand) ? brand : undefined}
           socialLinks={brand.social} wrapRow={preview ? undefined : (b, ref, node) => {
             const item = listings.find(entry => entry.b.id === b.id && entry.ref === ref);
             if (!item) return node;
@@ -1692,8 +1708,8 @@ export default function PageContentManager({
             {preview ? (
               <PreviewViewport>
                 {(!workspace || design.branding) && !design.brand && previewHeader}
-                <BuilderView d={design} groups={groups} brand={(!workspace || design.branding) && (modern || design.brand) ? brand : undefined} socialLinks={brand.social}>
-                  {(!workspace || design.branding) && (!design.brand||modern)&&previewSections}
+                <BuilderView shareUrl={live ? publicUrl : null} d={design} groups={groups} brand={(!workspace || design.branding) && (modern || design.brand) ? brand : undefined} socialLinks={brand.social}>
+                  {(!workspace || design.branding) && (design.brand && !modern ? previewServices : previewSections)}
                 </BuilderView>
                 <AffiliateDisclosure
                   products={products.filter((row) =>
@@ -1707,6 +1723,7 @@ export default function PageContentManager({
               </PreviewViewport>
             ) : (
               <BuilderView
+                shareUrl={live ? publicUrl : null}
                 d={design}
                 groups={groups}
                 brand={(!workspace || design.branding) && (modern || design.brand) ? brand : undefined} socialLinks={brand.social}
@@ -1767,7 +1784,7 @@ export default function PageContentManager({
                   </div>
                 )}
               >
-                {(!workspace || design.branding) && (!design.brand||modern)&&previewSections}
+                {(!workspace || design.branding) && (design.brand && !modern ? previewServices : previewSections)}
               </BuilderView>
             )}
             {!preview && <StoreListings items={selectedItems}/>}

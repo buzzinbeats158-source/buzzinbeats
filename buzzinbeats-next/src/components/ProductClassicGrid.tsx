@@ -1,3 +1,4 @@
+import MarketplaceTabs from "./MarketplaceTabs";
 import { parseStringArray, storeConfigFor } from "@/lib/public-page/store-configs";
 import { publicStorageUrl } from "@/lib/storage";
 import { normalizeDescriptionToHtml } from "@/lib/richtext-core";
@@ -15,15 +16,11 @@ type Product = {
   link: unknown;
 };
 
-/**
- * Port of the old "classic_grid" product layout — the highest-fidelity of
- * the five Laravel layout partials, and the only one implemented here (see
- * the restoration report for why the other four were skipped).
- */
 export default function ProductClassicGrid({
   products,
-  renderActions,buttonLabel,showcaseLayout,
+  renderActions,buttonLabel,showcaseLayout, marketplaceTabs,
 }: {
+  marketplaceTabs?: boolean;
   products: Product[];buttonLabel?:string;
   showcaseLayout?: import("@/lib/builder").ShowcaseLayout;
   /** Optional per-card corner overlay (edit/delete) — the dashboard preview passes this; the public page never does. */
@@ -45,6 +42,25 @@ export default function ProductClassicGrid({
           const imageUrl = publicStorageUrl(product.image_path);
           const price = product.starting_price !== null ? Number(product.starting_price) : null;
           const descriptionHtml = normalizeDescriptionToHtml(product.description);
+
+          const buttons = links.map((url, i) => {
+            if (!url) return null;
+            const storeName = platforms[i] || "Store";
+            const conf = storeConfigFor(storeName);
+            return (
+              <a
+                key={i}
+                href={`/product/track/${product.id}/${i}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ backgroundColor: conf.color, color: conf.text }}
+                className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-base font-bold shadow-md transition-all hover:brightness-110"
+              >
+                <span className="material-symbols-outlined text-xl">shopping_cart</span>
+                 {product.action_text || [buttonLabel || "Buy on", storeName].join(" ")}
+              </a>
+            );
+          }).filter(Boolean);
 
           return (
             <div
@@ -82,24 +98,9 @@ export default function ProductClassicGrid({
                   </div>
                 )}
                 <div className="showcase-links flex flex-col gap-2">
-                  {links.map((url, i) => {
-                    if (!url) return null;
-                    const storeName = platforms[i] || "Store";
-                    const conf = storeConfigFor(storeName);
-                    return (
-                      <a
-                        key={i}
-                        href={`/product/track/${product.id}/${i}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ backgroundColor: conf.color, color: conf.text }}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-base font-bold shadow-md transition-all hover:brightness-110"
-                      >
-                        <span className="material-symbols-outlined text-xl">shopping_cart</span>
-                         {product.action_text || [buttonLabel || "Buy on", storeName].join(" ")}
-                      </a>
-                    );
-                  })}
+                  {marketplaceTabs && links.filter(Boolean).length > 1
+                    ? <MarketplaceTabs stores={links.flatMap((url, i) => url ? [platforms[i] || "Store"] : [])}>{buttons}</MarketplaceTabs>
+                    : buttons}
                 </div>
               </div>
             </div>

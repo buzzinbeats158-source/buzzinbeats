@@ -1,14 +1,7 @@
 import { getCurrentUser } from "@/lib/data/current-user";
 import { updateLandingLayoutAction } from "@/lib/data/profile";
 
-const LAYOUTS = [
-  { key: "classic_grid", label: "Classic Grid", icon: "grid_view", description: "A clean 4-column grid layout focusing equally on all products with premium square thumbnails." },
-  { key: "comparison_table", label: "Comparison Table", icon: "table_rows", description: "A side-by-side comparison of products in a clean, vertical column layout for easy scanning." },
-  { key: "hero_grid", label: "Hero Grid", icon: "dashboard", description: "Highlight one featured product in a hero style while showing others in a clean grid below." },
-  { key: "side_by_side_rows", label: "Side-by-Side Rows", icon: "view_list", description: "Clear horizontal rows stacked vertically. Ideal for detailed descriptions and list viewing." },
-  { key: "side_by_side_rows_refined", label: "Side-by-Side Rows Refined", icon: "view_agenda", description: "A refined version of rows with increased white space and improved typography." },
-  { key: "tabbed_marketplace", label: "Tabbed Marketplace", icon: "apps", description: "Interactive marketplace-style cards with quick marketplace switching tabs." },
-];
+import { LAYOUTS } from "@/lib/landing-layouts";
 
 export default async function LandingLayoutsPage() {
   const user = await getCurrentUser();

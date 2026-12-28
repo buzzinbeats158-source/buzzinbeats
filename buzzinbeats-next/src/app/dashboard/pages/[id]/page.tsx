@@ -1,3 +1,4 @@
+import { LAYOUTS, landingPreset } from "@/lib/landing-layouts";
 import Link from "next/link";
 import { getOwner } from "@/lib/data/admin";
 import { canUseModule } from "@/lib/data/modules";
@@ -157,6 +158,10 @@ export default async function PageDetailsPage({
     defaultDesign.showcaseLayout = "Compact Horizontal";
     defaultDesign.showcaseLinks = "Classic Buttons";
   }
+  const preferred = LAYOUTS.find(layout => layout.key === user.landing_layout);
+  if (flags.layouts && preferred && page.workspace === "links" && !page.content_layout && !page.is_published) {
+    Object.assign(defaultDesign, landingPreset(preferred));
+  }
   const base: Design =
     state?.draft ??
     page.content_layout?.design ??
@@ -276,6 +281,9 @@ export default async function PageDetailsPage({
     if (!owner || owner.id !== user!.id) throw Error("Access denied");
     validate(input);
     const permissions = await customerFeatures();
+    if (input.landingLayout && !permissions.layouts && input.landingLayout !== design.landingLayout) {
+      throw Error("Landing page layouts are unavailable on your current plan.");
+    }
     if (input.catalogue !== undefined) {
       if (!store || !permissions.digital || !Array.isArray(input.catalogue) || input.catalogue.length>200 ||
         input.catalogue.some(id=>typeof id!=="string" || !/^[0-9a-f-]{36}$/.test(id)) ||

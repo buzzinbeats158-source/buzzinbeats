@@ -1,3 +1,4 @@
+import { LAYOUTS, type LandingLayout } from "./landing-layouts";
 import { keys, styles } from "./brand";
 import { arrange, type Layout } from "./page-layout";
 
@@ -76,6 +77,7 @@ export function choices(kind: number) {
 }
 export type Design = {
   known?: string[];
+  landingLayout?: LandingLayout;
   showcaseLayout?: ShowcaseLayout;
   showcaseLinks?: typeof showcaseLinkLayouts[number];
   fontSize?: number;
@@ -130,6 +132,7 @@ export function initial(
 export function validate(d: Design) {
   if (
     (d.known !== undefined && (!Array.isArray(d.known) || d.known.some(ref => typeof ref !== "string" || !/^[012]-[0-9]+$/.test(ref)))) ||
+    (d.landingLayout !== undefined && !LAYOUTS.some(l => l.key === d.landingLayout)) ||
     (d.showcaseLayout !== undefined && !showcaseLayouts.includes(d.showcaseLayout)) ||
     (d.showcaseLinks !== undefined && !showcaseLinkLayouts.includes(d.showcaseLinks)) ||
     (d.fontSize !== undefined && (!Number.isFinite(d.fontSize) || d.fontSize < 14 || d.fontSize > 20)) ||

@@ -6,6 +6,7 @@ import "./quick-editor.css";
 export const quickSections = {
   profile: ["person", "Profile & Branding", "Profile"],
   content: ["view_list", "Content", "Content"],
+  layout: ["dashboard", "Landing Page Layout", "Layout"],
   design: ["palette", "Appearance", "Design"],
   settings: ["settings", "Page Settings", "Settings"],
   share: ["qr_code_2", "QR & Sharing", "Share"],
