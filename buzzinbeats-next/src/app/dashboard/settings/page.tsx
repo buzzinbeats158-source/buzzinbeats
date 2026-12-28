@@ -1,6 +1,3 @@
-import { createAdminClient } from "@/lib/supabase/admin";
-import { amazonGuide } from "@/lib/amazon-guide";
-import AmazonSettings from "./AmazonSettings";
 import { customerFeatures } from "@/lib/data/features";
 
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -11,9 +8,6 @@ export default async function GeneralSettingsPage() {
   const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
-  const { data: redirect } = flags.amazon
-    ? await createAdminClient().from("redirect_page_settings").select("amazon_guide_url").order("id").limit(1).maybeSingle()
-    : { data: null };
   const { data: deletedPages } = await supabase
     .from("pages")
     .select("id, title, deleted_at")
@@ -54,7 +48,7 @@ export default async function GeneralSettingsPage() {
         </div>
       </section>}
 
-      {flags.amazon && <AmazonSettings guide={amazonGuide(redirect?.amazon_guide_url)} />}
+
       {flags.pages && deletedPages && deletedPages.length > 0 && (
         <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
           <h2 className="mb-4 text-xl font-bold">Deleted Pages</h2>

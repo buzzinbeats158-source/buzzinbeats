@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { amazonGuide } from "@/lib/amazon-guide";
-import { connect } from "@/lib/amazon";
+
+
 
 const BASE = "/manage-56buzzinbeats-qr-master-admin-page/redirect";
 
@@ -42,15 +42,12 @@ export async function updateRedirectPageSettingsAction(formData: FormData) {
 
   const settings = await getOrCreateRedirectPageSettings();
 
-  const guide = String(formData.get("amazon_guide_url") ?? "").trim();
-  if (guide && !amazonGuide(guide)) throw new Error("Enter a valid HTTPS YouTube video link or clear the guide field.");
-
   const strip = (v: FormDataEntryValue | null) => String(v ?? "").replace(/<[^>]*>/g, "");
 
   const { error } = await supabase
     .from("redirect_page_settings")
     .update({
-      amazon_guide_url: guide || null,
+
       page_title: strip(formData.get("page_title")),
       hero_title: strip(formData.get("hero_title")),
       hero_subtitle: strip(formData.get("hero_subtitle")),
@@ -70,79 +67,8 @@ export async function updateRedirectPageSettingsAction(formData: FormData) {
     .eq("id", settings.id);
   if (error) throw new Error(error.message);
 
-  revalidatePath("/dashboard/settings");
-  revalidatePath(BASE);
-}
-
-export async function updateStoreIdAction(formData: FormData) {
-  const admin = await requireAdmin();
-  const supabase = createAdminClient();
-  const storeId = String(formData.get("amazon_store_id") ?? "").trim();
-  if (!storeId) throw new Error("Amazon Partner Tag (Store ID) is required.");
-
-  const { error } = await supabase.from("users").update({ amazon_store_id: storeId }).eq("id", admin.id);
-  if (error) throw new Error(error.message);
 
   revalidatePath(BASE);
-}
-
-const ASIN_PATTERN = /^[A-Z0-9]{10}$/;
-
-export async function autoAddRedirectProductsAction(asins: string[], section: "trending" | "flash_deals") {
-  const admin = await requireAdmin();
-  const supabase = createAdminClient();
-
-  const getItemInfo=await connect(admin.id,10);
-  if (!getItemInfo) {
-    throw new Error("Connect Amazon in account settings.");
-  }
-
-  const cleaned = Array.from(new Set(asins.map((a) => a.trim().toUpperCase()).filter(Boolean))).slice(0, 10);
-  const valid = cleaned.filter((a) => ASIN_PATTERN.test(a));
-
-  if (valid.length === 0) {
-    throw new Error("Please provide at least one valid ASIN (exactly 10 letters/numbers).");
-  }
-
-  const { data: maxRow } = await supabase
-    .from("redirect_page_products")
-    .select("sort_order")
-    .eq("section", section)
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  let nextSortOrder = (maxRow?.sort_order ?? 0) + 1;
-
-  const created: string[] = [];
-  const failed: string[] = [];
-
-  for (const asin of valid) {
-    const { data: info, error: amazonError } = await getItemInfo(asin);
-    if (!info) {
-      failed.push(`${asin}${amazonError ? ` (${amazonError})` : ""}`);
-      continue;
-    }
-
-    const { error } = await supabase.from("redirect_page_products").insert({
-      amazon_asin: asin,
-      title: (info.title || "Amazon Product").slice(0, 500),
-      image_url: info.image,
-      product_url: info.destination,
-      price: info.price,
-      sort_order: nextSortOrder++,
-      is_active: true,
-      section,
-    });
-
-    if (error) {
-      failed.push(`${asin} (${error.message})`);
-      continue;
-    }
-    created.push(asin);
-  }
-
-  revalidatePath(BASE);
-  return { created, failed };
 }
 
 export async function toggleRedirectProductAction(id: number, current: boolean) {

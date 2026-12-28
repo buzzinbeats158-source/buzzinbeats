@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { updateRedirectPageSettingsAction } from "@/lib/data/redirect-page";
 
 type Settings = {
-  amazon_guide_url: string | null;
+
   page_title: string;
   hero_title: string;
   hero_subtitle: string;
@@ -70,18 +70,6 @@ export default function RedirectSettingsForm({ settings }: { settings: Settings 
       </div>
 
       {saved && <p role="status" className="mb-4 text-sm text-green-700">Settings saved.</p>}
-      <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="flex items-center gap-2 font-bold text-slate-900">
-          <span className="material-symbols-outlined text-primary">smart_display</span>
-          Amazon Creators API setup guide
-        </h3>
-        <p className="my-2 text-sm text-slate-600">Creators see this video in General Settings → Integrations, even when the redirect page is inactive. Clear the link to show only Amazon’s documentation.</p>
-        <label className="block text-xs font-bold text-slate-600">YouTube video URL
-          <input type="url" name="amazon_guide_url" defaultValue={settings.amazon_guide_url ?? ""}
-            placeholder="https://www.youtube.com/watch?v=…" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" />
-        </label>
-      </section>
-
       {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

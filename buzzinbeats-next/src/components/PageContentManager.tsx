@@ -18,6 +18,7 @@ import {
 } from "@/lib/builder";
 import "./builder.css";
 import type { Flags } from "@/lib/features";
+
 import AsinImportForm from "@/components/AsinImportForm";
 import ProductForm from "@/components/ProductForm";
 import RedirectLinkForm from "@/components/RedirectLinkForm";
@@ -622,16 +623,7 @@ export default function PageContentManager({
                       <h2>Add products</h2>
                       {panel === "choose" ? (
                         [
-                          ...(flags.amazon
-                            ? [
-                                [
-                                  "download",
-                                  "Import Using ASIN",
-                                  "Fetch product details using your own Amazon Creators API connection",
-                                  "amazon",
-                                ],
-                              ]
-                            : []),
+                          ...(flags.amazon ? [["download", "Import by ASIN", "Preview an Amazon India product before adding it.", "amazon"]] : []),
                           [
                             "add_box",
                             flags.amazon ? "Paste Affiliate Link" : "Add manually",
@@ -780,13 +772,7 @@ export default function PageContentManager({
                     </div>
                   </div>
                 )}
-                {panel === "amazon" && (
-                  <AsinImportForm
-                    beforeImport={freezeLegacy}
-                    pageId={pageId}
-                    manual={()=>setPanel("form")}
-                  />
-                )}
+                {panel === "amazon" && flags.amazon && <AsinImportForm pageId={pageId} freezeLegacy={freezeLegacy} done={done} />}
                 {panel === "form" && (
                   <div
                     key={editing?.id ?? "new"}

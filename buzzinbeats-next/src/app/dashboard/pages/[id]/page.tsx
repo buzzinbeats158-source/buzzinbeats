@@ -1,3 +1,4 @@
+import { getOwner } from "@/lib/data/admin";
 import { canUseModule } from "@/lib/data/modules";
 import { builderChrome } from "@/components/BuilderChrome";
 import { loadPageOwner, loadBranding } from "@/lib/data/public-page";
@@ -57,7 +58,7 @@ export default async function PageDetailsPage({
     products: !store && features.products,
     redirects: !store && features.redirects,
     digital: store && features.digital,
-    amazon: !store && features.amazon,
+    amazon: !store && process.env.NODE_ENV === "development" && !!(await getOwner()),
   };
   const account = await loadPageOwner(user.id);
   if (!account) notFound();

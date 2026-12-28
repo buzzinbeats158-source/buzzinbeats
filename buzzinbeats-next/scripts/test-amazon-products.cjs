@@ -22,8 +22,6 @@ function load(file, mocks) {
 }
 
 async function run() {
-  delete process.env.AMAZON_AUTHORIZED;
-  process.env.AMAZON_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
   const rows = new Map();
   const writes = [];
   let owner = 7;
@@ -70,33 +68,6 @@ async function run() {
     },
   };
   let requests = 0;
-  const link = "https://www.amazon.in/dp/B012345678?tag=verified-21&ref=api";
-  global.fetch = async (url, options) => {
-    requests++;
-    if (options.method === "HEAD") {
-      assert.equal(url.hostname, "amzn.in");
-      assert.equal(options.redirect, "manual");
-      return new Response(null, { status: 302, headers: { location: link } });
-    }
-    const data = JSON.parse(options.body);
-    if (data.client_id) {
-      assert.equal(data.client_id, "creator");
-      assert.equal(data.client_secret, "test-secret");
-      return Response.json({ access_token: "test-token" });
-    }
-    assert.equal(data.partnerTag, "verified-21");
-    assert.equal(options.headers.Authorization, "Bearer test-token");
-    return Response.json({
-      itemsResult: {
-        items: [
-          {
-            detailPageURL: link,
-            itemInfo: { title: { displayValue: "Lamp" } },
-          },
-        ],
-      },
-    });
-  };
   const mocks = {
     "server-only": {},
     "@/lib/public-page/store-configs": load(
@@ -120,34 +91,16 @@ async function run() {
     "@/lib/richtext-core": { normalizeDescriptionToHtml: (v) => v },
     "@/lib/listing-url": load("lib/listing-url.ts", {}),
   };
-  mocks["@/lib/amazon"] = load("lib/amazon.ts", mocks);
-  const settings = load("app/api/amazon/route.ts", mocks);
-  const setup = (action) =>
-    settings.POST(
-      new Request("https://example.org/api/amazon", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          origin: "https://example.org",
-        },
-        body: JSON.stringify({
-          action,
-          id: "creator",
-          secret: "test-secret",
-          tag: "verified-21",
-          version: "3.2",
-          asin: "B012345678",
-        }),
-      }),
-    );
   const products = (mocks["@/lib/data/products"] = load(
     "lib/data/products.ts",
     mocks,
   ));
   const route = load("app/api/pages/[id]/products/auto-add/route.ts", mocks);
+  assert.equal((await route.POST()).status, 503);
   const grid = load("components/ProductClassicGrid.tsx", mocks).default;
   const render = (product) =>
     renderToStaticMarkup(React.createElement(grid, { products: [product] }));
+  global.fetch = async () => { throw Error("Unexpected network request"); };
   const form = new FormData();
   const original =
     "https://www.amazon.in/dp/B012345678?tag=original-21&ref=a%2Bb";
@@ -170,58 +123,55 @@ async function run() {
   await products.updateProductAction(form);
   assert.equal(writes[2].link, '["https://amzn.in/d/test"]');
   assert.match(render({ ...row, ...writes[2] }), /Buy on Amazon/);
-  assert.equal(requests, 0);
+
   console.log(
     "PASS manual create, edit, URL preservation and button rendering",
   );
-  const post = (preview, asins) =>
-    route.POST(
-      new Request("https://example.org", {
-        method: "POST",
-        body: JSON.stringify({ asins, preview, actionText: "View deal" }),
-      }),
-      { params: Promise.resolve({ id: "1" }) },
-    );
-  assert.equal((await setup("save")).status, 429);
-  assert.equal((await post(true, [original])).status, 422);
-  assert.equal(requests, 0);
-  console.log("PASS disabled API gate");
-  process.env.AMAZON_AUTHORIZED = "true";
-  assert.equal((await setup("test")).status, 200);
-  assert.equal(rows.size, 0);
-  assert.equal((await setup("save")).status, 200);
-  const status = await (await settings.GET()).json();
-  assert.equal(status.status, "Connected");
-  assert.ok(!JSON.stringify(status).includes("test-secret"));
-  requests = 0;
-  assert.ok(!rows.get(owner).ciphertext.includes("test-secret"));
-  owner = 8;
-  assert.equal((await post(true, [original])).status, 422);
-  assert.equal(requests, 0);
-  owner = 7;
-  const preview = await (
-    await post(true, [
-      original,
-      "https://amzn.in/d/test",
-      "b012345678",
-      "https://example.org/dp/B012345678",
-    ])
-  ).json();
-  assert.equal(preview.preview.length, 1);
-  assert.equal(preview.preview[0].destination, link);
-  assert.equal(preview.invalidAsins.length, 1);
-  assert.equal(writes.length, 3);
-  const result = await (await post(false, ["B012345678"])).json();
-  assert.equal(result.created.length, 1);
-  assert.deepEqual(JSON.parse(writes[3].p_link), [link]);
-  assert.match(render({ ...row, ...writes[4] }), /View deal/);
-  assert.equal((await setup("disconnect")).status, 200);
-  assert.equal((await post(true, [original])).status, 422);
-  console.log(
-    "PASS user isolation, short URL, bulk deduplication, preview, confirmation, destination and disconnect",
-  );
 }
-run().catch((error) => {
+async function testImport() {
+  process.env.NODE_ENV = "development";
+  process.env.AMAZON_CREATORS_ID = "fixture";
+  process.env.AMAZON_CREATORS_SECRET = "fake";
+  process.env.AMAZON_INDIA_PARTNER_TAG = "lookup-21";
+  let owner = {id:1,amazon_store_id:"creator-21"};
+  let saved;
+  const {importByAsin}=load("lib/data/asin.ts",{
+    "@/lib/data/admin":{getOwner:()=>owner},
+    "@/lib/data/products":{availableProductSlots:()=>1},
+    "@/lib/supabase/admin":{createAdminClient:()=>({rpc:()=>({data:true})})},
+    "@/lib/supabase/server":{createClient:()=>({
+      rpc:(_,args)=>{saved=args;return {data:{id:42}}},
+      from:()=>({update(){return this},eq(){return this}})
+    })},
+    "next/cache":{revalidatePath(){}}
+  });
+  const asin="B012345678";
+  const requests=[];
+  global.fetch=async(url,options)=>{
+    requests.push(JSON.parse(options.body));
+    if(url.includes("token"))return Response.json({access_token:"fake"});
+    return Response.json({itemsResult:{items:[{
+      asin,detailPageURL:"https://www.amazon.in/dp/"+asin+"?tag=lookup-21",
+      images:{primary:{large:{url:"https://m.media-amazon.com/images/I/test.jpg"}}},
+      itemInfo:{title:{displayValue:"Lamp"},features:{displayValues:["LED"]}}
+    }]}});
+  };
+  const preview=await importByAsin(3,asin);
+  assert.equal(preview.product.description,"LED");
+  assert.equal(saved,undefined);
+  assert.equal((await importByAsin(3,asin,true)).saved,true);
+  assert.equal(JSON.parse(saved.p_link)[0],"https://www.amazon.in/dp/"+asin+"?tag=creator-21");
+  assert.equal(saved.p_image_path,preview.product.image);
+  owner.amazon_store_id=null;
+  assert.equal((await importByAsin(3,asin)).product.link,"https://www.amazon.in/dp/"+asin);
+  assert.equal(requests[1].partnerTag,"lookup-21");
+  assert.ok(!JSON.stringify(requests).includes("creator-21"));
+  owner=null;
+  assert.ok((await importByAsin(3,asin)).error);
+  assert.equal(requests.length,6);
+  console.log("PASS owner access, preview, image, confirmation, separate lookup and destination tags");
+}
+run().then(testImport).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

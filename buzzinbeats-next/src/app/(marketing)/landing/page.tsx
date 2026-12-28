@@ -30,8 +30,8 @@ const BENTO_FEATURES = [
     icon: "dynamic_feed",
     iconWrap: "bg-white shadow-md",
     iconColor: "text-primary",
-    title: "Bulk ASIN input — paste and go",
-    body: "Drop a list of ASINs separated by commas, spaces, or newlines. BuzzinBeats validates every one, removes duplicates automatically, and fetches the product title, image, and description in seconds. Add 20 products in the time it used to take to add one.",
+    title: "Add products with affiliate links",
+    body: "Paste your affiliate link, upload a product image and write your own highlights.",
     wide: true,
   },
   {
@@ -53,9 +53,9 @@ const BENTO_FEATURES = [
     className: "bg-background-light border border-primary/5 group hover:bg-primary transition-colors",
     icon: "badge",
     iconColor: "text-primary group-hover:text-white transition-colors",
-    title: "One store ID. Infinite affiliate links.",
+    title: "Keep your tracking links intact.",
     titleClass: "group-hover:text-white transition-colors",
-    body: "Enter your Amazon affiliate Store ID once. Every product you add automatically gets your affiliate link baked in.",
+    body: "Paste the full affiliate URL with your tracking parameters. BuzzinBeats preserves the link you enter.",
     bodyClass: "text-slate-600 group-hover:text-white/80 transition-colors",
   },
   {
@@ -69,9 +69,9 @@ const BENTO_FEATURES = [
 
 const HOW_IT_WORKS = [
   { title: "Sign up and get your creator ID", body: "Create your free account. You'll get a unique ID (e.g., BB001) that identifies all your pages on the platform." },
-  { title: "Enter your Amazon affiliate Store ID", body: "Add your Store ID once. Every affiliate link on every product page you ever create will use it automatically." },
+  { title: "Copy your affiliate link", body: "Get your tagged product URL from Amazon Associates." },
   { title: "Create a page and choose your layout", body: "Name your page, pick one of 5 layouts, and you're ready to add products. Each page gets its own unique shareable link." },
-  { title: "Add products by ASIN", body: "Paste one ASIN or a hundred. BuzzinBeats fetches the image, title, and description from Amazon and builds the product cards automatically." },
+  { title: "Add product details", body: "Enter a title and upload an authorized image." },
   { title: "Publish and share", body: "Hit publish. Share your page link in video descriptions, story swipe-ups, tweets, or emails — or embed the QR code directly in your video." },
   { title: "Watch analytics roll in", body: "Every view, every click, every conversion is tracked. Log in any time to see what's performing and optimise for more earnings." },
 ];
@@ -921,7 +921,7 @@ export default function HomePage() {
             </h2>
             <p className="mx-auto mb-10 max-w-xl text-xl opacity-80">
               Start building product pages in minutes. No credit card. No design skills. No complicated setup. Just
-              paste an ASIN and go.
+              paste your affiliate link.
             </p>
             <div className="flex flex-col justify-center gap-4 sm:flex-row">
               <Link
