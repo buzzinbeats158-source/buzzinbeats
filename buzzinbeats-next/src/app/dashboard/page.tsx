@@ -2,26 +2,12 @@ import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
-import Modules from "@/components/Modules";
 import { canUseModule } from "@/lib/data/modules";
 
-export default async function DashboardPage({searchParams}:{searchParams:Promise<{open?:string}>}) {
+export default async function DashboardPage() {
   const flags = await customerFeatures();
   const user = await getCurrentUser();
-  const current = user?.last_workspace === "store" ? "store" : "links";
-  if ((await searchParams).open !== "1" || !await canUseModule(current)) return <Modules />;
-  if (user?.last_workspace === "store") {
-    return <div className="space-y-5">
-      <h1 className="text-3xl font-black">My Store</h1>
-      <p>Manage products and order requests across your storefronts.</p>
-      <div className="flex flex-wrap gap-3">
-        {flags.create && <Link className="rounded-xl bg-primary px-5 py-3 font-bold text-white" href="/dashboard/pages/create">Create storefront</Link>}
-        {flags.pages && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/pages">Storefronts</Link>}
-        {flags.digital && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/inventory">My Products</Link>}
-        {flags.digital && <Link className="rounded-xl bg-white px-5 py-3 font-bold" href="/dashboard/orders">Orders</Link>}
-      </div>
-    </div>;
-  }
+  if (!await canUseModule("links")) return <p>Link management is currently unavailable.</p>;
   const supabase = await createClient();
 
   const linkPages = () => supabase.from("pages");

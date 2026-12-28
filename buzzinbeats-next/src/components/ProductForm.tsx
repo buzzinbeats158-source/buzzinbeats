@@ -95,7 +95,8 @@ export default function ProductForm({
         setResetCount((n) => n + 1);
       }
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Could not save product.");
+      setSaveError(error instanceof Error && !error.message.includes("Minified React error")
+        ? error.message : "Could not save the product. Please try again.");
     } finally {
       setSubmitting(false);
     }

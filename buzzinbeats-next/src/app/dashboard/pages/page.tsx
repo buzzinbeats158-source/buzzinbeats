@@ -11,9 +11,8 @@ export default async function PagesPage() {
   const user = await getCurrentUser();
   const supabase = await createClient();
 
-  const store = user!.last_workspace === "store";
-  if (!await canUseModule(store ? "store":"links")) return <a href="/dashboard">Choose an available workspace</a>;
-  const flags = store ? {...features, health:false, products:false, redirects:false} : features;
+  if (!await canUseModule("links")) return <p>Link management is currently unavailable.</p>;
+  const flags = features;
   const { data: allPages } = await supabase
     .from("pages")
     .select("*")
@@ -22,7 +21,7 @@ export default async function PagesPage() {
     .order("created_at", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false });
 
-  const pages = allPages?.filter(page => store ? page.workspace === "store" : page.workspace !== "store");
+  const pages = allPages?.filter(page => page.workspace !== "store");
   const pageIds = (pages ?? []).map((p) => p.id);
 
   const [{ data: products }, { data: redirectLinks }, { data: digitalProducts }, { activeCount, limit }] = await Promise.all([
@@ -80,7 +79,7 @@ export default async function PagesPage() {
     productsCount: productsCountByPage[p.id] ?? 0,
     redirectLinksCount: redirectLinksCountByPage[p.id] ?? 0,
     digitalProductsCount: digitalProductsCountByPage[p.id] ?? 0,
-    catalogueCount:store ? p.content_layout?.catalogue?.length??0 : 0,
+    catalogueCount:0,
     qrVersion: p.updated_at ? String(new Date(p.updated_at).getTime()) : String(p.id),
   }));
 
@@ -101,9 +100,9 @@ export default async function PagesPage() {
     <div className="mx-auto max-w-6xl">
       <div className="mb-10 flex flex-wrap items-center justify-between gap-6">
         <div className="flex flex-col gap-1">
-          <h2 className="text-4xl font-black tracking-tight text-slate-900">{store ? "Storefronts" : "My Pages"}</h2>
+          <h2 className="text-4xl font-black tracking-tight text-slate-900">My Pages</h2>
           <p className="max-w-md text-gray-500">
-            {store ? "Manage your digital storefronts and QR codes." : "Manage links, showcases, QR codes and legacy pages."}
+            Manage links, showcases, QR codes and legacy pages.
           </p>
         </div>
         {flags.create && <Link
@@ -115,7 +114,7 @@ export default async function PagesPage() {
         </Link>}
       </div>
 
-      <PagesTable monitor={!store && flags.health && flags.products} showProducts={!store && flags.products}
+      <PagesTable monitor={flags.health && flags.products} showProducts={flags.products}
         key={pageIds.join(":")}
         pages={rows}
         planLimit={limit}

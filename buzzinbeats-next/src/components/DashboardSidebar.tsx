@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 type SidebarUser = {
-  workspace?: string;
   name: string;
   email: string;
   avatarUrl: string;
@@ -15,7 +14,7 @@ type SidebarUser = {
 };
 
 const NAV_ITEMS = [
-  { href: "/dashboard?open=1", icon: "dashboard", label: "Overview" },
+  { href: "/dashboard", icon: "dashboard", label: "Overview" },
   { href: "/dashboard/broadcast", icon: "sensors", label: "Broadcast" },
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
@@ -137,15 +136,7 @@ export default function DashboardSidebar({
     </>
   );
 
-  const store = user.workspace === "store";
-  const items = store ? [
-    NAV_ITEMS[0],
-    { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
-    { href: "/dashboard/pages", icon: "storefront", label: "Storefronts" },
-    { href: "/dashboard/inventory", icon: "inventory_2", label: "My Products" },
-    { href: "/dashboard/orders", icon: "receipt_long", label: "Orders & Payments" },
-    { href: "/dashboard/settings", icon: "settings", label: "Settings" },
-  ] : NAV_ITEMS;
+  const items = NAV_ITEMS;
   const navigation = (compact: boolean) => (
     <nav
       aria-label="Dashboard"
@@ -154,7 +145,6 @@ export default function DashboardSidebar({
         if ((event.target as Element).closest("a")) mobileMenu.current?.close();
       }}
     >
-      <Link className="p-2 font-bold text-primary" href="/dashboard">Switch workspace</Link>
       {items.filter((item) => visible(flags, item.href)).map((item) => {
         const active = isActive(pathname, item.href);
         return (
@@ -197,7 +187,7 @@ export default function DashboardSidebar({
           Buzzin<span className="text-primary">Beats</span>
         </Link>
         <Link className="ml-auto text-sm font-bold text-primary" href="/dashboard/pages">
-          {store ? "Storefronts" : "My Pages"}
+          My Pages
         </Link>
       </div>
       <dialog

@@ -28,7 +28,32 @@ import { normalizeDescriptionToHtml } from "@/lib/richtext";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import {pageBrand} from "@/lib/brand"
+import {pageBrand, readBrand} from "@/lib/brand"
+
+async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
+  const results = await Promise.all(
+    ["products", "redirect_links", "digital_products"].map((table, i) => {
+      let q = db
+        .from(table)
+        .select(
+          [
+            "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
+            "id,title,description,image_path,button_text,open_in_new_tab,destination_url,icon_name,created_at",
+            "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
+          ][i],
+        )
+        .eq("page_id", pageId)
+        .eq("user_id", ownerId)
+        .order("serial_number");
+      if (i) q = q.is("deleted_at", null).eq("status", "active");
+      return q;
+    }),
+  );
+  if (results.some((r) => r.error)) throw Error("Could not read content");
+  return results.map(
+    (r) => (r.data ?? []) as unknown as { id: number }[],
+  );
+}
 
 export default async function PageDetailsPage({
   params,
@@ -68,6 +93,7 @@ export default async function PageDetailsPage({
   const planConfig = await getPlanConfig(entitlement?.plan);
   const allowed=planConfig[entitlement?.plan ?? "starter"]?.showProfile ?? true;
   const brand = pageBrand(account, profile.socialLinks, allowed, page.public_username);
+  const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
   const chrome=builderChrome({owner:account,...profile,showProfile:allowed});
   const publicAccess = account?.bypass_subscription === true || await hasActiveSubscription(user.id);
 
@@ -178,30 +204,101 @@ export default async function PageDetailsPage({
       ? { ...base, blocks: [...base.blocks, ...added] }
       : base;
 
-  async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number) {
-    const results = await Promise.all(
-      ["products", "redirect_links", "digital_products"].map((table, i) => {
-        let q = db
-          .from(table)
-          .select(
-            [
-              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
-              "id,title,description,image_path,button_text,open_in_new_tab,destination_url,icon_name,created_at",
-              "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
-            ][i],
-          )
-          .eq("page_id", pageId)
-          .eq("user_id", ownerId)
-          .order("serial_number");
-        if (i) q = q.is("deleted_at", null).eq("status", "active");
-        return q;
-      }),
+  async function saveLayout(input: Design, publish = false, freeze = false) {
+    "use server";
+    await requireFeature("pages");
+    const owner = await getCurrentUser();
+    if (!owner || owner.id !== user!.id) throw Error("Access denied");
+    validate(input);
+    const permissions = await customerFeatures();
+    if (input.landingLayout && !permissions.layouts && input.landingLayout !== design.landingLayout) {
+      throw Error("Landing page layouts are unavailable on your current plan.");
+    }
+    if (input.catalogue !== undefined) {
+      if (!store || !permissions.digital || !Array.isArray(input.catalogue) || input.catalogue.length>200 ||
+        input.catalogue.some(id=>typeof id!=="string" || !/^[0-9a-f-]{36}$/.test(id)) ||
+        new Set(input.catalogue).size!==input.catalogue.length) throw Error("Invalid catalogue selection");
+      if ((await catalogue(owner.id,input.catalogue)).length!==input.catalogue.length) throw Error("Refresh your catalogue selection");
+    }
+    const locked = [
+      !permissions.products || store,
+      !permissions.redirects || store,
+      !permissions.digital || !store,
+    ];
+    for (const b of input.blocks) {
+      if (page.workspace && b.refs.some(ref => store ? !/^2-[0-9]+$/.test(ref) : !/^[01]-[0-9]+$/.test(ref)))
+        throw Error("Invalid workspace reference");
+      const type = b.kind === 3 ? 0 : b.kind;
+      if (
+        locked[type] &&
+        !base.blocks.some((old) => JSON.stringify(old) === JSON.stringify(b))
+      )
+        throw Error("Content feature unavailable");
+    }
+    const db = createAdminClient();
+    const { data: owned } = await db
+      .from("pages")
+      .select("id")
+      .eq("id", pageId)
+      .eq("user_id", owner.id)
+      .is("deleted_at", null)
+      .single();
+    if (!owned) throw Error("Page unavailable");
+    const draft = {
+      ...input,
+      known: [...new Set([...known, ...(input.known ?? []), ...input.blocks.flatMap((b) => b.refs)])],
+    };
+    if (!freeze) {
+      const { error } = await db
+        .from("page_builder_state")
+        .upsert({ page_id: pageId, draft });
+      if (error) throw Error("Save failed");
+    }
+    if (publish !== true) return;
+    const records = await readSnapshot(db, owner.id, pageId);
+    const keys = records.flatMap((rows, i) =>
+      rows.map((row) => i + "-" + row.id),
     );
-    if (results.some((r) => r.error)) throw Error("Could not read content");
-    return results.map(
-      (r) => (r.data ?? []) as unknown as { id: number }[],
+    const visible = new Set(
+      input.blocks.filter((b) => !b.hidden).flatMap((b) => b.refs.filter(ref => !b.hiddenRefs?.includes(ref))),
     );
+    {
+      const content_layout = {
+        ...(store ? {catalogue:input.catalogue??[]} : {}),
+        mode: "Vertical",
+        wide: [],
+        compact: [],
+        order: [...visible],
+        hidden: keys.filter((k) => !visible.has(k)),
+        known: draft.known,
+        design: {
+          ...input,
+          known: undefined,
+          blocks: input.blocks.filter((b) => !b.hidden),
+        },
+        records: records.map((rows, i) =>
+          rows.filter((row) => visible.has(i + "-" + row.id)),
+        ),
+      };
+      const { error } = await db
+        .from("pages")
+        .update({
+          title: input.title,
+          description: input.description,
+          is_published: true,
+          content_layout,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", pageId)
+        .eq("user_id", owner.id)
+        .is("deleted_at", null)
+        .select("id")
+        .single();
+      if (error) throw Error("Publish failed");
+      revalidatePath("/dashboard/pages");
+    }
   }
+
   async function freezeLegacy() {
     "use server";
     if (!page.is_published || page.content_layout?.design) return;
@@ -218,7 +315,7 @@ export default async function PageDetailsPage({
     if (!data) throw Error("Could not read the published page.");
     if (!data.is_published || data.content_layout?.design || data.content_layout?.legacyRecords) return;
     if (page.workspace === "links") {
-      const legacyRecords = await readSnapshot(db, owner.id);
+      const legacyRecords = await readSnapshot(db, owner.id, pageId);
       let write = db.from("pages")
         .update({ content_layout: { ...data.content_layout, legacyRecords } })
         .eq("id", pageId)
@@ -274,100 +371,6 @@ export default async function PageDetailsPage({
     await updateDigitalProductAction(formData);
   }
 
-  async function saveLayout(input: Design, publish = false, freeze = false) {
-    "use server";
-    await requireFeature("pages");
-    const owner = await getCurrentUser();
-    if (!owner || owner.id !== user!.id) throw Error("Access denied");
-    validate(input);
-    const permissions = await customerFeatures();
-    if (input.landingLayout && !permissions.layouts && input.landingLayout !== design.landingLayout) {
-      throw Error("Landing page layouts are unavailable on your current plan.");
-    }
-    if (input.catalogue !== undefined) {
-      if (!store || !permissions.digital || !Array.isArray(input.catalogue) || input.catalogue.length>200 ||
-        input.catalogue.some(id=>typeof id!=="string" || !/^[0-9a-f-]{36}$/.test(id)) ||
-        new Set(input.catalogue).size!==input.catalogue.length) throw Error("Invalid catalogue selection");
-      if ((await catalogue(owner.id,input.catalogue)).length!==input.catalogue.length) throw Error("Refresh your catalogue selection");
-    }
-    const locked = [
-      !permissions.products || store,
-      !permissions.redirects || store,
-      !permissions.digital || !store,
-    ];
-    for (const b of input.blocks) {
-      if (page.workspace && b.refs.some(ref => store ? !/^2-[0-9]+$/.test(ref) : !/^[01]-[0-9]+$/.test(ref)))
-        throw Error("Invalid workspace reference");
-      const type = b.kind === 3 ? 0 : b.kind;
-      if (
-        locked[type] &&
-        !base.blocks.some((old) => JSON.stringify(old) === JSON.stringify(b))
-      )
-        throw Error("Content feature unavailable");
-    }
-    const db = createAdminClient();
-    const { data: owned } = await db
-      .from("pages")
-      .select("id")
-      .eq("id", pageId)
-      .eq("user_id", owner.id)
-      .is("deleted_at", null)
-      .single();
-    if (!owned) throw Error("Page unavailable");
-    const draft = {
-      ...input,
-      known: [...new Set([...known, ...(input.known ?? []), ...input.blocks.flatMap((b) => b.refs)])],
-    };
-    if (!freeze) {
-      const { error } = await db
-        .from("page_builder_state")
-        .upsert({ page_id: pageId, draft });
-      if (error) throw Error("Save failed");
-    }
-    if (publish !== true) return;
-    const records = await readSnapshot(db, owner.id);
-    const keys = records.flatMap((rows, i) =>
-      rows.map((row) => i + "-" + row.id),
-    );
-    const visible = new Set(
-      input.blocks.filter((b) => !b.hidden).flatMap((b) => b.refs.filter(ref => !b.hiddenRefs?.includes(ref))),
-    );
-    {
-      const content_layout = {
-        ...(store ? {catalogue:input.catalogue??[]} : {}),
-        mode: "Vertical",
-        wide: [],
-        compact: [],
-        order: [...visible],
-        hidden: keys.filter((k) => !visible.has(k)),
-        known: draft.known,
-        design: {
-          ...input,
-          known: undefined,
-          blocks: input.blocks.filter((b) => !b.hidden),
-        },
-        records: records.map((rows, i) =>
-          rows.filter((row) => visible.has(i + "-" + row.id)),
-        ),
-      };
-      const { error } = await db
-        .from("pages")
-        .update({
-          title: input.title,
-          description: input.description,
-          is_published: true,
-          content_layout,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", pageId)
-        .eq("user_id", owner.id)
-        .is("deleted_at", null)
-        .select("id")
-        .single();
-      if (error) throw Error("Publish failed");
-      revalidatePath("/dashboard/pages");
-    }
-  }
   if (page.workspace === "direct") {
     const target = redirectLinks?.[0];
     return <div className="mx-auto max-w-xl space-y-5">
@@ -413,7 +416,10 @@ export default async function PageDetailsPage({
       pageId={pageId}
       pageNumber={page.page_number}
       library={library ?? []}
-      brand={brand} modern={!!account.brand_settings}
+      brand={brand}
+      savedProfile={{ logo, cover, name, category, tagline, bio }}
+      profileAllowed={allowed}
+      modern={!!account.brand_settings}
       
       initialLayout={design}
       freezeLegacy={freezeLegacy}

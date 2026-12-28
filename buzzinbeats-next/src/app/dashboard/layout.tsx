@@ -1,4 +1,3 @@
-import { canUseModule } from "@/lib/data/modules";
 import { customerFeatures } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
@@ -41,7 +40,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <DashboardSidebar
         flags={await customerFeatures()}
         user={{
-          workspace: user.last_workspace === "store" && await canUseModule("store") ? "store" : "links",
           name: user.name,
           email: user.email,
           avatarUrl,

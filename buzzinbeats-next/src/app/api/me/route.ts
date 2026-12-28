@@ -11,5 +11,5 @@ export async function GET() {
   } catch {
     // Other consumers of this endpoint can still load account information.
   }
-  return NextResponse.json({ publicUsername, studio:!!process.env.STUDIO_PROVIDER_URL?.startsWith("https://") && !!process.env.STUDIO_PROVIDER_TOKEN, workspace: user.last_workspace, id: user.id, name: user.name, email: user.email });
+  return NextResponse.json({ publicUsername, studio:!!process.env.STUDIO_PROVIDER_URL?.startsWith("https://") && !!process.env.STUDIO_PROVIDER_TOKEN, workspace: "links", id: user.id, name: user.name, email: user.email });
 }

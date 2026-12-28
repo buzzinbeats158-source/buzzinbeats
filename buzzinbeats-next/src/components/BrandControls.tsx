@@ -14,12 +14,14 @@ import {
 } from "@/lib/public-page/social-platforms";
 export function BrandControls({
   brand,
+  profileAllowed,
   design,
   kind,
   update,
   manage,
 }: {
   brand: Brand;
+  profileAllowed: boolean;
   design: Design;
   kind?: number;
   update: (p: Partial<Design>) => void;
@@ -62,7 +64,9 @@ export function BrandControls({
             />
           ) : (
             <small className="text-slate-500">
-              {brand.hidden.includes(k) ? "Hidden globally" : "Not configured"}
+              {!brand.enabled ? "Branding disabled" : brand.hidden.includes(k) ? "Hidden globally"
+                : !profileAllowed && ["logo", "cover", "name", "category", "tagline", "bio"].includes(k)
+                  ? "Unavailable on this plan" : "Not configured"}
             </small>
           )}
         </label>

@@ -74,6 +74,8 @@ export default function PageContentManager({
   createDigitalProduct,
   updateDigitalProduct,
   brand,
+  profileAllowed,
+  savedProfile,
   modern,
 }: {
   inventory?: Listing[];
@@ -113,6 +115,8 @@ export default function PageContentManager({
   createDigitalProduct: (formData: FormData) => Promise<void>;
   updateDigitalProduct: (formData: FormData) => Promise<void>;
   brand: Brand;
+  profileAllowed: boolean;
+  savedProfile: Pick<Brand, "logo" | "cover" | "name" | "category" | "tagline" | "bio">;
   modern: boolean;
 }) {
   const [studio,setStudio]=useState(studioReady && startStudio);
@@ -129,6 +133,12 @@ export default function PageContentManager({
   const [quick, setQuick] = useState(redesigned || (!!workspace && initialLayout.blocks.every(b => b.kind < 3)));
   const groups = [products, redirectLinks, digitalProducts];
   const router = useRouter();
+  useEffect(() => {
+    // Branding can be edited in a separate tab.
+    const refreshBrand = () => router.refresh();
+    window.addEventListener("focus", refreshBrand);
+    return () => window.removeEventListener("focus", refreshBrand);
+  }, [router]);
   const [design, setDesign] = useState(initialLayout);
   const activeDesign=useRef(design);
   useEffect(()=>{activeDesign.current=design},[design]);
@@ -373,7 +383,7 @@ export default function PageContentManager({
       }
     }
     return (
-      <BrandControls brand={brand} design={design} kind={kind}
+      <BrandControls profileAllowed={profileAllowed} brand={brand} design={design} kind={kind}
         update={change} manage={manage} />
     );
   }
@@ -1070,8 +1080,18 @@ export default function PageContentManager({
       profile: <div className="qe-fields">
         {field("Page heading", design.title, title => change({ title }), 50)}
         {field("Page description", design.description, description => change({ description }), 150, true)}
-        {!brand.logo && <p className="text-slate-600">No profile image has been uploaded.</p>}
-        {!brand.social.length && <p className="text-slate-600">No social links are configured.</p>}
+        {Object.values(savedProfile).some(Boolean) && (
+          <section className="grid gap-2 rounded-lg border border-slate-200 p-3">
+            <h3 className="font-bold">Saved profile</h3>
+            {savedProfile.cover && <img src={savedProfile.cover} alt="Saved cover" className="aspect-[3/1] w-full rounded object-cover" />}
+            {savedProfile.logo && <img src={savedProfile.logo} alt="Saved logo" className="size-14 rounded-full object-cover" />}
+            {savedProfile.name && <strong>{savedProfile.name}</strong>}
+            {savedProfile.category && <p>{savedProfile.category}</p>}
+            {savedProfile.tagline && <p>{savedProfile.tagline}</p>}
+            {savedProfile.bio && <p className="whitespace-pre-wrap">{savedProfile.bio}</p>}
+            {!profileAllowed && <p>Your plan limits public profile display. Your saved details are still available here.</p>}
+          </section>
+        )}
         <label><input type="checkbox" checked={design.branding} onChange={event => change({ branding: event.target.checked })} /> Show branding</label>
         {design.branding && brandingPanel()}
         <Link className="qe-button border border-slate-200" href="/profile/branding" target="_blank" rel="noopener">Edit saved branding ↗</Link>

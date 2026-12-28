@@ -127,14 +127,14 @@ export function readBrand(u: Owner, links: Link[]): Brand {
   return {
     ...extra,
     revision: u.updated_at ?? undefined,
-    cover: extra.cover ?? publicStorageUrl(u.banner_path) ?? "",
+    cover: publicStorageUrl(extra.cover ?? u.banner_path) ?? "",
     enabled: u.public_branding_enabled ?? false,
     hidden: Array.isArray(extra.hidden) ? extra.hidden : [],
-    name: u.business_title || "",
-    category: u.category || "",
-    bio: u.bio || "",
+    name: u.business_title ?? extra.name ?? "",
+    category: u.category ?? extra.category ?? "",
+    bio: u.bio ?? extra.bio ?? "",
     logo:
-      extra.logo ?? publicStorageUrl(u.logo_enabled ? u.logo_path : null) ?? "",
+      publicStorageUrl(extra.logo ?? (u.logo_enabled ? u.logo_path : null)) ?? "",
     email: u.contact_email || "",
     phone: u.contact_phone
       ? [u.contact_phone_code, u.contact_phone].filter(Boolean).join(" ")

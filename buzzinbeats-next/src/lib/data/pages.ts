@@ -146,9 +146,8 @@ export async function activateAllPagesAction() {
     .order("id", { ascending: false });
 
   if (listError) throw Error("Could not check available pages.");
-  const store=user.last_workspace==="store";
   const slots=Math.max(0,limit-pages.filter(p=>p.status==="active").length);
-  const candidates=pages.filter(p=>p.status!=="active" && (p.workspace==="store")===store).slice(0,slots);
+  const candidates=pages.filter(p=>p.status!=="active" && p.workspace!=="store").slice(0,slots);
   if(candidates.length){
     const {error}=await supabase.from("pages").update({status:"active",updated_at:new Date().toISOString()})
       .eq("user_id",user.id).in("id",candidates.map(p=>p.id));
@@ -169,7 +168,7 @@ export async function deactivateAllPagesAction() {
   const { error } = await supabase
     .from("pages")
     .update({ status: "inactive", updated_at: new Date().toISOString() })
-    .or(user.last_workspace==="store"?"workspace.eq.store":"workspace.is.null,workspace.neq.store")
+    .or("workspace.is.null,workspace.neq.store")
     .eq("user_id", user.id)
     .is("deleted_at", null);
 

@@ -96,7 +96,7 @@ const SLIDES = [
       </>
     ),
     body: "Instagram limits you to 2 links. TikTok blocks links entirely. YouTube buries them in descriptions. Your QR code works on all of them — without asking permission.",
-    cta: "Get my free QR store",
+    cta: "Get my free QR code",
     anim: (
       <div className="hero-anim-1 relative h-[340px] w-[340px] md:h-[460px] md:w-[460px]">
         <div className="absolute inset-0 z-10 flex items-center justify-center">
@@ -195,7 +195,7 @@ const SLIDES = [
     eyebrow: "One Link Forever",
     heading: (
       <>
-        Build Your Store Once.
+        Build Your Link Page Once.
         <br />
         Share It Everywhere.
         <br />
@@ -203,7 +203,7 @@ const SLIDES = [
       </>
     ),
     body: "One landing page. One link. One QR code. Works on every platform, in every video, across every piece of content you have ever made.",
-    cta: "Build my store now",
+    cta: "Build my link page now",
     anim: (
       <div className="hero-anim-3 relative h-[340px] w-[340px] md:h-[460px] md:w-[460px]">
         <div className="absolute inset-0 z-10 flex items-center justify-center">
@@ -269,7 +269,7 @@ const SLIDES = [
         <span className="text-primary">Start Showing a QR Code.</span>
       </>
     ),
-    body: "The moment they're watching is the highest-intent moment they'll ever have. Don't send them on a 6-step journey to find your link. Put the store in the frame.",
+    body: "The moment they're watching is the highest-intent moment they'll ever have. Don't send them on a 6-step journey to find your link. Put your QR code in the frame.",
     cta: "Show my QR code in every video",
     anim: (
       <div className="hero-anim-4 flex items-center gap-8 md:gap-12">

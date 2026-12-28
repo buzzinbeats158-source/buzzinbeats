@@ -1,4 +1,3 @@
-import Modules from "@/components/Modules";
 import Link from "next/link";
 import HeroCarousel from "@/components/HeroCarousel";
 import CreatorMarquee from "@/components/CreatorMarquee";
@@ -382,7 +381,6 @@ export default function HomePage() {
       `}</style>
 
       {/* SECTION 1 — HERO CAROUSEL */}
-      <Modules />
       <HeroCarousel />
 
       {/* SECTION 2 — SCROLLING CREATOR CARDS */}
@@ -798,7 +796,7 @@ export default function HomePage() {
             <h2 className="font-display mb-4 text-3xl font-extrabold md:text-4xl">
               Launch in <span className="text-primary">Under 5 Minutes</span>
             </h2>
-            <p className="text-lg text-slate-600">From zero to live store in under 2 minutes</p>
+            <p className="text-lg text-slate-600">From zero to a live link page in under 2 minutes</p>
           </div>
           <div className="grid grid-cols-1 gap-x-12 gap-y-14 md:grid-cols-3">
             {HOW_IT_WORKS.map((step, i) => (
@@ -928,7 +926,7 @@ export default function HomePage() {
                 href="/register"
                 className="rounded-xl bg-primary px-12 py-5 text-center font-bold text-white shadow-lg transition-all hover:-translate-y-1 hover:shadow-primary/40"
               >
-                Create my free store →
+                Create my free link page →
               </Link>
               <Link
                 href="/register"
