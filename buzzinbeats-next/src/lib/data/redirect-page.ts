@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getItemInfo } from "@/lib/amazon";
+import { amazonGuide } from "@/lib/amazon-guide";
+import { connect } from "@/lib/amazon";
 
 const BASE = "/manage-56buzzinbeats-qr-master-admin-page/redirect";
 
@@ -27,7 +28,7 @@ const DEFAULT_SETTINGS = {
 
 export async function getOrCreateRedirectPageSettings() {
   const supabase = createAdminClient();
-  const { data: existing } = await supabase.from("redirect_page_settings").select("*").limit(1).maybeSingle();
+  const { data: existing } = await supabase.from("redirect_page_settings").select("*").order("id").limit(1).maybeSingle();
   if (existing) return existing;
 
   const { data: created, error } = await supabase.from("redirect_page_settings").insert(DEFAULT_SETTINGS).select("*").single();
@@ -41,11 +42,15 @@ export async function updateRedirectPageSettingsAction(formData: FormData) {
 
   const settings = await getOrCreateRedirectPageSettings();
 
+  const guide = String(formData.get("amazon_guide_url") ?? "").trim();
+  if (guide && !amazonGuide(guide)) throw new Error("Enter a valid HTTPS YouTube video link or clear the guide field.");
+
   const strip = (v: FormDataEntryValue | null) => String(v ?? "").replace(/<[^>]*>/g, "");
 
   const { error } = await supabase
     .from("redirect_page_settings")
     .update({
+      amazon_guide_url: guide || null,
       page_title: strip(formData.get("page_title")),
       hero_title: strip(formData.get("hero_title")),
       hero_subtitle: strip(formData.get("hero_subtitle")),
@@ -65,6 +70,7 @@ export async function updateRedirectPageSettingsAction(formData: FormData) {
     .eq("id", settings.id);
   if (error) throw new Error(error.message);
 
+  revalidatePath("/dashboard/settings");
   revalidatePath(BASE);
 }
 
@@ -86,8 +92,9 @@ export async function autoAddRedirectProductsAction(asins: string[], section: "t
   const admin = await requireAdmin();
   const supabase = createAdminClient();
 
-  if (!admin.amazon_store_id) {
-    throw new Error("Amazon Partner Tag (Store ID) is not configured on your admin account. Please set it above first.");
+  const getItemInfo=await connect(admin.id,10);
+  if (!getItemInfo) {
+    throw new Error("Connect Amazon in account settings.");
   }
 
   const cleaned = Array.from(new Set(asins.map((a) => a.trim().toUpperCase()).filter(Boolean))).slice(0, 10);
@@ -110,7 +117,7 @@ export async function autoAddRedirectProductsAction(asins: string[], section: "t
   const failed: string[] = [];
 
   for (const asin of valid) {
-    const { data: info, error: amazonError } = await getItemInfo(asin, admin.amazon_store_id);
+    const { data: info, error: amazonError } = await getItemInfo(asin);
     if (!info) {
       failed.push(`${asin}${amazonError ? ` (${amazonError})` : ""}`);
       continue;
@@ -120,7 +127,7 @@ export async function autoAddRedirectProductsAction(asins: string[], section: "t
       amazon_asin: asin,
       title: (info.title || "Amazon Product").slice(0, 500),
       image_url: info.image,
-      product_url: `https://www.amazon.in/dp/${asin}?tag=${admin.amazon_store_id}`,
+      product_url: info.destination,
       price: info.price,
       sort_order: nextSortOrder++,
       is_active: true,

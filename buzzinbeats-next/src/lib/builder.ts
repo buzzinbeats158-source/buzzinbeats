@@ -121,7 +121,7 @@ export function validate(d: Design) {
       if (
         key === "ids" &&
         Array.isArray(value) &&
-        value.every((id) => Number.isSafeInteger(id) && id > 0)
+        value.every((id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0)
       )
         continue;
       if (

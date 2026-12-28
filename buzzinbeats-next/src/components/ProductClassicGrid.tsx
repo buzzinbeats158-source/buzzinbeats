@@ -10,6 +10,7 @@ type Product = {
   show_price: boolean | null;
   starting_price: number | string | null;
   currency_symbol: string | null;
+  action_text?: string | null;
   store_platform: unknown;
   link: unknown;
 };
@@ -93,7 +94,7 @@ export default function ProductClassicGrid({
                         className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-base font-bold shadow-md transition-all hover:brightness-110"
                       >
                         <span className="material-symbols-outlined text-xl">shopping_cart</span>
-                         {buttonLabel||"Buy on"} {storeName}
+                         {product.action_text || [buttonLabel || "Buy on", storeName].join(" ")}
                       </a>
                     );
                   })}

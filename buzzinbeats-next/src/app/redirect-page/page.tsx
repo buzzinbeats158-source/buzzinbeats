@@ -50,7 +50,7 @@ function productHref(id: number, fallbackUrl: string) {
 
 export async function generateMetadata(): Promise<Metadata> {
   const supabase = createAdminClient();
-  const { data: settings } = await supabase.from("redirect_page_settings").select("page_title, hero_subtitle").limit(1).maybeSingle();
+  const { data: settings } = await supabase.from("redirect_page_settings").select("page_title, hero_subtitle").order("id").limit(1).maybeSingle();
   return {
     title: `${settings?.page_title ?? "Page Unavailable"} | BuzzinBeats`,
     description: settings?.hero_subtitle ?? "This page is currently unavailable.",
@@ -59,7 +59,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RedirectPage() {
   const supabase = createAdminClient();
-  const { data: settings } = await supabase.from("redirect_page_settings").select("*").limit(1).maybeSingle();
+  const { data: settings } = await supabase.from("redirect_page_settings").select("*").order("id").limit(1).maybeSingle();
 
   const [{ data: trendingRaw }, { data: flashRaw }] = await Promise.all([
     supabase.from("redirect_page_products").select("*").eq("is_active", true).eq("section", "trending").order("sort_order").order("id"),

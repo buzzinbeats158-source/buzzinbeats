@@ -1,31 +1,19 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+import { amazonGuide } from "@/lib/amazon-guide";
+import AmazonSettings from "./AmazonSettings";
 import { customerFeatures } from "@/lib/data/features";
-import { requireFeature } from "@/lib/data/features";
+
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
-import { revalidatePath } from "next/cache";
 
-async function updateAmazonStoreIdAction(formData: FormData) {
-  "use server";
-  await requireFeature("amazon");
-  const supabase = await createClient();
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
-  if (!authUser) throw new Error("Not authenticated");
-
-  const amazonStoreId = String(formData.get("amazon_store_id") ?? "").trim();
-  const { error } = await supabase
-    .from("users")
-    .update({ amazon_store_id: amazonStoreId || null, updated_at: new Date().toISOString() })
-    .eq("auth_user_id", authUser.id);
-  if (error) throw new Error(error.message);
-  revalidatePath("/dashboard/settings");
-}
 
 export default async function GeneralSettingsPage() {
   const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();
+  const { data: redirect } = flags.amazon
+    ? await createAdminClient().from("redirect_page_settings").select("amazon_guide_url").order("id").limit(1).maybeSingle()
+    : { data: null };
   const { data: deletedPages } = await supabase
     .from("pages")
     .select("id, title, deleted_at")
@@ -66,27 +54,7 @@ export default async function GeneralSettingsPage() {
         </div>
       </section>}
 
-      {user!.last_workspace !== "store" && flags.amazon && <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="material-symbols-outlined text-[#FF9900]">shopping_cart</span>
-          <div>
-            <h2 className="text-xl font-bold">Amazon Affiliate Setup</h2>
-            <p className="text-sm text-slate-500">Enter an Amazon India Associates tracking ID (Partner Tag) from the same Associates account linked to the Creators API credentials.</p>
-          </div>
-        </div>
-        <form action={updateAmazonStoreIdAction} className="flex gap-3">
-          <input
-            name="amazon_store_id"
-            defaultValue={user!.amazon_store_id ?? ""}
-            placeholder="e.g. yourname-21"
-            className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
-          />
-          <button type="submit" className="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-primary/90">
-            Save
-          </button>
-        </form>
-      </section>}
-
+      {flags.amazon && <AmazonSettings guide={amazonGuide(redirect?.amazon_guide_url)} />}
       {flags.pages && deletedPages && deletedPages.length > 0 && (
         <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
           <h2 className="mb-4 text-xl font-bold">Deleted Pages</h2>

@@ -107,7 +107,7 @@ export default async function PageDetailsPage({
     ? await supabase
         .from("products")
         .select(
-          "id,title,description,starting_price,show_price,primary_country_id,image_path,link,store_platform",
+          "id,title,description,starting_price,show_price,primary_country_id,image_path,link,action_text,store_platform",
         )
         .eq("user_id", user.id)
         .neq("page_id", pageId)
@@ -274,7 +274,7 @@ export default async function PageDetailsPage({
           .from(table)
           .select(
             [
-              "id,title,description,image_path,show_price,starting_price,currency_symbol,store_platform,link",
+              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link",
               "id,title,description,image_path,button_text,open_in_new_tab,destination_url",
               "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
             ][i],
@@ -378,7 +378,7 @@ export default async function PageDetailsPage({
       initialLayout={design}
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}
-      hasAmazonStoreId={!!user!.amazon_store_id}
+
       countries={countries ?? []}
       userStores={flags.store ? (userStores ?? []) : []}
       defaultShowPrice={user!.show_price_pref ?? true}

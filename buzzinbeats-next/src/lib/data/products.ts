@@ -120,15 +120,17 @@ export async function createProductAction(formData: FormData) {
 
   if (error) throw new Error(error.message);
 
-  await supabase
+  const { error: detailsError } = await supabase
     .from("products")
     .update({
+      action_text: String(formData.get("action_text") ?? "").trim().slice(0, 50) || null,
       store_platform: JSON.stringify(platforms),
       show_price: showPrice,
       primary_country_id: primaryCountryId,
       primary_country_name: primaryCountryName,
     })
     .eq("id", product.id);
+  if (detailsError) throw new Error("Product created. Edit it to retry saving button and store details.");
 
   revalidatePath("/dashboard/products");
   return product;
@@ -170,6 +172,7 @@ export async function updateProductAction(formData: FormData) {
     primary_country_id: primaryCountryId,
     primary_country_name: primaryCountryName,
     link: JSON.stringify(links),
+    action_text: String(formData.get("action_text") ?? "").trim().slice(0, 50) || null,
     store_platform: JSON.stringify(platforms),
     updated_at: new Date().toISOString(),
   };

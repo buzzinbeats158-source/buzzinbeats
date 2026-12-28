@@ -19,6 +19,7 @@ type Product = {
   primary_country_id: number | null;
   image_path: string | null;
   link: string;
+  action_text?: string | null;
   store_platform: string | null;
 };
 
@@ -129,8 +130,14 @@ export default function ProductForm({
         />
       </div>
 
+      <label className="block text-sm font-medium text-slate-700">
+        Button text (optional)
+        <input name="action_text" maxLength={50} defaultValue={editing?.action_text ?? ""}
+          placeholder="Buy on Amazon" className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2" />
+      </label>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-slate-700">Store Links</label>
+        <p className="text-xs text-slate-500">Paste the full affiliate URL or short link, including your tracking parameters. Use only images you have permission to share.</p>
         {rows.map((row, i) => (
           <div key={i} className="flex flex-wrap items-start gap-2">
             <select
@@ -207,7 +214,7 @@ export default function ProductForm({
       <details open={!!editing} className="space-y-2">
         <summary className="cursor-pointer font-bold text-primary">Additional Details</summary>
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">Description and product highlights</label>
           <RichTextEditor
             name="description"
             defaultValue={editing?.description ?? ""}

@@ -48,7 +48,7 @@ export default function PageContentManager({
   pageId,
   pageNumber,
 
-  hasAmazonStoreId,
+
   countries,
   userStores,
   defaultShowPrice,
@@ -86,7 +86,7 @@ export default function PageContentManager({
   pageId: number;
   pageNumber: string;
 
-  hasAmazonStoreId: boolean;
+
   countries: AnyRow[];
   userStores: AnyRow[];
   defaultShowPrice: boolean;
@@ -626,16 +626,16 @@ export default function PageContentManager({
                             ? [
                                 [
                                   "download",
-                                  "Import from Amazon",
-                                  "Use an ASIN or product URL",
+                                  "Import Using ASIN",
+                                  "Fetch product details using your own Amazon Creators API connection",
                                   "amazon",
                                 ],
                               ]
                             : []),
                           [
                             "add_box",
-                            "Add manually",
-                            "Enter details and store links",
+                            flags.amazon ? "Paste Affiliate Link" : "Add manually",
+                            "Enter product details and links manually. No API connection required.",
                             "form",
                           ],
                           [
@@ -726,6 +726,7 @@ export default function PageContentManager({
                                     source_id: id,
                                     title: row.title,
                                     description: row.description,
+                                    action_text: row.action_text,
                                     starting_price: row.starting_price,
                                     show_price: row.show_price ? "on" : "",
                                     primary_country_id: row.primary_country_id,
@@ -783,7 +784,7 @@ export default function PageContentManager({
                   <AsinImportForm
                     beforeImport={freezeLegacy}
                     pageId={pageId}
-                    hasStoreId={hasAmazonStoreId}
+                    manual={()=>setPanel("form")}
                   />
                 )}
                 {panel === "form" && (
