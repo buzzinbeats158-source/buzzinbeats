@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 type Listing = { id:number; page_id:number|null; user_id:number };
 type Snapshot = {id:number; link?:string; destination_url?:string; price?:string|number; currency_code?:string};
 
-// Legacy pages have no snapshot. Once a design exists, absent records are private.
+// Legacy pages keep live listings until the owner starts editing a draft.
 export async function publishedListing(db: ReturnType<typeof createAdminClient>, item:Listing, type:0|1|2): Promise<Snapshot|null>{
   if(type===2 && !await canUseModule("store")) return null;
   if(!item.page_id)return type===2 ? null : item;
@@ -13,6 +13,7 @@ export async function publishedListing(db: ReturnType<typeof createAdminClient>,
     .eq("status","active").is("deleted_at",null).maybeSingle();
   const layout=page?.content_layout;
   if(!page||layout?.hidden?.includes(type+"-"+item.id))return null;
-  if(!layout?.design)return item;
-  return layout.records?.[type]?.find((row:Snapshot)=>String(row.id)===String(item.id))??null;
+  if(!layout?.design && !layout?.legacyRecords)return item;
+  const records = layout.design ? layout.records : layout.legacyRecords;
+  return records?.[type]?.find((row:Snapshot)=>String(row.id)===String(item.id))??null;
 }

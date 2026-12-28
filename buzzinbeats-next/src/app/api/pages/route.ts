@@ -1,3 +1,4 @@
+import { creationUsername } from "@/lib/data/page-address";
 import { createPageAction } from "@/lib/data/pages";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -7,10 +8,16 @@ export async function GET(request: Request) {
   if (!user) return new Response(null, { status: 401 });
   const slug = new URL(request.url).searchParams.get("slug");
   if (!slug || slug.length > 100 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return Response.json({ available: false });
+  let username: string;
+  try {
+    username = await creationUsername(user);
+  } catch {
+    return Response.json({ message: "Availability check failed" }, { status: 503 });
+  }
   const { data, error } = await createAdminClient()
     .from("page_addresses")
     .select("slug")
-    .eq("public_username", user.name)
+    .eq("public_username", username)
     .eq("slug", slug)
     .maybeSingle();
   if (error) return Response.json({ message: "Availability check failed" }, { status: 503 });

@@ -22,9 +22,10 @@ type Product = {
  */
 export default function ProductClassicGrid({
   products,
-  renderActions,buttonLabel,
+  renderActions,buttonLabel,showcaseLayout,
 }: {
   products: Product[];buttonLabel?:string;
+  showcaseLayout?: import("@/lib/builder").ShowcaseLayout;
   /** Optional per-card corner overlay (edit/delete) — the dashboard preview passes this; the public page never does. */
   renderActions?: (product: Product) => React.ReactNode;
 }) {
@@ -36,7 +37,7 @@ export default function ProductClassicGrid({
     { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[colCount] ?? "lg:grid-cols-4";
 
   return (
-    <div className="mx-auto w-full" style={maxStyle}>
+    <div className="mx-auto w-full" style={showcaseLayout ? undefined : maxStyle}>
       <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 lg:gap-8 ${gridColsClass}`}>
         {products.map((product) => {
           const platforms = parseStringArray(product.store_platform);
@@ -48,10 +49,11 @@ export default function ProductClassicGrid({
           return (
             <div
               key={product.id}
-              className="group relative flex h-full flex-col rounded-[2rem] border border-primary/5 bg-white p-4 shadow-lg transition-all hover:-translate-y-2 hover:shadow-primary/20"
+              data-showcase={showcaseLayout}
+              className={showcaseLayout ? "showcase-card" : "group relative flex h-full flex-col rounded-[2rem] border border-primary/5 bg-white p-4 shadow-lg transition-all hover:-translate-y-2 hover:shadow-primary/20"}
             >
               {renderActions && <div className="absolute right-3 top-3 z-10 flex items-center gap-1">{renderActions(product)}</div>}
-              <div className="relative mb-6 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-50 p-4">
+              <div className="showcase-image relative mb-6 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-50 p-4">
                 {imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -65,11 +67,11 @@ export default function ProductClassicGrid({
                   </div>
                 )}
               </div>
-              <div className="flex flex-grow flex-col px-2 text-center">
+              <div className="showcase-details flex flex-grow flex-col px-2 text-center">
                 <h3 className="mb-2 text-xl font-bold text-slate-900">{product.title}</h3>
                 {descriptionHtml && (
                   <div
-                    className="rt-content mb-4 line-clamp-3 flex-grow text-sm leading-snug text-slate-500"
+                    className="showcase-description rt-content mb-4 line-clamp-3 flex-grow text-sm leading-snug text-slate-500"
                     dangerouslySetInnerHTML={{ __html: descriptionHtml }}
                   />
                 )}
@@ -79,7 +81,7 @@ export default function ProductClassicGrid({
                     {price.toFixed(2)}
                   </div>
                 )}
-                <div className="flex flex-col gap-2">
+                <div className="showcase-links flex flex-col gap-2">
                   {links.map((url, i) => {
                     if (!url) return null;
                     const storeName = platforms[i] || "Store";

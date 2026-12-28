@@ -175,7 +175,7 @@ export default async function PublicPage({ params }: Props) {
         {!modern&&<ContactSection owner={owner} landingSections={landingSections} />}
 
         <div className="mb-32 space-y-20">
-          {page.content_layout ? (
+          {page.content_layout?.mode ? (
             <div className="grid grid-cols-2 gap-4">
               {arrange(
                 [products, redirectLinks, digitalProducts],

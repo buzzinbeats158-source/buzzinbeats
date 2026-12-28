@@ -22,6 +22,7 @@ export async function createRedirectLinkAction(formData: FormData) {
   const imageFile = formData.get("image") as File | null;
   const iconName = String(formData.get("icon_name") ?? "open_in_new");
   const visualType = formData.get("visual_type") === "image" ? "image" : "icon";
+  const sourceId = Number(formData.get("source_id"));
 
   listingUrl(destinationUrl);
   if (!title || !destinationUrl) throw new Error("Title and destination URL are required");
@@ -33,6 +34,16 @@ export async function createRedirectLinkAction(formData: FormData) {
     const webpBuffer = await resizeToWebp(Buffer.from(await imageFile.arrayBuffer()), 1280, 800);
     imagePath = `redirect-links/${crypto.randomUUID()}.webp`;
     await uploadPublicObject(imagePath, webpBuffer, "image/webp");
+  } else if (visualType === "image" && sourceId) {
+    const { data: source, error } = await supabase
+      .from("redirect_links")
+      .select("image_path")
+      .eq("id", sourceId)
+      .eq("user_id", user.id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (error || !source) throw new Error("Could not find the original link.");
+    imagePath = source.image_path;
   }
 
   const { data: link, error } = await supabase.rpc("create_redirect_link", {

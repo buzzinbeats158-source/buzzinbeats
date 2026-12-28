@@ -5,6 +5,7 @@ import { useState } from "react";
 import { publicStorageUrl } from "@/lib/storage";
 import ImageCropField from "@/components/ImageCropField";
 import RichTextEditor from "@/components/RichTextEditor";
+import { parseStringArray } from "@/lib/public-page/store-configs";
 
 type Country = { id: number; name: string; code: string; currency_code: string | null; currency_symbol: string | null };
 type StoreOption = { name: string };
@@ -25,18 +26,9 @@ type Product = {
 
 const DEFAULT_PLATFORMS = ["Shopify", "Amazon", "Flipkart", "Meesho", "Myntra", "Etsy", "Walmart", "eBay", "Ajio"];
 
-function parseJsonArray(value: string | null | undefined): string[] {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export default function ProductForm({
   pageId,
+  compact = false,
   countries,
   userStores,
   defaultShowPrice,
@@ -46,6 +38,7 @@ export default function ProductForm({
   updateAction,
 }: {
   pageId: number;
+  compact?: boolean;
   countries: Country[];
   userStores: StoreOption[];
   defaultShowPrice: boolean;
@@ -55,8 +48,8 @@ export default function ProductForm({
   updateAction: (formData: FormData) => Promise<void>;
 }) {
   const india = countries.find((c) => c.code === "IN") ?? countries[0];
-  const editingLinks = editing ? parseJsonArray(editing.link) : [];
-  const editingPlatforms = editing ? parseJsonArray(editing.store_platform) : [];
+  const editingLinks = editing ? parseStringArray(editing.link) : [];
+  const editingPlatforms = editing ? parseStringArray(editing.store_platform) : [];
 
   const [title, setTitle] = useState(editing?.title ?? "");
   const [countryId, setCountryId] = useState(editing?.primary_country_id ?? india?.id ?? 0);
@@ -70,7 +63,7 @@ export default function ProductForm({
   const [resetCount, setResetCount] = useState(0);
 
   const selectedCountry = countries.find((c) => c.id === countryId);
-  const storeOptions = [...DEFAULT_PLATFORMS, ...userStores.map((s) => s.name)];
+  const storeOptions = [...new Set([...DEFAULT_PLATFORMS, ...userStores.map((s) => s.name), ...editingPlatforms])];
 
   function updateRow(i: number, field: "platform" | "link", value: string) {
     setRows((r) => r.map((row, idx) => (idx === i ? { ...row, [field]: value } : row)));
@@ -112,8 +105,17 @@ export default function ProductForm({
     <form
       key={editing?.id ?? `new-${resetCount}`}
       onSubmit={handleSubmit}
-      className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+      className={compact ? "flex min-w-0 flex-col gap-4" : "mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"}
     >
+      {compact && (
+      <ImageCropField
+        name="image"
+        label="Product Image"
+        aspectRatio={1}
+        existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
+        required={!editing?.id && !editing?.sourceId}
+      />
+      )}
       <div>
         <div className="mb-1 flex items-center justify-between">
           <label className="block text-sm font-medium text-slate-700">Product Title</label>
@@ -121,6 +123,7 @@ export default function ProductForm({
         </div>
         <input
           name="title"
+          aria-label="Product title"
           value={title}
           onChange={(e) => setTitle(e.target.value.slice(0, 50))}
           maxLength={50}
@@ -133,7 +136,7 @@ export default function ProductForm({
       <label className="block text-sm font-medium text-slate-700">
         Button text (optional)
         <input name="action_text" maxLength={50} defaultValue={editing?.action_text ?? ""}
-          placeholder="Buy on Amazon" className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2" />
+          placeholder={rows[0]?.platform ? "Buy on " + rows[0].platform : "View Product"} className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2" />
       </label>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-slate-700">Store Links</label>
@@ -142,6 +145,7 @@ export default function ProductForm({
           <div key={i} className="flex flex-wrap items-start gap-2">
             <select
               name="store_platform[]"
+              aria-label={`Store ${i + 1}`}
               value={row.platform}
               onChange={(e) => updateRow(i, "platform", e.target.value)}
               required
@@ -156,6 +160,7 @@ export default function ProductForm({
             <div className="flex min-w-36 flex-1 gap-2">
               <input
                 name="product_link[]"
+                aria-label={`Affiliate URL ${i + 1}`}
                 type="url"
                 value={row.link}
                 onChange={(e) => updateRow(i, "link", e.target.value)}
@@ -180,10 +185,11 @@ export default function ProductForm({
           onClick={() => setRows((r) => [...r, { platform: DEFAULT_PLATFORMS[0], link: "" }])}
           className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
         >
-          <span className="material-symbols-outlined text-sm">add_circle</span> Add Another Link
+          <span className="material-symbols-outlined text-sm">add_circle</span> Add Another Store Link
         </button>
       </div>
 
+      {!compact && (
       <ImageCropField
         name="image"
         label="Product Image"
@@ -191,6 +197,7 @@ export default function ProductForm({
         existingImageUrl={editing?.image_path ? publicStorageUrl(editing.image_path) : null}
         required={!editing?.id && !editing?.sourceId}
       />
+      )}
 
       <div className="w-full flex-1">
         <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -202,6 +209,7 @@ export default function ProductForm({
           </span>
           <input
             name="starting_price"
+            aria-label="Starting price"
             type="number"
             min="0"
             step="0.01"
@@ -211,7 +219,7 @@ export default function ProductForm({
           />
         </div>
       </div>
-      <details open={!!editing} className="space-y-2">
+      <details open={!!editing && !compact} className="space-y-2">
         <summary className="cursor-pointer font-bold text-primary">Additional Details</summary>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Description and product highlights</label>

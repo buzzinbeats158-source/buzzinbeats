@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { togglePublishAction } from "@/lib/data/pages";
 
-export default function PagePublicationButton({ pageId, isPublished }: { pageId: number; isPublished: boolean }) {
+export default function PagePublicationButton({ pageId, isPublished, onChange }: { pageId: number; isPublished: boolean; onChange?: (value: boolean) => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -14,6 +14,7 @@ export default function PagePublicationButton({ pageId, isPublished }: { pageId:
     startTransition(async () => {
       try {
         await togglePublishAction(pageId, !isPublished);
+        onChange?.(!isPublished);
         router.refresh();
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not change publication. Please try again.");

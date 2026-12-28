@@ -23,6 +23,7 @@ type Digital = React.ComponentProps<
   typeof DigitalProductSection
 >["items"][number];
 type Row = Product | Redirect | Digital;
+type RowWrapper = (block: Block, ref: string, node: React.ReactNode) => React.ReactNode;
 function safe(url = "") {
   try {
     const parsed = new URL(url);
@@ -35,8 +36,12 @@ function Content({
   b,
   rows,
   socialLinks,
+  design,
+  wrapRow,
 }: {
   b: Block;
+  design: Design;
+  wrapRow?: RowWrapper;
   rows: Row[];
   socialLinks: SocialLinkRow[];
 }) {
@@ -134,7 +139,8 @@ function Content({
               : "grid gap-3")
         }
       >
-        {rows.map((row) => (
+        {rows.map((row) => {
+          const card = (
           <div
             key={row.id}
             className="min-w-0 [&_h2]:hidden [&_.grid]:!grid-cols-1 [&_section]:!my-0"
@@ -142,14 +148,18 @@ function Content({
             {b.kind === 1 && "button_text" in row ? (
               <RedirectLinkSection
                 items={[b.button ? { ...row, button_text: b.button } : row]}
+                showcaseLayout={design.showcaseLinks}
               />
             ) : b.kind === 2 && "price" in row ? (
               <DigitalProductSection items={[row]} />
             ) : "store_platform" in row ? (
-              <ProductClassicGrid products={[row]} buttonLabel={b.button} />
+              <ProductClassicGrid products={[row]} buttonLabel={b.button} showcaseLayout={design.showcaseLayout} />
             ) : null}
           </div>
-        ))}
+          );
+          const ref = (b.kind === 3 ? 0 : b.kind) + "-" + row.id;
+          return wrapRow ? wrapRow(b, ref, card) : card;
+        })}
       </div>
     </>
   );
@@ -158,12 +168,14 @@ export default function BuilderView({
   d,
   groups,
   wrap,
+  wrapRow,
   children,
   brand,
   socialLinks = [],
 }: {
   d: Design;
   groups: Row[][];
+  wrapRow?: RowWrapper;
   wrap?: (id: string, node: React.ReactNode) => React.ReactNode;
   children?: React.ReactNode;
   brand?: Brand;
@@ -172,7 +184,7 @@ export default function BuilderView({
   const rows = new Map(
     groups.flatMap((g, i) => g.map((r) => [i + "-" + r.id, r] as const)),
   );
-  const frame = wrap ?? ((id, node) => <div key={id}>{node}</div>);
+  const frame = wrap ?? ((id, node) => <div key={id} className={d.showcaseLayout && d.blocks.some(b => b.id === id && b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>);
   return (
     <div
       data-theme={d.theme}
@@ -184,12 +196,14 @@ export default function BuilderView({
             ? brand.font
             : d.font,
         minHeight: "100%",
+        fontSize: d.fontSize,
         overflowWrap: "anywhere",
       }}
     >
       <main
         style={{ maxWidth: d.width, gap: d.gap }}
-        className="mx-auto grid grid-cols-1 p-5"
+        className="showcase-page mx-auto grid grid-cols-1 p-5"
+        data-product-layout={d.showcaseLayout}
       >
         {frame(
           "Header",
@@ -198,10 +212,11 @@ export default function BuilderView({
             <p className="mt-3">{d.description}</p>
           </header>,
         )}
-        {brand && <BrandStack brand={brand} design={d} />}
+        {brand && (wrap ? frame("Profile", <BrandStack brand={brand} design={d} />) : <BrandStack brand={brand} design={d} />)}
         {children}
         {d.blocks.map((b) =>
           b.hidden ||
+          (b.refs.length > 0 && b.refs.every(ref => b.hiddenRefs?.includes(ref))) ||
           ((b.kind === 7 || b.kind >= 10) &&
             d.blocks.find((x) => x.kind === b.kind && !x.hidden) !== b)
             ? null
@@ -220,9 +235,11 @@ export default function BuilderView({
                           ? "1px solid #9996"
                           : undefined,
                       padding: (b.card || d.card) === "Plain" ? 0 : 12,
-                      "--ratio": b.ratio,
+                      "--ratio": b.ratio ?? d.imageRatio,
                       "--bb": b.accent || d.accent,
-                      "--round": (b.radius ?? d.radius) + "px",
+                      "--round": (d.buttonRadius ?? b.radius ?? d.radius) + "px",
+                      "--showcase-radius": (b.radius ?? d.radius) + "px",
+                      "--showcase-shadow": (b.card || d.card) === "Shadow" ? "0 4px 16px #0002" : "none",
                     } as React.CSSProperties
                   }
                   className={
@@ -252,8 +269,11 @@ export default function BuilderView({
                   ) : (
                     <Content
                       b={b}
+                      design={d}
+                      wrapRow={wrapRow}
                       socialLinks={d.brand?.social === false ? [] : socialLinks}
                       rows={b.refs
+                        .filter(ref => !b.hiddenRefs?.includes(ref))
                         .map((k) => rows.get(k))
                         .filter((row): row is Row => !!row)}
                     />

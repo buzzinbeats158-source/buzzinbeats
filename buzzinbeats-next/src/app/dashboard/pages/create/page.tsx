@@ -62,6 +62,7 @@ export default function CreatePageScreen() {
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://buzzinbeats.com";
   const [username, setUsername] = useState("");
+  const [accountId, setAccountId] = useState<number>();
   const applied = useRef<{ color: string; logo?: File; reset: boolean; format: string }>({
     color: "#000000",
     reset: false,
@@ -100,12 +101,22 @@ export default function CreatePageScreen() {
     fetch("/api/me")
       .then((r) => r.json())
       .then((d) => {
-        setUsername(d.name ?? "");
+        if (!d.id) throw Error("Your account could not be loaded.");
+        setUsername(d.publicUsername ?? "");
+        setAccountId(d.id);
         setReady(d.studio===true);
         const purpose = d.workspace === "store" ? "store" : "links";
-        setMode(current => current || purpose);
-      }).catch(() => setMode("links"));
-  }, []);
+        let preference: string | null = null;
+        try { preference = localStorage.getItem("buzzinbeats.creation." + d.id); }
+        catch { /* Creation works without browser storage. */ }
+        const savedMode = purpose === "links" && preference === "direct" ? "direct" : purpose;
+        setRemember(preference === savedMode);
+        setMode(current => current || savedMode);
+        if (!d.publicUsername && !editId) setAlert({ type: "error", message: "Your page address could not be loaded. Refresh to retry." });
+      }).catch(() => {
+        if (!editId) setAlert({ type: "error", message: "Your account could not be loaded. Refresh to retry." });
+      });
+  }, [editId]);
 
   useEffect(() => {
     if (!editId) return;
@@ -169,6 +180,8 @@ export default function CreatePageScreen() {
       setAlert({ type: "error", message: "Use a PNG under 2 MB." });
       return;
     }
+    if (!editId && !username) return;
+    reserved.current = true;
     setSaving(true);
     setAlert(null);
 
@@ -189,7 +202,15 @@ export default function CreatePageScreen() {
       if (!data.success) throw new Error(data.message || "Something went wrong");
 
       if (!isEditMode) {
-        reserved.current = true;
+        if (accountId) {
+          try {
+            const key = "buzzinbeats.creation." + accountId;
+            if (remember) localStorage.setItem(key, mode);
+            else localStorage.removeItem(key);
+          } catch {
+            // A browser storage restriction should not stop a successful creation.
+          }
+        }
         if (mode !== "direct") {
           window.location.replace(data.redirect_url+(studio?"?studio=1":""));
           return;
@@ -212,6 +233,7 @@ export default function CreatePageScreen() {
       }
       router.push(data.redirect_url);
     } catch (e) {
+      reserved.current = false;
       setAlert({ type: "error", message: e instanceof Error ? e.message : "Something went wrong" });
     } finally {
       if (!reserved.current) setSaving(false);
@@ -272,13 +294,27 @@ export default function CreatePageScreen() {
       )}
 
       {!editId && <section className="mb-4 space-y-4 rounded-xl border border-orange-100 bg-white p-5">
-        {mode && <fieldset className="space-y-2">
-          {mode !== "store" && <label className="block"><input type="radio" name="method" checked={mode === "direct"} onChange={() => {setStudio(false);setMode("direct")}}/> Direct Redirect · Send visitors straight to a URL</label>}
-          <label className="block"><input type="radio" name="method" checked={mode !== "direct" && !studio} onChange={() => {setStudio(false);setMode(mode === "store" ? "store" : "links")}}/>
-            {mode === "store" ? " Quick Store · Products, downloads, services and courses" : " Landing Page · Add external products and affiliate links"}</label>
-          {ready && <label className="block text-slate-500"><input type="radio" name="method" checked={studio} onChange={()=>{setStudio(true);if(mode==="direct")setMode("links")}}/> {mode === "store" ? "AI Store" : "AI Showcase"} · Design a draft</label>}
+        {mode && <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className="sr-only">Page type</legend>
+          {(mode === "store"
+            ? [["store", "storefront", "Quick Store", "Showcase products, downloads, services and courses."]]
+            : [["direct", "link", "Direct Link", "Redirect visitors directly to any website or destination URL."],
+               ["links", "dashboard_customize", "Landing Page", "Showcase multiple products, affiliate links and external links on a personalized page."]]
+          ).map(([value, icon, name, description]) => (
+            <label key={value} className="relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-2xl border border-slate-200 p-4 has-checked:border-[#FF6500] has-checked:bg-[#FFF1E6] has-focus-visible:outline-2 has-focus-visible:outline-orange-600">
+              <input className="sr-only" type="radio" name="method" checked={mode === value && !studio}
+                onChange={() => { setStudio(false); setMode(value); }} />
+              <span className="material-symbols-outlined size-6 overflow-hidden text-orange-700" aria-hidden="true">{icon}</span>
+              <span className="font-bold text-slate-900">{name}</span>
+              <span className="text-sm leading-relaxed text-slate-600">{description}</span>
+              {mode === value && !studio && <span className="material-symbols-outlined absolute right-4 top-4 size-6 overflow-hidden text-orange-700" aria-hidden="true">check_circle</span>}
+            </label>
+          ))}
+          {ready && <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+            <input type="radio" name="method" checked={studio} onChange={() => { setStudio(true); if (mode === "direct") setMode("links"); }} />
+            {mode === "store" ? "AI Store" : "AI Showcase"}
+          </label>}
         </fieldset>}
-        <label className="block text-sm"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> Remember this as my default choice</label>
         {mode === "direct" && <label className="block font-bold">Destination URL
           <input className="mt-2 w-full rounded-lg border p-3 font-normal" type="url" maxLength={4096} placeholder="Paste the full destination URL" value={destination} onChange={event => {
             const value = event.target.value;
@@ -294,11 +330,11 @@ export default function CreatePageScreen() {
         </label>}
       </section>}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6">
+        <div className={editId ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label htmlFor="page-name" className="block text-sm font-medium text-slate-700">
-                {editId ? "Page name" : mode === "direct" ? "Link name" : mode === "store" ? "Store heading" : "Page heading"}
+                {editId ? "Page name" : mode === "direct" ? "Link name" : mode === "store" ? "Store heading" : "Page title"}
               </label>
               <span className="text-[10px] text-slate-400">{title.length}/50</span>
             </div>
@@ -313,12 +349,12 @@ export default function CreatePageScreen() {
                   setSlug(slugify(name));
                 }
               }}
-              placeholder="e.g. Summer Tour 2024"
+              placeholder="e.g. My favourite products"
               required
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
             />
           </div>
-          <div hidden={!editId && mode === "direct"} className="space-y-2">
+          <div hidden={!editId && mode !== "store"} className="space-y-2">
             <div className="flex items-center justify-between">
               <label htmlFor="page-description" className="block text-sm font-medium text-slate-700">
                 Description (optional)
@@ -354,14 +390,14 @@ export default function CreatePageScreen() {
           <p className="text-xs text-slate-600">
             This address cannot change after creation, even if you rename your account.
           </p>
-          <p aria-live="polite">
+          <p className="mt-1 text-sm text-slate-600" aria-live="polite">
             {available === "?"
               ? "We’ll check the address when you create the page."
               : available === "!"
                 ? "Address reserved. Choose another slug."
                 : available && available === slug
                   ? "Address available"
-                  : ""}
+                  : !editId && slug && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ? "Checking address…" : ""}
           </p>
         </div>
         {(editId || mode === "direct") && <div className="my-4 flex items-center gap-3 border-y border-slate-100 py-3">
@@ -493,12 +529,16 @@ export default function CreatePageScreen() {
         {!editId && slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && (
           <p className="mb-2 text-xs text-red-600">Use letters and numbers separated by single hyphens.</p>
         )}
+        {!editId && <label className="my-3 flex min-h-11 items-center gap-3 text-sm font-medium">
+          <input type="checkbox" className="size-4 accent-orange-600" checked={remember} onChange={event => setRemember(event.target.checked)} />
+          Remember my choice
+        </label>}
         <button
-          disabled={saving || (!editId && !mode) || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && available === "!")}
+          disabled={saving || reserved.current || (!editId && !mode) || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && (!username || (available !== slug && available !== "?")))}
           onClick={handleSave}
-          className="w-full rounded-lg bg-primary p-3 font-bold text-white disabled:opacity-60"
+          className="min-h-12 w-full rounded-xl bg-[#FF6500] p-3 font-bold text-[#241308] disabled:opacity-50"
         >
-          {saving ? "Saving…" : page ? "Save Changes" : mode === "direct" ? "Create link & download QR" : "Create draft"}
+          {saving ? "Saving…" : page ? "Save Changes" : mode === "direct" ? "Create link & download QR" : "Continue to Editor →"}
         </button>
         {page && (
           <div className="mt-4 flex justify-between">
