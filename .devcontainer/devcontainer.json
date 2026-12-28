@@ -1,8 +1,8 @@
 {
   "name": "BuzzinBeats",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
-  "postCreateCommand": "cd buzzinbeats-next && npm ci",
-  "postStartCommand": "cd buzzinbeats-next && nohup npm run dev -- --hostname 0.0.0.0 --port 3000 > /tmp/buzzinbeats.log 2>&1 < /dev/null &",
+  "postCreateCommand": "npm install -g @openai/codex && cd buzzinbeats-next && npm ci",
+  "postStartCommand": "bash .devcontainer/start.sh",
   "forwardPorts": [3000],
   "portsAttributes": {
     "3000": { "label": "BuzzinBeats", "onAutoForward": "openPreview" }
