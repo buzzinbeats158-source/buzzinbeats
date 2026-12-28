@@ -120,7 +120,7 @@ export function BrandControls({
           </label>;
         })}
       </>}
-      {Object.entries(styles).map(
+      {kind && Object.entries(styles).map(
         ([id, list]) =>
           (!kind || kind === Number(id)) && (
             <label key={id}>

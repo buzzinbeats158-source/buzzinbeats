@@ -14,9 +14,8 @@ const FAQS = [
       "First, check your archived folder in the Products tab. If they aren't there, ensure your subscription is active. Contact us if the issue persists.",
   },
   {
-    question: "How can I change my landing page layouts?",
-    answer:
-      "Head to the 'Editor' section of your landing page. You can drag and drop sections to reorder them or choose a completely new template from our library.",
+    question: "How can I change my page template?",
+    answer: "Open Templates in the page editor, preview your content, select Apply Template and publish your changes.",
   },
   {
     question: "How do I fix a broken redirect link?",

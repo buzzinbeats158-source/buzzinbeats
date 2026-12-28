@@ -279,3 +279,23 @@ export function pageBrand(
       delete b[k];
   return b;
 }
+
+// Accounts predating brand_settings used independent landing-section switches.
+export function templateBrand(brand:Brand,owner:Owner & {name:string;header_branding_enabled:boolean|null},sections:{section_key:string}[],allowed:boolean){
+ const b={...brand}
+ if(!b.enabled)return b
+ const enabled=(key:string)=>sections.some(x=>x.section_key===key)
+ const header=owner.header_branding_enabled
+ if(!owner.brand_settings){
+ if(!enabled("social_links"))b.social=[]
+ if(!enabled("contact"))for(const key of ["phone","email","whatsapp","website","maps"] as const)delete b[key]
+ if(!enabled("about")){
+ delete b.bio
+ if(!header){delete b.logo;delete b.name;delete b.category}
+ }
+ }
+ if(allowed&&header&&!b.hidden.includes("name"))b.name ||= owner.name
+ if(allowed&&(header||enabled("about"))&&!b.hidden.includes("logo")&&!owner.brand_settings?.logo&&!b.logo)
+ b.logo=publicStorageUrl(owner.profile_photo_path)??undefined
+ return b
+}

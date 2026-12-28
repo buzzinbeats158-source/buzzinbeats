@@ -1,4 +1,5 @@
-import { LAYOUTS, landingPreset } from "@/lib/landing-layouts";
+import {templateLibrary} from "@/lib/data/templates";
+import {selectable, templatePreferences} from "@/lib/templates";
 import Link from "next/link";
 import { getOwner } from "@/lib/data/admin";
 import { canUseModule } from "@/lib/data/modules";
@@ -28,7 +29,7 @@ import { normalizeDescriptionToHtml } from "@/lib/richtext";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import {pageBrand, readBrand} from "@/lib/brand"
+import {pageBrand, readBrand, templateBrand} from "@/lib/brand"
 
 async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
   const results = await Promise.all(
@@ -180,13 +181,10 @@ export default async function PageDetailsPage({
   ];
   const legacyLayout = page.content_layout?.mode ? page.content_layout : null;
   const defaultDesign = initial(page.title, page.description, groups, legacyLayout);
-  if (page.workspace === "links" && !page.is_published && !page.content_layout && groups.every(group => !group.length)) {
-    defaultDesign.showcaseLayout = "Compact Horizontal";
-    defaultDesign.showcaseLinks = "Classic Buttons";
-  }
-  const preferred = LAYOUTS.find(layout => layout.key === user.landing_layout);
-  if (flags.layouts && preferred && page.workspace === "links" && !page.content_layout && !page.is_published) {
-    Object.assign(defaultDesign, landingPreset(preferred));
+  const templateOptions = page.workspace==="links" ? await templateLibrary() : [];
+  const pro = entitlement?.plan==="pro";
+  if (!page.content_layout && !page.is_published && flags.layouts) {
+    defaultDesign.template = templateOptions.find(x=>x.primary && selectable(x,pro))?.id;
   }
   const base: Design =
     state?.draft ??
@@ -211,8 +209,14 @@ export default async function PageDetailsPage({
     if (!owner || owner.id !== user!.id) throw Error("Access denied");
     validate(input);
     const permissions = await customerFeatures();
+    if (input.template && input.template !== (state?.draft?.template ?? page.content_layout?.design?.template)) {
+      const item = (await templateLibrary()).find(x=>x.id===input.template);
+      if (page.workspace!=="links" || !permissions.layouts || !item ||
+          !selectable(item,(await activeSubscription(owner.id))?.plan==="pro"))
+        throw Error("This template is unavailable for your page.");
+    }
     if (input.landingLayout && !permissions.layouts && input.landingLayout !== design.landingLayout) {
-      throw Error("Landing page layouts are unavailable on your current plan.");
+      throw Error("Page templates are unavailable on your current plan.");
     }
     if (input.catalogue !== undefined) {
       if (!store || !permissions.digital || !Array.isArray(input.catalogue) || input.catalogue.length>200 ||
@@ -273,6 +277,7 @@ export default async function PageDetailsPage({
         known: draft.known,
         design: {
           ...input,
+          ...(input.template ? { brand: templatePreferences(input) } : {}),
           known: undefined,
           blocks: input.blocks.filter((b) => !b.hidden),
         },
@@ -416,11 +421,12 @@ export default async function PageDetailsPage({
       pageId={pageId}
       pageNumber={page.page_number}
       library={library ?? []}
-      brand={brand}
+      brand={brand} templateProfile={templateBrand(brand,account,profile.landingSections,allowed)}
       savedProfile={{ logo, cover, name, category, tagline, bio }}
       profileAllowed={allowed}
       modern={!!account.brand_settings}
       
+      templateOptions={templateOptions} pro={pro}
       initialLayout={design}
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}

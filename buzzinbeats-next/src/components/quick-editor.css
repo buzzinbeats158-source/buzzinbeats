@@ -83,7 +83,7 @@
   .qe-toolbar .qe-spacer { display: none; }
   .qe-canvas { padding: 8px; }
   .qe-frame { max-width: none !important; }
-  .qe-bottom { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 4px 4px max(4px,env(safe-area-inset-bottom)); border-top: 1px solid #e5e7eb; }
+  .qe-bottom { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 4px 4px max(4px,env(safe-area-inset-bottom)); border-top: 1px solid #e5e7eb; }
   .qe-bottom button { flex-direction: column; justify-content: center; gap: 0; padding: 4px; font-size: 11px; }
   .qe-dialog { inset: auto 0 var(--qe-keyboard, 0px); max-height: min(86dvh, var(--qe-viewport, 100dvh)); margin: 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; }
   .qe-dialog-body { max-height: calc(min(86dvh, var(--qe-viewport, 100dvh)) - 62px); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
