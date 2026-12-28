@@ -21,7 +21,7 @@ import QuickEditorShell, { QuickDialog, QuickIcon, type QuickSection } from "./Q
 import QuickSharing from "./QuickSharing";
 import PagePublicationButton from "./PagePublicationButton";
 import { publicStorageUrl } from "@/lib/storage";
-import { TemplateThumbnail } from "./TemplateDemo";
+import { TemplateThumbnail, TemplateDemo } from "./TemplateDemo";
 import {selectable,type Metadata,type Template} from "@/lib/templates";
 import type { Flags } from "@/lib/features";
 
@@ -139,6 +139,7 @@ export default function PageContentManager({
     window.addEventListener("focus", refreshBrand);
     return () => window.removeEventListener("focus", refreshBrand);
   }, [router]);
+  const [sample,setSample]=useState(false);
   const [trial,setTrial]=useState<Template>();
   const [design, setDesign] = useState(initialLayout);
   const activeDesign=useRef(design);
@@ -1060,7 +1061,10 @@ export default function PageContentManager({
         {!flags.layouts && <p>Page templates are unavailable on your current plan.</p>}
         {templateOptions.filter(x=>x.enabled || x.id===design.template).map(x=>
           <section key={x.id} className="rounded-2xl border bg-white p-3" style={{borderColor:x.id===design.template?"#2455cc":"#dbe2ed"}}>
-            <TemplateThumbnail item={x}/>
+            <button type="button" className="block w-full" aria-label={"Preview "+x.name+" with four sample products"} onClick={()=>{setTrial(x.id);setSample(true);setMobileSheet(false);setPreview(true)}}>
+              <TemplateThumbnail item={x}/>
+              <span className="block py-2 text-sm font-semibold text-slate-700">Compare sample products ↗</span>
+            </button>
             <h3 className="mt-3 flex items-center justify-between font-bold">{x.name}<small>{x.pro?"Pro":"Free"}</small></h3>
             <p className="my-2 text-sm text-slate-600">{x.description}</p>
             <div className="flex flex-wrap gap-2">
@@ -1151,6 +1155,7 @@ export default function PageContentManager({
     const canvas = <div ref={quickCanvas} className="qe-frame" style={{ maxWidth: size }}>
       <div className="h-full" style={frameZoom < 1 ? { width: size, height: (100 / frameZoom) + "%", zoom: frameZoom } : undefined}>
       <PreviewViewport>
+        {sample && trial ? <TemplateDemo id={trial}/> : <>
         {!shown.template && design.branding && !design.brand && previewHeader}
         <BuilderView shareUrl={live ? publicUrl : null} d={shown} groups={groups} brand={!design.branding ? undefined : shown.template ? templateProfile : modern || design.brand ? brand : undefined}
           socialLinks={brand.social} wrapRow={preview ? undefined : (b, ref, node) => {
@@ -1180,6 +1185,7 @@ export default function PageContentManager({
         </BuilderView>
         {!shown.template && <AffiliateDisclosure products={products.filter(row => design.blocks.some(b => isVisible(b, "0-" + row.id) && b.refs.includes("0-" + row.id)))} />}
         {design.branding && previewFooter}
+        </>}
       </PreviewViewport>
       </div>
     </div>;
@@ -1207,7 +1213,12 @@ export default function PageContentManager({
         close={() => setMobileSheet(false)} preview={preview} canvas={canvas} panel={panels[quickSection]}
         count={listings.length} editorForm={editorForm} editorFormTitle={formTitle}
         closeEditorForm={closeForm} toolbar={<>
-          {preview ? <button onClick={() => {setTrial(undefined);setPreview(false)}}><QuickIcon name="arrow_back" /> Back to Editor</button> : <>
+          {preview ? <>
+            <button onClick={() => {setTrial(undefined);setSample(false);setPreview(false)}}><QuickIcon name="arrow_back" /> Back to Editor</button>
+            {sample && trial && <select aria-label="Compare sample products" className="min-w-0 max-w-36 rounded-lg border p-2" value={trial} onChange={e=>setTrial(e.target.value as Template)}>
+              {templateOptions.filter(x=>x.enabled || x.id===design.template).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>}
+          </> : <>
             <button onClick={exit} aria-label="Back to Dashboard"><QuickIcon name="arrow_back" /><span className="qe-desktop">Dashboard</span></button>
             <input aria-label="Page title" maxLength={50} value={design.title} onChange={event => change({ title: event.target.value })} />
             <span className="qe-draft qe-status">{live ? "Published" : "Draft"}</span>

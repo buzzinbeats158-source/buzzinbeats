@@ -10,38 +10,24 @@ function art(background: string, body: string) {
     )
   );
 }
-const cover = art(
-  "#f9cfa5",
-  '<circle cx="380" cy="172" r="62" fill="#fff4cf"/><path fill="#df8566" d="M0 170L145 115 360 240 600 98V400H0"/><path fill="#205457" d="M0 80L270 268 600 175V400H0"/><path fill="#102f37" d="M0 200L350 330 600 190V400H0"/>',
-);
 const logo = art(
   "#143f45",
   '<text x="300" y="263" font-size="190" font-family="Georgia" fill="#ffdfb2" text-anchor="middle">FS</text>',
 );
 const products = [
+  ["Ceramic mug", "mug", "Matte white finish • Rounded handle"],
   [
-    "Field notebook",
-    "#e8cbb3",
-    '<g transform="rotate(-16 300 200)"><rect x="204" y="72" width="192" height="264" rx="10" fill="#734533"/><rect x="197" y="64" width="192" height="264" rx="10" fill="#154549"/><path stroke="#ddb87d" stroke-width="7" d="M355 64v264"/><circle cx="285" cy="173" r="26" fill="#dab67e"/></g>',
-    "Linen cover • Dotted pages",
+    "Over-ear headphones",
+    "headphones",
+    "Padded ear cups • Adjustable headband",
   ],
-  [
-    "Trail flask",
-    "#cddbd3",
-    '<rect x="255" y="52" width="90" height="80" rx="14" fill="#262d30"/><rect x="229" y="108" width="142" height="245" rx="36" fill="#ce6435"/>',
-    "Steel • Twist cap",
-  ],
-  [
-    "Pocket camera",
-    "#f1d998",
-    '<rect x="125" y="100" width="350" height="210" rx="28" fill="#264142"/><circle cx="317" cy="205" r="79" fill="#17282f" stroke="#ddd" stroke-width="12"/><circle cx="300" cy="180" r="26" fill="#50818b"/>',
-    "Compact body • Wrist strap",
-  ],
-].map(([title, bg, shape, description], id) => ({
+  ["Minimal wristwatch", "watch", "Round dial • White strap"],
+  ["Running shoe", "shoe", "Red mesh upper • Lace-up design"],
+].map(([title, photo, description], id) => ({
   id,
   title,
   description,
-  image_path: art(bg, shape),
+  image_path: "/template-demo/" + photo + ".webp",
   link: ["https://example.org"],
   store_platform: [],
   show_price: false,
@@ -51,7 +37,7 @@ const products = [
 const links = [
   {
     id: 1,
-    title: "Weekend field guides",
+    title: "Read my gift guide",
     description: null,
     button_text: null,
     image_path: null,
@@ -63,17 +49,27 @@ export function TemplateDemo({ id }: { id: Template }) {
     <div inert>
       <PageTemplate
         d={{
-          ...initial("My trail essentials", "", [products, links], null),
+          ...initial("Everyday favourites", "", [products, links], null),
           template: id,
         }}
         brand={{
           enabled: true,
           hidden: [],
-          social: [],
-          cover,
+          social: ["instagram", "youtube", "facebook", "linkedin"].map(
+            (platform, id) => ({
+              platform,
+              id,
+              url: "https://example.org",
+              icon: null,
+              label: null,
+            }),
+          ),
+          phone: "+12025550123",
+          email: "studio@example.org",
+          website: "https://example.org/studio",
           logo,
           name: "Field Studio",
-          bio: "Notes and tools for days outdoors.",
+          bio: "Simple picks for home, work and weekends.",
         }}
         products={products}
         links={links}

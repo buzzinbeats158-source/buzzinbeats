@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
+import { FiPhone, FiMail, FiGlobe, FiMapPin } from "react-icons/fi";
+import { FaWhatsapp } from "react-icons/fa6";
 import Link from "next/link";
 import type { Design, Block } from "@/lib/builder";
 import { actions, type Brand } from "@/lib/brand";
@@ -31,6 +33,13 @@ export interface TemplateData {
   children?: Node;
   extra?: (block: Block) => Node;
 }
+const contactIcons: Record<string, React.ElementType> = {
+  call: FiPhone,
+  mail: FiMail,
+  language: FiGlobe,
+  map: FiMapPin,
+  chat: FaWhatsapp,
+};
 function Identity({ d, brand: b }: TemplateData) {
   const p = d.brand ?? {};
   const name = p.name !== false && b?.name;
@@ -46,12 +55,37 @@ function Identity({ d, brand: b }: TemplateData) {
         (!p.contactIds || p.contactIds.includes(String(label))) &&
         !(social && social.some((x) => x.url === url)),
     );
+  const onCover = [
+    "storefront",
+    "spotlight",
+    "monochrome",
+    "compact",
+    "horizon",
+  ].includes(d.template ?? "");
+  const networks =
+    social && social.length > 0 ? (
+      <nav className="pt-social" aria-label="Social media">
+        {social.map((x) => (
+          <a
+            key={x.id}
+            href={x.url}
+            aria-label={socialLinkLabel(x)}
+            title={socialLinkLabel(x)}
+          >
+            <span className="material-symbols-outlined">
+              <SocialIcon platform={x.platform} fallback={socialLinkIcon(x)} />
+            </span>
+          </a>
+        ))}
+      </nav>
+    ) : null;
   return (
     <header>
       <div className="pt-cover">
         {p.cover !== false && b?.cover && (
           <img src={b.cover} alt="" fetchPriority="high" />
         )}
+        {onCover && networks}
       </div>
       <div className="pt-intro">
         {logo && <img className="pt-avatar" src={logo} alt={name || d.title} />}
@@ -63,35 +97,21 @@ function Identity({ d, brand: b }: TemplateData) {
           {p.bio !== false && b?.bio && <p>{b.bio}</p>}
           {d.description && d.description !== b?.bio && <p>{d.description}</p>}
         </div>
-        <div className="pt-actions">
-          {social && social.length > 0 && (
-            <nav aria-label="Social media">
-              {social.map((x) => (
-                <a key={x.id} href={x.url} aria-label={socialLinkLabel(x)}>
-                  <span className="material-symbols-outlined">
-                    <SocialIcon
-                      platform={x.platform ?? undefined}
-                      fallback={socialLinkIcon(x)}
-                    />
-                  </span>
-                </a>
-              ))}
-            </nav>
-          )}
-          {contacts && contacts.length > 0 && (
-            <nav aria-label="Contact">
-              {contacts.map(([label, url, icon]) => (
-                <a key={label} href={url} aria-label={label}>
-                  <span className="material-symbols-outlined" aria-hidden>
-                    {icon}
-                  </span>
-                  <span>{label}</span>
-                </a>
-              ))}
-            </nav>
-          )}
-        </div>
+        {!onCover && networks}
       </div>
+      {contacts && contacts.length > 0 && (
+        <nav className="pt-contact" aria-label="Contact">
+          {contacts.map(([label, url, icon]) => {
+            const Icon = contactIcons[String(icon)] ?? FiGlobe;
+            return (
+              <a key={label} href={url} title={label} aria-label={label}>
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </a>
+            );
+          })}
+        </nav>
+      )}
     </header>
   );
 }
@@ -104,7 +124,11 @@ function Description({ text }: { text: string | null }) {
   ) : null;
 }
 function ProductCard({ item: x, b }: { item: Product; b: Block }) {
-  const image = !b.noImage && publicStorageUrl(x.image_path);
+  const image =
+    !b.noImage &&
+    (x.image_path?.startsWith("/template-demo/")
+      ? x.image_path
+      : publicStorageUrl(x.image_path));
   const platforms = parseStringArray(x.store_platform);
   const destinations = parseStringArray(x.link);
   return (

@@ -29,3 +29,7 @@ npm run build
 3. Publish and compare with the editor. Scan the original QR, open one marketplace action and one external link, then verify attribution, event counts and destination URLs. Compare the recorded values, allowing for these test events.
 4. Verify the owner-only admin library with a verified admin session. Test Free and Pro selection, blocked access, disabling a published selection, a new-page default and a metadata edit. Verify that a disabled selection still renders on existing pages.
 5. Check old pages without a template, Store pages and direct redirects. Keep published snapshots and the previous settings value for rollback.
+
+## Comparison photos
+
+The sample comparison and admin previews share four local WebP photographs, cropped from [Unsplash](https://unsplash.com/license). In order, they show a [mug](https://images.unsplash.com/photo-1514228742587-6b1558fcca3d), [headphones](https://images.unsplash.com/photo-1505740420928-5e560c06d30e), a [watch](https://images.unsplash.com/photo-1523275335684-37898b6baf30) and a [running shoe](https://images.unsplash.com/photo-1542291026-7eec264c27ff). These assets never populate page records. The text-free CSS background is the default cover. Custom cover images sit beneath the social controls.

@@ -130,3 +130,20 @@ for (const { id } of defaults) {
   assert.deepEqual(page, snapshot);
 }
 assert.throws(() => validate({ ...page, template: "unknown" as never }));
+
+import { TemplateDemo } from "../src/components/TemplateDemo";
+const comparisons = defaults.map(({ id }) => {
+  const html = renderToStaticMarkup(<TemplateDemo id={id} />);
+  assert.deepEqual(
+    [...html.matchAll(/src="\/template-demo\/([a-z]+)\.webp"/g)].map(
+      (x) => x[1],
+    ),
+    ["mug", "headphones", "watch", "shoe"],
+  );
+  assert(
+    html.includes('aria-label="Social media"') &&
+      html.includes('aria-label="Contact"'),
+  );
+  return html;
+});
+writeFileSync("/tmp/comparisons.html", comparisons.join(""));
