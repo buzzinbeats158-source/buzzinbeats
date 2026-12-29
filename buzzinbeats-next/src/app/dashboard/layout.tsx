@@ -24,8 +24,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .digest("hex")}?d=mp&s=200`;
 
   const supabase = await createClient();
-  const [{ activeCount, limit: pageLimit, planName }, { count: brokenLinkCount }] = await Promise.all([
+  const [{ activeCount, limit: pageLimit, planName }, flags, { count: brokenLinkCount }] = await Promise.all([
     getPlanUsage(user.id, user.bypass_subscription ?? false),
+    customerFeatures(),
     supabase
       .from("products")
       .select("id", { count: "exact", head: true })
@@ -38,7 +39,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background-light lg:flex-row">
       <DashboardSidebar
-        flags={await customerFeatures()}
+        flags={flags}
         user={{
           name: user.name,
           email: user.email,

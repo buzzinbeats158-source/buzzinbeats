@@ -16,9 +16,11 @@ export function builderChrome({
   socialLinks,
   landingSections,
   showProfile,
+  showContacts = true,
 }: Branding & {
   owner: NonNullable<Awaited<ReturnType<typeof loadPageOwner>>>;
   showProfile: boolean;
+  showContacts?: boolean;
 }) {
   return {
     header: showProfile && (
@@ -37,7 +39,7 @@ export function builderChrome({
           landingSections={landingSections}
         />
         <ServicesSection owner={owner} landingSections={landingSections} />
-        <ContactSection owner={owner} landingSections={landingSections} />
+        {showContacts && <ContactSection owner={owner} landingSections={landingSections} />}
       </>
     ),
     footer: !hasPersonalBranding(owner) && <SiteFooter />,

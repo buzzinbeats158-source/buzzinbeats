@@ -32,7 +32,7 @@
 .qe-toolbar .qe-primary:hover, .qe-primary:hover { background: #f05e00; }
 .qe button:disabled { opacity: .45; }
 .qe-icon { min-width: 44px; padding: 0; }
-.qe-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 224px minmax(0,1fr) 336px; }
+.qe-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 224px minmax(0,1fr) 0 max(300px, var(--panel-width)); }
 .qe[data-preview="true"] .qe-workspace { grid-template-columns: minmax(0, 1fr); }
 .qe-sidebar, .qe-inspector, .qe-canvas { overflow: auto; min-width: 0; overscroll-behavior: contain; }
 .qe-sidebar { border-right: 1px solid #e5e7eb; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 12px; gap: 16px; }
@@ -74,7 +74,7 @@
 .qe-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .qe-option { display: flex; width: 100%; gap: 12px; padding: 14px; align-items: center; }
 .qe-option:hover { border-color: #ff6500; }
-@media (max-width: 1100px) { .qe-workspace { grid-template-columns: 205px minmax(0,1fr) 320px; } .qe-toolbar .qe-draft { display: none; } }
+@media (max-width: 1100px) { .qe-workspace { grid-template-columns: 205px minmax(0,1fr) 0 max(300px, var(--panel-width)); } .qe-toolbar .qe-draft { display: none; } }
 @media (max-width: 960px) {
   .qe-workspace { grid-template-columns: minmax(0,1fr); }
   .qe-sidebar, .qe-inspector, .qe-toolbar .qe-desktop { display: none; }
@@ -89,3 +89,19 @@
   .qe-dialog-body { max-height: calc(min(86dvh, var(--qe-viewport, 100dvh)) - 62px); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
   .qe-dialog input:not([type=checkbox]), .qe-dialog select, .qe-dialog textarea { font-size: 16px; }
 }
+
+.qe-divider {
+  align-self: center;
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  margin-left: -13px;
+  height: 44px;
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.qe-divider:hover, .qe-divider:focus-visible { color: #ed5024; border-color: currentColor; }

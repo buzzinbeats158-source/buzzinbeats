@@ -12,6 +12,21 @@ import {
   socialLinkLabel,
   socialLinkIcon,
 } from "@/lib/public-page/social-platforms";
+export function Visibility({ checked, onChange, disabled = false }: {
+  checked: boolean;
+  onChange: (visible: boolean) => void;
+  disabled?: boolean;
+}) {
+  return <span className="relative ml-auto inline-flex size-9 shrink-0 items-center justify-center">
+    <input className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+      type="checkbox" checked={checked} disabled={disabled}
+      onChange={event => onChange(event.target.checked)} />
+    <span aria-hidden="true" className="material-symbols-outlined pointer-events-none rounded text-slate-500 peer-checked:text-primary peer-focus-visible:ring-2">
+      {checked ? "visibility" : "visibility_off"}
+    </span>
+  </span>;
+}
+
 export function BrandControls({
   brand,
   profileAllowed,
@@ -50,19 +65,26 @@ export function BrandControls({
         </button>
       )}
       {!brand.enabled && <p>Public Branding is disabled.</p>}
-      {(!kind || kind === 7) && <h3 className="mt-2 font-bold">Social icons</h3>}
-      {(kind ? groups[kind] : keys).map((k) => (
+      {(!kind || kind === 10) && (
+        <label className="grid gap-1">
+          Page image
+          <select className="rounded border p-2"
+            value={p.logo === false ? "none" : p.imageSource ?? ((brand.logo && brand.logo !== brand.photo) || !brand.photo ? "brand" : "profile")}
+            onChange={event => update({ brand: { ...p, logo: event.target.value !== "none",
+              imageSource: event.target.value === "profile" ? "profile" : "brand" } })}>
+            <option value="brand" disabled={!brand.logo || brand.logo === brand.photo}>Brand logo</option>
+            <option value="profile" disabled={!brand.photo}>Profile image</option>
+            <option value="none">None</option>
+          </select>
+          {!brand.logo && !brand.photo && <small>{profileAllowed ? "No public image available" : "Unavailable on this plan"}</small>}
+        </label>
+      )}
+      {(kind ? groups[kind] : keys).filter(k => k !== "logo").map((k) => (
         <label key={k} className="flex justify-between items-center gap-2">
-          Show {elements[k]}
-          {configured(brand, k) ? (
-            <input
-              type="checkbox"
-              checked={p[k] !== false}
-              onChange={(e) =>
-                update({ brand: { ...p, [k]: e.target.checked } })
-              }
-            />
-          ) : (
+          {elements[k]}
+          <Visibility disabled={!configured(brand,k)} checked={configured(brand,k) && p[k] !== false}
+            onChange={visible => update({ brand: { ...p, [k]: visible } })} />
+          {!configured(brand,k) && (
             <small className="text-slate-500">
               {!brand.enabled ? "Branding disabled" : brand.hidden.includes(k) ? "Hidden globally"
                 : !profileAllowed && ["logo", "cover", "name", "category", "tagline", "bio"].includes(k)
@@ -79,15 +101,14 @@ export function BrandControls({
                 {socialLinkIcon(x)}
               </span>
               {socialLinkLabel(x)}
-              <input
-                className="ml-auto"
-                type="checkbox"
+              <Visibility
+
                 checked={ids.includes(x.id)}
                 onChange={(e) =>
                   update({
                     brand: {
                       ...p,
-                      ids: e.target.checked
+                      ids: e
                         ? [...ids, x.id]
                         : ids.filter((id) => id !== x.id),
                     },
@@ -113,8 +134,8 @@ export function BrandControls({
           return <label key={contactId} className="flex items-center gap-2">
             <span className="material-symbols-outlined">{glyph}</span>
             <span>{label}</span>
-            <input className="ml-auto" type="checkbox" checked={contactIds.includes(contactId)}
-              onChange={(event) => update({ brand: { ...p, contactIds: event.target.checked
+            <Visibility checked={contactIds.includes(contactId)}
+              onChange={(event) => update({ brand: { ...p, contactIds: event
                 ? [...contactIds, contactId] : contactIds.filter((id) => id !== contactId) } })}/>
             <span className="sr-only">{String(href)}</span>
           </label>;

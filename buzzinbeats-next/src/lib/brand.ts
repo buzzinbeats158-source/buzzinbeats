@@ -5,7 +5,7 @@ import {
 import { publicStorageUrl } from "./storage";
 
 export const elements = {
-  logo: "Profile logo",
+  logo: "Brand logo",
   cover: "Cover image",
   name: "Brand name",
   category: "Category",
@@ -31,7 +31,7 @@ export const styles: Record<number, string[]> = {
   7: ["Circular", "Rounded", "Minimal", "Buttons", "Cards", "Grid"],
   13: ["Icons", "Horizontal", "Vertical", "Card"],
 };
-export type Pref = Partial<Record<Key, boolean>> & {
+export type Pref = { imageSource?: "profile" | "brand" } & Partial<Record<Key, boolean>> & {
   ids?: number[];
   contactIds?: string[];
   layouts?: Record<number, string>;
@@ -50,6 +50,7 @@ export type Brand = Partial<
     | "font"
     | "shape"
     | "favicon"
+    | "photo"
     | "username",
     string
   >
@@ -277,6 +278,8 @@ export function pageBrand(
       "username",
     ] as const)
       delete b[k];
+  if (allowed && b.enabled && !b.hidden.includes("logo"))
+    b.photo = publicStorageUrl(u.profile_photo_path) ?? undefined;
   return b;
 }
 
@@ -291,11 +294,11 @@ export function templateBrand(brand:Brand,owner:Owner & {name:string;header_bran
  if(!enabled("contact"))for(const key of ["phone","email","whatsapp","website","maps"] as const)delete b[key]
  if(!enabled("about")){
  delete b.bio
- if(!header){delete b.logo;delete b.name;delete b.category}
+ if(!header){delete b.photo;delete b.logo;delete b.name;delete b.category}
  }
  }
  if(allowed&&header&&!b.hidden.includes("name"))b.name ||= owner.name
  if(allowed&&(header||enabled("about"))&&!b.hidden.includes("logo")&&!owner.brand_settings?.logo&&!b.logo)
- b.logo=publicStorageUrl(owner.profile_photo_path)??undefined
+ b.logo=b.photo
  return b
 }

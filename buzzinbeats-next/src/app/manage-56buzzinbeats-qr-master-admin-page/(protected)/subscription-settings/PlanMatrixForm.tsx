@@ -1,7 +1,7 @@
 "use client";
 
 import { features, keys, type Feature, type Flags } from "@/lib/features";
-import { createContext, useContext, useState, useTransition } from "react";
+import { Children, createContext, useContext, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateSubscriptionSettingsAction, type PlanMatrixRow } from "@/lib/data/subscription-settings";
 
@@ -68,16 +68,24 @@ function SelectCell({ value, onChange, options }: { value: string; onChange: (v:
 }
 
 function Section({ label, colSpan, children }: { label: string; colSpan: number; children: React.ReactNode }) {
-  const [open, setOpen] = useState(true);
-  return <tbody id={label === "Public landing pages" ? "landing-pages" : undefined}>
-    <tr><th colSpan={colSpan} className="bg-slate-50 text-left">
+  const [open, setOpen] = useState(false);
+  if (Children.count(children) <= 2) {
+    return <tbody>
+      <tr><th colSpan={colSpan} className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-left font-bold text-slate-800">{label}</th></tr>
+      {children}
+    </tbody>;
+  }
+  return <>
+    <tbody id={label === "Public landing pages & templates" ? "landing-pages" : undefined}>
+    <tr><th colSpan={colSpan} className="border-t border-slate-200 bg-slate-50 text-left">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between px-4 py-3 font-bold text-slate-800">
-        {label}<span aria-hidden="true">{open ? "−" : "+"}</span>
+        className="flex w-full items-center justify-between px-4 py-3 font-bold text-slate-800 hover:bg-slate-100">
+        <span className="sticky left-4 flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined text-primary">{open ? "expand_more" : "chevron_right"}</span>{label}</span>
       </button>
     </th></tr>
-    {open && children}
-  </tbody>;
+  </tbody>
+  <tbody hidden={!open}>{children}</tbody>
+  </>;
 }
 
 function PageLimit({ value, change }: { value: number; change: (n: number) => void }) {
@@ -199,6 +207,22 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
     </tr>;
   }
 
+  function limits(labels: Record<string, string>) {
+    return Object.entries(labels).map(([key,label])=>
+                <tr key={key}><PlanSetting>{label}</PlanSetting>
+                  {rows.map((row,i)=><td key={row.id} className="px-3 py-2">
+                    <input type="number" min={0} max={key==="commission_bps"?10000:2147483647} placeholder="Inherit" aria-label={row.name+" "+label}
+                      className="w-28 rounded-lg border p-2" value={row.workspace_limits[key]??""}
+                      onChange={e=>{
+                        const limits={...row.workspace_limits};
+                        if(e.target.value==="") delete limits[key];
+                        else limits[key]=Number(e.target.value);
+                        update(i,{workspace_limits:limits});
+                      }}/>
+                  </td>)}
+                </tr>);
+  }
+
   const colSpan = rows.length + 2;
 
   return (
@@ -269,33 +293,17 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
                 ))}
               </tr>
               </Section>
-              <Section label="Public landing pages" colSpan={colSpan}>
-              {access("layouts")}
-              {option("social_media_tags", "Social media tags", "layouts")}
-              {option("social_media_links", "Social media links", "layouts")}
-              {option("extra_custom_link", "Extra custom link", "layouts")}
+              <Section label="Public landing pages & templates" colSpan={colSpan}>
               {access("pages")}
+              {access("layouts")}
               {access("create")}
-              {option("profile_on_landing", "Show public profile on landing page", "layouts")}
+              {limits({ showcase: "Showcase pages" })}
               <tr>
                 <PlanSetting>Active public pages per account</PlanSetting>
                 {rows.map((r, i) => (
                   cell(i, "create", <PageLimit key={r.id} value={r.max_active_pages} change={v => update(i, { max_active_pages: v })} />)
                 ))}
               </tr>
-              {Object.entries({direct:"Direct links",showcase:"Showcase pages",store:"Storefronts",affiliate:"Affiliate products",external:"External links",physical:"Physical products",service:"Services",course:"Courses",download:"Digital products",storage_mb:"Download storage (MB)",ai_create:"AI generations per month",ai_edit:"AI edits per month",ai_credits:"AI credits per month",commission_bps:"Platform commission (basis points)"}).map(([key,label])=>
-                <tr key={key}><PlanSetting>{label}</PlanSetting>
-                  {rows.map((row,i)=><td key={row.id} className="px-3 py-2">
-                    <input type="number" min={0} max={key==="commission_bps"?10000:2147483647} placeholder="Inherit" aria-label={row.name+" "+label}
-                      className="w-28 rounded-lg border p-2" value={row.workspace_limits[key]??""}
-                      onChange={e=>{
-                        const limits={...row.workspace_limits};
-                        if(e.target.value==="") delete limits[key];
-                        else limits[key]=Number(e.target.value);
-                        update(i,{workspace_limits:limits});
-                      }}/>
-                  </td>)}
-                </tr>)}
               {option("extra_pages_enabled", "Allow extra pages", "create")}
               <tr>
                 <PlanSetting>Extra Page Price</PlanSetting>
@@ -305,14 +313,28 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
               </tr>
 
               </Section>
-              <Section label="Products & commerce" colSpan={colSpan}>
-              {access("products")}
-              {access("digital")}
+              <Section label="Public profile & branding" colSpan={colSpan}>
+                {access("branding")}
+                {option("profile_on_landing", "Show public profile on landing page", "layouts")}
+                {option("branding_removal", "Remove branding", "branding")}
+              </Section>
+              <Section label="Contacts, social links & tags" colSpan={colSpan}>
+                {option("contacts_enabled", "Contacts", undefined)}
+                {option("social_media_links", "Social links (icons)")}
+                {option("social_media_tags", "Social media tags", "layouts")}
+                {option("extra_custom_link", "Extra custom link", "layouts")}
+              </Section>
+              <Section label="Links & redirects" colSpan={colSpan}>
               {access("redirects")}
-              {access("amazon")}
-              {access("store")}
-              {option("auto_product_fetch", "Automatic product fetching", "products")}
-              {option("bulk_asin_upload", "Bulk ASIN upload", "products")}
+              {limits({ direct: "Direct links", external: "External links" })}
+              </Section>
+              <Section label="AI usage" colSpan={colSpan}>
+              {limits({ ai_create: "AI generations per month", ai_edit: "AI edits per month", ai_credits: "AI credits per month" })}
+              </Section>
+              <Section label="Products & services" colSpan={colSpan}>
+              {access("products")}
+              {limits({ physical: "Physical products", service: "Services", course: "Courses" })}
+
               {option("product_reorder_highlight", "Reorder and highlight products", "products")}
               <tr>
                 <PlanSetting>Products Per Page</PlanSetting>
@@ -329,15 +351,28 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
               </tr>
 
               </Section>
-              <Section label="Branding & customization" colSpan={colSpan}>
-                {access("branding")}
-                {option("branding_removal", "Remove branding", "branding")}
+              <Section label="Digital products & storage" colSpan={colSpan}>
+              {access("digital")}
+              {limits({ download: "Digital products", storage_mb: "Download storage (MB)" })}
               </Section>
-              <Section label="Analytics & account settings" colSpan={colSpan}>
+              <Section label="Affiliate products & imports" colSpan={colSpan}>
+              {access("amazon")}
+              {limits({ affiliate: "Affiliate products" })}
+              {option("auto_product_fetch", "Automatic product fetching", "products")}
+              {option("bulk_asin_upload", "Bulk ASIN upload", "products")}
+              </Section>
+              <Section label="Storefronts & commission" colSpan={colSpan}>
+              {access("store")}
+              {limits({ store: "Storefronts", commission_bps: "Platform commission (basis points)" })}
+              </Section>
+
+              <Section label="Analytics" colSpan={colSpan}>
                 {access("analytics")}
+                </Section>
+              <Section label="Account settings" colSpan={colSpan}>
                 {access("settings")}
               </Section>
-              <Section label="Link health & support" colSpan={colSpan}>
+              <Section label="Link health" colSpan={colSpan}>
               {access("health")}
               <tr>
                 <PlanSetting>Link Monitoring</PlanSetting>
@@ -345,6 +380,8 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
                   cell(i, "health", <SelectCell key={r.id} value={r.link_monitoring_level} onChange={(v) => update(i, { link_monitoring_level: v })} options={LINK_MONITORING_OPTIONS} />)
                 ))}
               </tr>
+              </Section>
+              <Section label="Support" colSpan={colSpan}>
               <tr>
                 <PlanSetting>Support Level</PlanSetting>
                 {rows.map((r, i) => (

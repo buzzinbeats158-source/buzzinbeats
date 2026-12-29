@@ -19,9 +19,11 @@ export function arrange<T extends Row>(groups: T[][], layout?: Layout | null) {
   );
 }
 export function placement(layout: Layout, key: string) {
-  const full = layout.mode === "Vertical" || (layout.mode === "Mixed" && layout.wide.includes(key));
+  const span = layout.mode === "Vertical"
+    ? (key.startsWith("0-") ? "" : "col-span-full ")
+    : (layout.mode === "Mixed" && layout.wide.includes(key) ? "col-span-2 " : "");
   return (
-    (full ? "col-span-2 min-w-0 " : "min-w-0 ") +
+    span + "min-w-0 " +
     (layout.compact.includes(key) ? "[&_img]:max-h-24 [&_p]:line-clamp-2 " : "") +
     "[overflow-wrap:anywhere] [&_.grid>div]:min-w-0 [&_.grid>div>div]:max-sm:p-2 [&_h2]:hidden [&_.grid]:!grid-cols-1 [&_section]:!my-0"
   );

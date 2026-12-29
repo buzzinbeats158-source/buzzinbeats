@@ -40,31 +40,32 @@ const contactIcons: Record<string, React.ElementType> = {
   map: FiMapPin,
   chat: FaWhatsapp,
 };
-function Identity({ d, brand: b }: TemplateData) {
+function identityLinks({ d, brand: b }: Pick<TemplateData, "d" | "brand">) {
   const p = d.brand ?? {};
-  const name = p.name !== false && b?.name;
-  const logo = p.logo !== false && b?.logo;
   const social =
     p.social !== false &&
     b?.social.filter((x) => !p.ids || p.ids.includes(x.id));
   const contacts =
-    b &&
-    p.contact !== false &&
-    actions(b).filter(
-      ([label, url]) =>
-        (!p.contactIds || p.contactIds.includes(String(label))) &&
-        !(social && social.some((x) => x.url === url)),
-    );
-  const onCover = [
-    "storefront",
-    "spotlight",
-    "monochrome",
-    "compact",
-    "horizon",
-  ].includes(d.template ?? "");
+    (b &&
+      p.contact !== false &&
+      actions(b).filter(
+        ([label, url]) =>
+          (!p.contactIds || p.contactIds.includes(String(label))) &&
+          !(social && social.some((x) => x.url === url)),
+      )) ||
+    [];
+  return { social, contacts };
+}
+
+function Header({ d, brand: b }: TemplateData) {
+  const p = d.brand ?? {};
+  const name = p.name !== false && b?.name;
+  const logo =
+    p.logo !== false && (p.imageSource === "profile" ? b?.photo : b?.logo);
+  const { social } = identityLinks({ d, brand: b });
   const networks =
     social && social.length > 0 ? (
-      <nav className="pt-social" aria-label="Social media">
+      <nav className="pt-social pt-action-group" aria-label="Social media">
         {social.map((x) => (
           <a
             key={x.id}
@@ -85,7 +86,6 @@ function Identity({ d, brand: b }: TemplateData) {
         {p.cover !== false && b?.cover && (
           <img src={b.cover} alt="" fetchPriority="high" />
         )}
-        {onCover && networks}
       </div>
       <div className="pt-intro">
         {logo && <img className="pt-avatar" src={logo} alt={name || d.title} />}
@@ -97,21 +97,8 @@ function Identity({ d, brand: b }: TemplateData) {
           {p.bio !== false && b?.bio && <p>{b.bio}</p>}
           {d.description && d.description !== b?.bio && <p>{d.description}</p>}
         </div>
-        {!onCover && networks}
       </div>
-      {contacts && contacts.length > 0 && (
-        <nav className="pt-contact" aria-label="Contact">
-          {contacts.map(([label, url, icon]) => {
-            const Icon = contactIcons[String(icon)] ?? FiGlobe;
-            return (
-              <a key={label} href={url} title={label} aria-label={label}>
-                <Icon aria-hidden="true" />
-                <span>{label}</span>
-              </a>
-            );
-          })}
-        </nav>
-      )}
+      {networks && <div className="pt-actions">{networks}</div>}
     </header>
   );
 }
@@ -329,6 +316,7 @@ export default function PageTemplate(data: TemplateData) {
   const { brand, extra, share } = data;
   const preferences = templatePreferences(data.d);
   const d = { ...data.d, brand: preferences };
+  const { contacts } = identityLinks(data);
   const View = views[d.template ?? "signature"];
   const products = new Map(data.products.map((x) => ["0-" + x.id, x]));
   const links = new Map(data.links.map((x) => ["1-" + x.id, x]));
@@ -359,10 +347,14 @@ export default function PageTemplate(data: TemplateData) {
       list.splice(start, 0, <h2 key={b.id}>{b.title}</h2>);
   }
   return (
-    <main className="pt-root" data-template={d.template}>
+    <main
+      data-cover={d.brand?.cover === false ? "none" : "default"}
+      className="pt-root"
+      data-template={d.template}
+    >
       <div className="pt-body">
         <View
-          intro={<Identity {...data} d={d} />}
+          intro={<Header {...data} d={d} />}
           products={
             cards.length > 0 && (
               <section aria-label="Products" className="pt-products">
@@ -385,6 +377,27 @@ export default function PageTemplate(data: TemplateData) {
           }
           footer={
             <footer>
+              {contacts.length > 0 && (
+                <nav
+                  className="pt-contact pt-action-group"
+                  aria-label="Contact"
+                >
+                  {contacts.map(([label, url, icon]) => {
+                    const Icon = contactIcons[String(icon)] ?? FiGlobe;
+                    return (
+                      <a
+                        key={label}
+                        href={url}
+                        title={label}
+                        aria-label={label}
+                      >
+                        <Icon aria-hidden="true" />
+                        <span>{label}</span>
+                      </a>
+                    );
+                  })}
+                </nav>
+              )}
               {d.brand?.name !== false && brand?.name && (
                 <strong>{brand.name}</strong>
               )}
@@ -393,7 +406,7 @@ export default function PageTemplate(data: TemplateData) {
               )}
               {d.brand?.hours !== false && brand?.hours && <p>{brand.hours}</p>}
               {cards.length > 0 && (
-                <p>
+                <p className="pt-disclosure">
                   Affiliate disclosure · I may earn a commission from qualifying
                   purchases at no extra cost to you.
                 </p>

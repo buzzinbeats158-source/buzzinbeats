@@ -185,6 +185,7 @@ export type PlanMatrixRow = {
   social_media_tags: boolean;
   social_media_links: boolean;
   extra_custom_link: boolean;
+  contacts_enabled: boolean;
   profile_on_landing: boolean;
   product_reorder_highlight: boolean;
   link_monitoring_level: string;
@@ -256,6 +257,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], ch
         social_media_tags: row.social_media_tags,
         social_media_links: row.social_media_links,
         extra_custom_link: row.extra_custom_link,
+        contacts_enabled: row.contacts_enabled,
         profile_on_landing: row.profile_on_landing,
         product_reorder_highlight: row.product_reorder_highlight,
         link_monitoring_level: row.link_monitoring_level,

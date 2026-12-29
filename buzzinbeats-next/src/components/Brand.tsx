@@ -25,6 +25,7 @@ export function BrandPart({
   kind: number;
   design?: Design;
 }) {
+  if (p.imageSource === "profile") b = { ...b, logo: b.photo };
   const visible = groups[kind].filter(
     (k) => p[k] !== false && configured(b, k),
   );

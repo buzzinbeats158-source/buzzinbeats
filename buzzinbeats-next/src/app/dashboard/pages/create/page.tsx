@@ -1,5 +1,6 @@
 "use client";
 import { qrFilename } from "@/lib/qr-filename";
+
 import Image from "next/image";
 
 import { useEffect, useRef, useState } from "react";
@@ -272,12 +273,12 @@ export default function CreatePageScreen() {
   if (!loaded) return <div className="mx-auto max-w-2xl py-12 text-center text-slate-400">Loading...</div>;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={editId || mode === "store" ? "mx-auto max-w-2xl" : "mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-indigo-50 via-white to-orange-50 p-3 sm:p-6"}>
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{isEditMode ? "Edit Page Identity" : "Create New"}</h1>
           <p className="text-slate-500">
-            {isEditMode ? "Update your page details and settings." : "Choose what you want to share."}
+            {isEditMode ? "Update your page details and settings." : "Choose how your QR code should open for your audience."}
           </p>
         </div>
       </div>
@@ -293,24 +294,27 @@ export default function CreatePageScreen() {
         </div>
       )}
 
-      {!editId && <section className="mb-4 space-y-4 rounded-xl border border-orange-100 bg-white p-5">
-        {mode && <fieldset className="grid gap-3 sm:grid-cols-2">
+      {!editId && <section className="mb-4 space-y-4">
+        {mode && <fieldset className="grid gap-3 md:grid-cols-2">
           <legend className="sr-only">Page type</legend>
           {(mode === "store"
             ? [["store", "storefront", "Quick Store", "Showcase products, downloads, services and courses."]]
-            : [["direct", "link", "Direct Link", "Redirect visitors directly to any website or destination URL."],
-               ["links", "dashboard_customize", "Landing Page", "Showcase multiple products, affiliate links and external links on a personalized page."]]
+            : [["direct", "link", "Direct Link", "Send people straight to a single target page (YouTube, Amazon, website, etc.)."],
+               ["links", "layers", "Landing Page", "Open a branded page to showcase multiple products, affiliate links and other links."]]
           ).map(([value, icon, name, description]) => (
-            <label key={value} className="relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-2xl border border-slate-200 p-4 has-checked:border-[#FF6500] has-checked:bg-[#FFF1E6] has-focus-visible:outline-2 has-focus-visible:outline-orange-600">
-              <input className="sr-only" type="radio" name="method" checked={mode === value && !studio}
+            <label key={value} className={`relative flex min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-2xl border p-3 shadow-sm transition hover:shadow-lg has-checked:border-orange-600 has-checked:ring-1 has-checked:ring-orange-600 has-focus-visible:outline-2 has-focus-visible:outline-orange-600 ${value === "direct" ? "border-indigo-200 bg-blue-50/80" : "border-orange-200 bg-orange-50/90"}`}>
+              <input className="peer sr-only" type="radio" name="method" checked={mode === value && !studio}
                 onChange={() => { setStudio(false); setMode(value); }} />
-              <span className="material-symbols-outlined size-6 overflow-hidden text-orange-700" aria-hidden="true">{icon}</span>
-              <span className="font-bold text-slate-900">{name}</span>
-              <span className="text-sm leading-relaxed text-slate-600">{description}</span>
-              {mode === value && !studio && <span className="material-symbols-outlined absolute right-4 top-4 size-6 overflow-hidden text-orange-700" aria-hidden="true">check_circle</span>}
+              <span className="absolute right-4 top-4 grid size-7 place-items-center rounded-full border-2 border-slate-300 text-transparent peer-checked:border-orange-600 peer-checked:bg-orange-600 peer-checked:text-white" aria-hidden>✓</span>
+              <span className="flex gap-3 pr-8">
+                {value === "store" ? <span className="material-symbols-outlined">{icon}</span> : <Image alt="" width={40} height={40} className="size-10 shrink-0" src={value === "direct" ? "/template-demo/chain.webp" : "/template-demo/layers.webp"} />}
+                <span><strong className="block text-xl tracking-tight text-slate-950">{name}</strong>
+                <span className="block text-[13px] leading-4 text-slate-600">{description}</span></span>
+              </span>
+              {value !== "store" && <Image alt="" width={value === "direct" ? 453 : 473} height={value === "direct" ? 315 : 356} src={value === "direct" ? "/template-demo/direct.webp" : "/template-demo/landing.webp"} className="mx-auto mt-auto w-full max-w-[320px] rounded-xl" />}
             </label>
           ))}
-          {ready && <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+          {ready && <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
             <input type="radio" name="method" checked={studio} onChange={() => { setStudio(true); if (mode === "direct") setMode("links"); }} />
             {mode === "store" ? "AI Store" : "AI Showcase"}
           </label>}

@@ -68,6 +68,7 @@ export default async function AdminSubscriptionSettingsPage() {
         social_media_tags: f.social_media_tags,
         social_media_links: f.social_media_links,
         extra_custom_link: f.extra_custom_link,
+        contacts_enabled: f.contacts_enabled ?? true,
         profile_on_landing: f.profile_on_landing,
         product_reorder_highlight: f.product_reorder_highlight,
         link_monitoring_level: f.link_monitoring_level,

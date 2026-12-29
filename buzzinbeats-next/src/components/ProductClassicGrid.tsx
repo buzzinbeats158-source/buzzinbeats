@@ -18,8 +18,10 @@ type Product = {
 
 export default function ProductClassicGrid({
   products,
+  fillCell = false,
   renderActions,buttonLabel,showcaseLayout, marketplaceTabs,
 }: {
+  fillCell?: boolean;
   marketplaceTabs?: boolean;
   products: Product[];buttonLabel?:string;
   showcaseLayout?: import("@/lib/builder").ShowcaseLayout;
@@ -34,8 +36,8 @@ export default function ProductClassicGrid({
     { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[colCount] ?? "lg:grid-cols-4";
 
   return (
-    <div className="mx-auto w-full" style={showcaseLayout ? undefined : maxStyle}>
-      <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 lg:gap-8 ${gridColsClass}`}>
+    <div className={fillCell ? "h-full w-full" : "mx-auto w-full"} style={showcaseLayout || fillCell ? undefined : maxStyle}>
+      <div className={fillCell ? "grid h-full grid-cols-1" : `grid grid-cols-1 gap-6 sm:grid-cols-2 lg:gap-8 ${gridColsClass}`}>
         {products.map((product) => {
           const platforms = parseStringArray(product.store_platform);
           const links = parseStringArray(product.link);

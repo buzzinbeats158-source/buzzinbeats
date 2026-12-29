@@ -3,15 +3,16 @@ import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
-import { activateAllPagesAction, deactivateAllPagesAction, getPlanUsage, togglePageStatusAction } from "@/lib/data/pages";
+import { activateAllPagesAction, deactivateAllPagesAction, getPlanUsage } from "@/lib/data/pages";
 import PagesTable from "@/components/PagesTable";
 
 export default async function PagesPage() {
-  const features = await customerFeatures();
-  const user = await getCurrentUser();
+  const [features, user, linksAllowed] = await Promise.all([
+    customerFeatures(), getCurrentUser(), canUseModule("links"),
+  ]);
   const supabase = await createClient();
 
-  if (!await canUseModule("links")) return <p>Link management is currently unavailable.</p>;
+  if (!linksAllowed) return <p>Link management is currently unavailable.</p>;
   const flags = features;
   const { data: allPages } = await supabase
     .from("pages")
@@ -73,7 +74,6 @@ export default async function PagesPage() {
     public_username: p.public_username,
     status: p.status,
     is_published: p.is_published,
-    builderDraft: !p.is_published && p.content_layout && !p.content_layout.design,
     disconnected: broken.get(p.id) ?? [],
     healthy: healthy.get(p.id) ?? 0,
     productsCount: productsCountByPage[p.id] ?? 0,
@@ -83,10 +83,6 @@ export default async function PagesPage() {
     qrVersion: p.updated_at ? String(new Date(p.updated_at).getTime()) : String(p.id),
   }));
 
-  async function togglePageStatus(pageId: number, status: "active" | "inactive") {
-    "use server";
-    return togglePageStatusAction(pageId, status);
-  }
   async function activateAll() {
     "use server";
     await activateAllPagesAction();
@@ -119,7 +115,6 @@ export default async function PagesPage() {
         pages={rows}
         planLimit={limit}
         initialActiveCount={activeCount}
-        togglePageStatus={togglePageStatus}
         activateAll={activateAll}
         deactivateAll={deactivateAll}
       />

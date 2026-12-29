@@ -1,4 +1,5 @@
 import {templateLibrary} from "@/lib/data/templates";
+import { createHash } from "node:crypto";
 import {selectable, templatePreferences} from "@/lib/templates";
 import Link from "next/link";
 import { getOwner } from "@/lib/data/admin";
@@ -6,7 +7,7 @@ import { canUseModule } from "@/lib/data/modules";
 import { builderChrome } from "@/components/BuilderChrome";
 import { loadPageOwner, loadBranding } from "@/lib/data/public-page";
 import { activeSubscription } from "@/lib/data/features";
-import { getPlanConfig } from "@/lib/data/subscription-plans";
+import { getPlanConfig, landingPermissions } from "@/lib/data/subscription-plans";
 import { customerFeatures, requireFeature } from "@/lib/data/features";
 import { revalidatePath } from "next/cache";
 import { catalogue } from "@/lib/data/catalogue";
@@ -33,27 +34,43 @@ import {pageBrand, readBrand, templateBrand} from "@/lib/brand"
 
 async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
   const results = await Promise.all(
-    ["products", "redirect_links", "digital_products"].map((table, i) => {
-      let q = db
-        .from(table)
-        .select(
-          [
-            "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
-            "id,title,description,image_path,button_text,open_in_new_tab,destination_url,icon_name,created_at",
-            "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
-          ][i],
-        )
-        .eq("page_id", pageId)
-        .eq("user_id", ownerId)
-        .order("serial_number");
-      if (i) q = q.is("deleted_at", null).eq("status", "active");
-      return q;
+    ["products", "redirect_links", "digital_products"].map(async (table, i) => {
+      async function query(includeIcon: boolean) {
+        let q = db
+          .from(table)
+          .select(
+            [
+              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
+              "id,title,description,image_path,button_text,open_in_new_tab,destination_url,created_at" + (includeIcon ? ",icon_name" : ""),
+              "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
+            ][i],
+          )
+          .eq("page_id", pageId)
+          .eq("user_id", ownerId)
+          .order("serial_number");
+        if (i) q = q.is("deleted_at", null).eq("status", "active");
+        return q;
+      }
+      const result = await query(i === 1);
+      // Older installations predate the optional redirect icon column.
+      if (i === 1 && result.error?.code === "42703" && result.error.message.includes("icon_name")) {
+        return query(false);
+      }
+      return result;
     }),
   );
   if (results.some((r) => r.error)) throw Error("Could not read content");
   return results.map(
     (r) => (r.data ?? []) as unknown as { id: number }[],
   );
+}
+
+function draftHash(layout: Design) {
+  const json = JSON.stringify(layout, (_, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+  });
+  return createHash("sha256").update(json).digest("hex");
 }
 
 export default async function PageDetailsPage({
@@ -65,8 +82,7 @@ export default async function PageDetailsPage({
 }) {
   const { id } = await params;
   const pageId = Number(id);
-  const features = await customerFeatures();
-  const user = await getCurrentUser();
+  const [features, user] = await Promise.all([customerFeatures(), getCurrentUser()]);
   if (!user) redirect("/login");
   const supabase = await createClient();
 
@@ -88,24 +104,36 @@ export default async function PageDetailsPage({
     digital: store && features.digital,
     amazon: !store && process.env.NODE_ENV === "development" && !!(await getOwner()),
   };
-  const account = await loadPageOwner(user.id);
+  const [account, entitlement] = await Promise.all([
+    loadPageOwner(user.id), activeSubscription(user.id),
+  ]);
   if (!account) notFound();
-  const [profile, entitlement] = await Promise.all([loadBranding(account), activeSubscription(user.id)]);
-  const planConfig = await getPlanConfig(entitlement?.plan);
-  const allowed=planConfig[entitlement?.plan ?? "starter"]?.showProfile ?? true;
-  const brand = pageBrand(account, profile.socialLinks, allowed, page.public_username);
-  const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
-  const chrome=builderChrome({owner:account,...profile,showProfile:allowed});
-  const publicAccess = account?.bypass_subscription === true || await hasActiveSubscription(user.id);
-
   const [
-    { data: products },
-    { data: redirectLinks },
-    { data: digitalProducts },
-    { data: countries },
-    { data: userStores },
+    profile, planConfig, publicAccess, templateOptions, inventory,
+    { data: state, error: stateError }, { data: library },
+    { data: products }, { data: redirectLinks }, { data: digitalProducts },
+    { data: countries }, { data: userStores },
   ] = await Promise.all([
-    supabase
+    loadBranding(account),
+    getPlanConfig(entitlement?.plan),
+    account.bypass_subscription === true || hasActiveSubscription(user.id),
+    page.workspace === "links" ? templateLibrary() : [],
+    store && flags.digital ? catalogue(user.id) : [],
+    createAdminClient().from("page_builder_state")
+      .select("draft")
+      .eq("page_id", pageId)
+      .maybeSingle(),
+    flags.products
+      ? supabase
+          .from("products")
+          .select(
+            "id,title,description,starting_price,show_price,primary_country_id,image_path,link,action_text,store_platform",
+          )
+          .eq("user_id", user.id)
+          .neq("page_id", pageId)
+          .order("created_at", { ascending: false })
+      : { data: [] },
+      supabase
       .from("products")
       .select("*")
       .eq("page_id", pageId)
@@ -132,17 +160,16 @@ export default async function PageDetailsPage({
       .eq("user_id", user!.id)
       .eq("is_active", true),
   ]);
+  const {showProfile: allowed, showSocial, showContacts} = landingPermissions(planConfig, entitlement?.plan, account.bypass_subscription);
+  const visibleSocial = showSocial ? profile.socialLinks : [];
+  const brand = pageBrand(account, visibleSocial, allowed, page.public_username);
+  const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
+  if (!showContacts) {
+    for (const key of ["phone","email","whatsapp","website","maps"] as const) delete brand[key];
+  }
+  const chrome=builderChrome({owner:account,...profile,socialLinks:visibleSocial,showProfile:allowed,showContacts});
 
-  const { data: library } = flags.products
-    ? await supabase
-        .from("products")
-        .select(
-          "id,title,description,starting_price,show_price,primary_country_id,image_path,link,action_text,store_platform",
-        )
-        .eq("user_id", user.id)
-        .neq("page_id", pageId)
-        .order("created_at", { ascending: false })
-    : { data: [] };
+
   const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "");
 
   const normalizedProducts = (products ?? []).map((product) => ({
@@ -166,12 +193,6 @@ export default async function PageDetailsPage({
     description: normalizeDescriptionToHtml(product.description),
   }));
 
-  const admin = createAdminClient();
-  const { data: state, error: stateError } = await admin
-    .from("page_builder_state")
-    .select("draft")
-    .eq("page_id", pageId)
-    .maybeSingle();
   if (stateError)
     throw Error("Apply the page builder migration before opening this editor");
   const groups = [
@@ -181,9 +202,12 @@ export default async function PageDetailsPage({
   ];
   const legacyLayout = page.content_layout?.mode ? page.content_layout : null;
   const defaultDesign = initial(page.title, page.description, groups, legacyLayout);
-  const templateOptions = page.workspace==="links" ? await templateLibrary() : [];
+
   const pro = entitlement?.plan==="pro";
-  if (!page.content_layout && !page.is_published && flags.layouts) {
+  if (page.content_layout?.startingTemplate && !page.is_published && flags.layouts) {
+    defaultDesign.template = templateOptions.find(x => x.id === page.content_layout.startingTemplate && selectable(x, pro))?.id
+      ?? templateOptions.find(x => x.primary && selectable(x, pro))?.id;
+  } else if (!page.content_layout && !page.is_published && flags.layouts) {
     defaultDesign.template = templateOptions.find(x=>x.primary && selectable(x,pro))?.id;
   }
   const base: Design =
@@ -275,6 +299,7 @@ export default async function PageDetailsPage({
         order: [...visible],
         hidden: keys.filter((k) => !visible.has(k)),
         known: draft.known,
+        publishedHash: draftHash(draft),
         design: {
           ...input,
           ...(input.template ? { brand: templatePreferences(input) } : {}),
@@ -301,6 +326,7 @@ export default async function PageDetailsPage({
         .single();
       if (error) throw Error("Publish failed");
       revalidatePath("/dashboard/pages");
+      revalidatePath(new URL(publicUrl).pathname);
     }
   }
 
@@ -395,7 +421,7 @@ export default async function PageDetailsPage({
   }
   return (
     <PageContentManager
-      inventory={store && flags.digital ? await catalogue(user.id) : []}
+      inventory={inventory}
       studioReady={!!process.env.STUDIO_PROVIDER_URL?.startsWith("https://") && !!process.env.STUDIO_PROVIDER_TOKEN}
       startStudio={(await searchParams).studio==="1"}
       workspace={page.workspace}
@@ -425,8 +451,10 @@ export default async function PageDetailsPage({
       savedProfile={{ logo, cover, name, category, tagline, bio }}
       profileAllowed={allowed}
       modern={!!account.brand_settings}
-      
+
       templateOptions={templateOptions} pro={pro}
+      matchesPublication={!added.length && !!page.content_layout?.design &&
+        (!state?.draft || page.content_layout.publishedHash === draftHash(state.draft))}
       initialLayout={design}
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}

@@ -5,9 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { canUseModule } from "@/lib/data/modules";
 
 export default async function DashboardPage() {
-  const flags = await customerFeatures();
-  const user = await getCurrentUser();
-  if (!await canUseModule("links")) return <p>Link management is currently unavailable.</p>;
+  const [flags, user, linksAllowed] = await Promise.all([
+    customerFeatures(), getCurrentUser(), canUseModule("links"),
+  ]);
+  if (!linksAllowed) return <p>Link management is currently unavailable.</p>;
   const supabase = await createClient();
 
   const linkPages = () => supabase.from("pages");

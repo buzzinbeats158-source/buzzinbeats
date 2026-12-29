@@ -7,7 +7,7 @@ import { catalogue } from "@/lib/data/catalogue";
 import BuilderView from "@/components/BuilderView";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { activeSubscription } from "@/lib/data/features";
-import { getPlanConfig } from "@/lib/data/subscription-plans";
+import { getPlanConfig, landingPermissions } from "@/lib/data/subscription-plans";
 import { redirect, notFound } from "next/navigation";
 import { loadPublicPage } from "@/lib/data/public-page";
 import SiteFooter from "@/components/SiteFooter";
@@ -100,7 +100,7 @@ export default async function PublicPage({ params }: Props) {
     redirectLinks,
     digitalProducts,
     sections,
-    socialLinks,
+    socialLinks: userSocialLinks,
     landingSections,
   } = result;
   if (page.workspace === "store" && !await canUseModule("store")) return <main className="p-12 text-center">Store temporarily unavailable</main>;
@@ -111,9 +111,13 @@ export default async function PublicPage({ params }: Props) {
   }
   const subscription = await activeSubscription(owner.id);
   const plans = await getPlanConfig(subscription?.plan);
-  const showProfile =
-    plans[subscription?.plan ?? "starter"]?.showProfile ?? true;
+  const plan = landingPermissions(plans, subscription?.plan, owner.bypass_subscription);
+  const { showProfile } = plan;
+  const socialLinks = plan.showSocial ? userSocialLinks : [];
   const brand = pageBrand(owner, socialLinks, showProfile, username);
+  if (!plan.showContacts) {
+    for (const key of ["phone", "email", "whatsapp", "website", "maps"] as const) delete brand[key];
+  }
  const modern = !!owner.brand_settings;
   const personalBranding = hasPersonalBranding(owner);
 
@@ -134,7 +138,7 @@ export default async function PublicPage({ params }: Props) {
 
   if (page.content_layout?.design) {
     const { design, records } = page.content_layout;
-    const chrome = builderChrome({owner,socialLinks,landingSections,showProfile});
+    const chrome = builderChrome({owner,socialLinks,landingSections,showProfile,showContacts: plan.showContacts});
     if (page.workspace==="links" && design.template) return <>
       <BuilderView d={design} groups={records} brand={design.branding?templateBrand(brand,owner,landingSections,showProfile):undefined} socialLinks={brand.social}>
         {design.branding && chrome.services}
@@ -178,11 +182,13 @@ export default async function PublicPage({ params }: Props) {
         />
         {modern&&<BrandStack brand={brand}/>}
         <ServicesSection owner={owner} landingSections={landingSections} />
-        {!modern&&<ContactSection owner={owner} landingSections={landingSections} />}
+        {!modern && plan.showContacts && <ContactSection owner={owner} landingSections={landingSections} />}
 
         <div className="mb-32 space-y-20">
           {page.content_layout?.mode ? (
-            <div className="grid grid-cols-2 gap-4">
+            <div className={page.content_layout.mode === "Vertical"
+              ? "grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              : "grid grid-cols-2 gap-4"}>
               {arrange(
                 [products, redirectLinks, digitalProducts],
                 page.content_layout,
@@ -196,7 +202,7 @@ export default async function PublicPage({ params }: Props) {
                     className={placement(page.content_layout, key)}
                   >
                     {type === 0 ? (
-                      <ProductClassicGrid products={[row]} />
+                      <ProductClassicGrid products={[row]} fillCell />
                     ) : type === 1 ? (
                       <RedirectLinkSection items={[row]} />
                     ) : (

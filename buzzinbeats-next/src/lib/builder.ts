@@ -146,6 +146,7 @@ export function validate(d: Design) {
     if (!d.brand || typeof d.brand !== "object" || Array.isArray(d.brand))
       throw Error("Invalid branding settings");
     for (const [key, value] of Object.entries(d.brand)) {
+      if (key === "imageSource" && (value === "profile" || value === "brand")) continue;
       if (
         key === "ids" &&
         Array.isArray(value) &&

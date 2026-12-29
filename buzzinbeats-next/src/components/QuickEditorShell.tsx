@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import "./quick-editor.css";
 
 export const quickSections = {
@@ -81,6 +81,8 @@ export default function QuickEditorShell({ toolbar, section, navigate, mobileOpe
   closeEditorForm: () => void;
 }) {
   const mobile = useSyncExternalStore(subscribeToViewport, isMobileViewport, desktopOnServer);
+  const [width, setWidth] = useState(100 / 3);
+  const resize = (percent: number) => setWidth(Math.max(25, Math.min(55, percent)));
   function navigation(mobile: boolean) {
     return (Object.keys(quickSections) as QuickSection[]).map((id) => {
       const [icon, name, shortName] = quickSections[id];
@@ -93,12 +95,23 @@ export default function QuickEditorShell({ toolbar, section, navigate, mobileOpe
 
   return <div className="qe" data-preview={preview}>
     <header className="qe-toolbar">{toolbar}</header>
-    <div className="qe-workspace">
+    <div className="qe-workspace" style={{ "--panel-width": width + "vw" } as React.CSSProperties}>
       {!preview && <nav className="qe-sidebar" aria-label="Editor sections">
         <div>{navigation(false)}</div>
 
       </nav>}
       <section className="qe-canvas" aria-label="Live landing page preview">{canvas}</section>
+      {!preview && !mobile && <button className="qe-divider" aria-label="Resize editor panel"
+        title="Drag or use left and right arrow keys to resize"
+        onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerMove={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId))
+            resize(100 * (1 - event.clientX / window.innerWidth));
+        }}
+        onKeyDown={event => {
+          if (event.key === "ArrowLeft") resize(width + 2);
+          if (event.key === "ArrowRight") resize(width - 2);
+        }}>↔</button>}
       {!preview && !mobile && <aside className="qe-inspector" aria-label={editorFormTitle ?? quickSections[section][1]}>
         {editorForm ? <>
           <div className="mb-3 flex items-center justify-between gap-2">

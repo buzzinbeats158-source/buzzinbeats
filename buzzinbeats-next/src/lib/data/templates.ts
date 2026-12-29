@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { defaults, type Metadata } from "../templates";
+import { defaults, selectable, type Metadata } from "../templates";
 export const libraryKey = "page_template_library";
 export async function templateLibrary() {
   const { data, error } = await createAdminClient()
@@ -13,4 +13,17 @@ export async function templateLibrary() {
   return defaults
     .map((item) => saved.find((x) => x.id === item.id) ?? item)
     .sort((a, b) => a.order - b.order);
+}
+
+export async function startingTemplate(userId: number, pro: boolean) {
+  const [library, { data, error }] = await Promise.all([
+    templateLibrary(),
+    createAdminClient().from("system_settings").select("value")
+      .eq("key", "user_page_template_" + userId).maybeSingle(),
+  ]);
+  if (error) throw Error("Cannot load template preference");
+  const available = library.filter(item => selectable(item, pro));
+  const selected = available.find(item => item.id === data?.value)
+    ?? available.find(item => item.primary) ?? available[0];
+  return { library, selected };
 }

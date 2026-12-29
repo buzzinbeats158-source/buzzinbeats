@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useEffectEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -18,18 +19,18 @@ import {
 } from "@/lib/builder";
 import "./builder.css";
 import QuickEditorShell, { QuickDialog, QuickIcon, type QuickSection } from "./QuickEditorShell";
-import QuickSharing from "./QuickSharing";
+const QuickSharing = dynamic(() => import("./QuickSharing"));
 import PagePublicationButton from "./PagePublicationButton";
 import { publicStorageUrl } from "@/lib/storage";
 import { TemplateThumbnail, TemplateDemo } from "./TemplateDemo";
 import {selectable,type Metadata,type Template} from "@/lib/templates";
 import type { Flags } from "@/lib/features";
 
-import AsinImportForm from "@/components/AsinImportForm";
-import ProductForm from "@/components/ProductForm";
-import RedirectLinkForm from "@/components/RedirectLinkForm";
-import DigitalProductForm from "@/components/DigitalProductForm";
-import { BrandControls } from "./BrandControls";
+const AsinImportForm = dynamic(() => import("@/components/AsinImportForm"));
+const ProductForm = dynamic(() => import("@/components/ProductForm"));
+const RedirectLinkForm = dynamic(() => import("@/components/RedirectLinkForm"));
+const DigitalProductForm = dynamic(() => import("@/components/DigitalProductForm"));
+import { BrandControls, Visibility } from "./BrandControls";
 import { actions as brandActions, type Brand } from "@/lib/brand";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = any;
@@ -49,7 +50,7 @@ export default function PageContentManager({
   previewServices,
   previewFooter,
   publicAccess,
-  published,
+  published, matchesPublication,
   publicUrl,
   initialLayout, templateOptions, pro,
   saveLayout,
@@ -92,7 +93,7 @@ export default function PageContentManager({
   previewServices?: React.ReactNode;
   previewFooter: React.ReactNode;
   publicAccess: boolean;
-  published: boolean;
+  published: boolean; matchesPublication: boolean;
   publicUrl: string;
   initialLayout: Design; templateOptions: Metadata[]; pro:boolean;
   freezeLegacy: () => Promise<void>;
@@ -127,6 +128,52 @@ export default function PageContentManager({
   const [quickSection, setQuickSection] = useState<QuickSection>("content");
   const [mobileSheet, setMobileSheet] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
+
+  async function importSavedProduct(row: AnyRow) {
+    const id = row.id;
+    const fd = new FormData();
+    const country = countries.find(
+      (c) => c.id === row.primary_country_id,
+    );
+    for (const [key, value] of Object.entries({
+      page_id: pageId,
+      source_id: id,
+      title: row.title,
+      description: row.description,
+      action_text: row.action_text,
+      starting_price: row.starting_price,
+      show_price: row.show_price ? "on" : "",
+      primary_country_id: row.primary_country_id,
+      currency_code: country?.currency_code,
+      currency_symbol: country?.currency_symbol,
+      primary_country_name: country?.name,
+    }))
+      if (value != null)
+        fd.set(key, String(value));
+    for (const key of [
+      "link",
+      "store_platform",
+    ]) {
+      let values = row[key];
+      if (typeof values === "string") {
+        try {
+          values = JSON.parse(values);
+        } catch {}
+      }
+      for (const value of Array.isArray(values)
+        ? values
+        : [values])
+        if (value)
+          fd.append(
+            key === "link"
+              ? "product_link[]"
+              : "store_platform[]",
+            value,
+          );
+    }
+    await createProduct(fd);
+  }
   const [quickForm, setQuickForm] = useState<{ kind: number; row: AnyRow } | null>(null);
   const quickWrite = useRef(false);
   const dismissed = useRef(new Set<string>());
@@ -221,6 +268,8 @@ export default function PageContentManager({
     drag = useRef("");
   const [saved, setSaved] = useState(initialLayout);
   const [pendingWrites, setPendingWrites] = useState(0);
+  const [publishedLayout, setPublishedLayout] = useState(matchesPublication ? JSON.stringify(initialLayout) : null);
+  const unchanged = live && publishedLayout === JSON.stringify(design);
   const dirty = saved !== design || pendingWrites > 0;
   const [formDirty, markForm] = useState(false);
   function leaveForm() {
@@ -244,6 +293,7 @@ export default function PageContentManager({
         setSaved(doc);
         setStatus("Saved");
         if (publish) {
+          setPublishedLayout(JSON.stringify(doc));
           setLive(true);
           router.refresh();
         }
@@ -299,7 +349,9 @@ export default function PageContentManager({
   const focusImported = useEffectEvent((id: string) => focus(id));
   const seen = useRef(new Set(initialLayout.blocks.map((b) => b.id)));
   useEffect(() => {
-    const fresh = initialLayout.blocks.filter((b) => !seen.current.has(b.id));
+    const fresh = initialLayout.blocks.filter((b) =>
+      !seen.current.has(b.id) && !activeDesign.current.blocks.some(current => current.id === b.id),
+    );
     if (fresh.length) {
       fresh.forEach((b) => seen.current.add(b.id));
       queueMicrotask(() => {
@@ -743,47 +795,7 @@ export default function PageContentManager({
                                   if (existing.some((row) => row.id === id))
                                     continue;
                                   const row = library.find((x) => x.id === id);
-                                  const fd = new FormData();
-                                  const country = countries.find(
-                                    (c) => c.id === row.primary_country_id,
-                                  );
-                                  for (const [key, value] of Object.entries({
-                                    page_id: pageId,
-                                    source_id: id,
-                                    title: row.title,
-                                    description: row.description,
-                                    action_text: row.action_text,
-                                    starting_price: row.starting_price,
-                                    show_price: row.show_price ? "on" : "",
-                                    primary_country_id: row.primary_country_id,
-                                    currency_code: country?.currency_code,
-                                    currency_symbol: country?.currency_symbol,
-                                    primary_country_name: country?.name,
-                                  }))
-                                    if (value != null)
-                                      fd.set(key, String(value));
-                                  for (const key of [
-                                    "link",
-                                    "store_platform",
-                                  ]) {
-                                    let values = row[key];
-                                    if (typeof values === "string") {
-                                      try {
-                                        values = JSON.parse(values);
-                                      } catch {}
-                                    }
-                                    for (const value of Array.isArray(values)
-                                      ? values
-                                      : [values])
-                                      if (value)
-                                        fd.append(
-                                          key === "link"
-                                            ? "product_link[]"
-                                            : "store_platform[]",
-                                          value,
-                                        );
-                                  }
-                                  await createProduct(fd);
+                                  await importSavedProduct(row);
                                   check((ids) => ids.filter((x) => x !== id));
                                 }
                                 done();
@@ -1061,14 +1073,14 @@ export default function PageContentManager({
         {!flags.layouts && <p>Page templates are unavailable on your current plan.</p>}
         {templateOptions.filter(x=>x.enabled || x.id===design.template).map(x=>
           <section key={x.id} className="rounded-2xl border bg-white p-3" style={{borderColor:x.id===design.template?"#2455cc":"#dbe2ed"}}>
-            <button type="button" className="block w-full" aria-label={"Preview "+x.name+" with four sample products"} onClick={()=>{setTrial(x.id);setSample(true);setMobileSheet(false);setPreview(true)}}>
+            <button type="button" className="block w-full" aria-label={"Apply "+x.name} disabled={!flags.layouts||!selectable(x,pro)||design.template===x.id} onClick={()=>change({template:x.id})}>
               <TemplateThumbnail item={x}/>
-              <span className="block py-2 text-sm font-semibold text-slate-700">Compare sample products ↗</span>
+              <span className="block py-2 text-sm font-semibold text-slate-700">Apply to this page</span>
             </button>
             <h3 className="mt-3 flex items-center justify-between font-bold">{x.name}<small>{x.pro?"Pro":"Free"}</small></h3>
             <p className="my-2 text-sm text-slate-600">{x.description}</p>
             <div className="flex flex-wrap gap-2">
-              <button className="qe-button" onClick={()=>{setTrial(x.id);setMobileSheet(false);setPreview(true)}}>Preview</button>
+              <button className="qe-button" onClick={()=>{setTrial(x.id);setSample(true);setMobileSheet(false);setPreview(true)}}>Preview</button>
               <button className="qe-primary" aria-pressed={design.template===x.id} disabled={!flags.layouts||!selectable(x,pro)||design.template===x.id}
                 onClick={()=>change({template:x.id})}>{design.template===x.id?"✓ Selected":"Apply Template"}</button>
             </div>
@@ -1089,7 +1101,7 @@ export default function PageContentManager({
             {!profileAllowed && <p>Your plan limits public profile display. Your saved details are still available here.</p>}
           </section>
         )}
-        <label><input type="checkbox" checked={design.branding} onChange={event => change({ branding: event.target.checked })} /> Show branding</label>
+        <label className="flex items-center font-bold">Branding<Visibility checked={design.branding} onChange={branding => change({ branding })} /></label>
         {design.branding && brandingPanel()}
         <Link className="qe-button border border-slate-200" href="/profile/branding" target="_blank" rel="noopener">Edit saved branding ↗</Link>
       </div>,
@@ -1242,15 +1254,51 @@ export default function PageContentManager({
               setPreview(true);
             }}>Preview</button>
             <button className="qe-desktop" onClick={() => openSection("share")}>Share</button>
-            <button className="qe-primary whitespace-nowrap" disabled={busy || formDirty || !design.title.trim()} onClick={async () => {
+            <button className="qe-primary whitespace-nowrap disabled:opacity-50" disabled={busy || unchanged || formDirty || !design.title.trim()} onClick={async () => {
               if (quickWrite.current) return;
               quickWrite.current = true;
               setBusy(true);
               try { await save(design, true); }
               finally { quickWrite.current = false; setBusy(false); }
-            }}>Publish<span className="qe-desktop">{live ? " Changes" : " Page"}</span></button>
+            }}>{unchanged ? "Published" : <>Publish<span className="qe-desktop">{live ? " Changes" : " Page"}</span></>}</button>
           </>}
         </>} />
+      {showLibrary && <QuickDialog title="Saved Products" close={() => {
+        if (!busy) setShowLibrary(false);
+      }}>
+        <div className="qe-fields">
+          {!library.length && <p>No saved products available from other pages.</p>}
+          {library.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+            <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
+              onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
+            {row.title}
+          </label>)}
+          {problem && <p role="alert">{problem}</p>}
+          <div className="sticky bottom-0 flex justify-between bg-white py-2">
+            <button disabled={busy} onClick={() => { setShowLibrary(false); setQuickAdd(true); }}>Back</button>
+            <button className="qe-primary" disabled={busy || !checked.length} onClick={async () => {
+              if (quickWrite.current) return;
+              quickWrite.current = true;
+              setBusy(true);
+              report("");
+              try {
+                if (dirty && !await save(design)) throw Error("Save your draft before importing.");
+                for (const row of library.filter(item => checked.includes(item.id))) {
+                  await importSavedProduct(row);
+                  check(ids => ids.filter(id => id !== row.id));
+                }
+                setShowLibrary(false);
+              } catch (error) {
+                report(error instanceof Error ? error.message : "Import failed. Try again.");
+              } finally {
+                quickWrite.current = false;
+                setBusy(false);
+                router.refresh();
+              }
+            }}>{busy ? "Importing…" : `Import selected (${checked.length})`}</button>
+          </div>
+        </div>
+      </QuickDialog>}
       {quickAdd && <QuickDialog title="Add Content" close={() => setQuickAdd(false)}>
         <div className="qe-fields">
           {[[0, "shopping_bag", "Affiliate Product", "Showcase products from Amazon or another store."],
@@ -1259,6 +1307,13 @@ export default function PageContentManager({
                 setQuickAdd(false);
                 editListing(Number(kind), null);
               }}><QuickIcon name={String(glyph)} /><span><strong>{title}</strong><small className="block text-slate-600">{hint}</small></span></button>)}
+          {flags.products && <button className="qe-option" onClick={() => {
+            check([]);
+            report("");
+            setQuickAdd(false);
+            setShowLibrary(true);
+          }}><QuickIcon name="library_books" /><span><strong>Saved Products ({library.length})</strong>
+            <small className="block text-slate-600">Choose one or more products from other pages.</small></span></button>}
         </div>
       </QuickDialog>}
 
@@ -1387,7 +1442,7 @@ export default function PageContentManager({
               Share ▾
             </button>
             <button
-              disabled={busy || formDirty || !design.title.trim()}
+              disabled={busy || unchanged || formDirty || !design.title.trim()}
               className="bb-primary"
               onClick={async () => {
                 setBusy(true);

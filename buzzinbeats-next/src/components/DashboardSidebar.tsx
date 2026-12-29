@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
+  { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
   { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
   { href: "/dashboard/store", icon: "shopping_bag", label: "Button branding" },
@@ -216,7 +217,7 @@ export default function DashboardSidebar({
         <button
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={toggleCollapsed}
-          className="absolute -right-4 top-3 z-50 flex size-8 items-center justify-center rounded-full border border-orange-200 bg-white text-slate-400 shadow-md transition-all hover:bg-orange-50 hover:text-primary"
+          className="absolute right-2 top-2 z-10 flex size-8 items-center justify-center rounded-full border border-orange-200 bg-white text-slate-400 shadow-md transition-all hover:bg-orange-50 hover:text-primary"
         >
           <span
             className="material-symbols-outlined text-[20px] transition-transform duration-300"
@@ -226,7 +227,7 @@ export default function DashboardSidebar({
           </span>
         </button>
 
-        <div className="flex flex-col gap-3 pt-5">
+        <div className="flex flex-col gap-3 pt-8">
           <Link
             href="/dashboard"
             className="flex h-10 items-center gap-3 overflow-hidden px-1 transition-transform hover:scale-105"

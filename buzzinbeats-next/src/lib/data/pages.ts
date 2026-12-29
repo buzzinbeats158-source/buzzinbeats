@@ -1,6 +1,7 @@
 "use server";
 import { canUseModule } from "@/lib/data/modules";
-import { activeSubscription, requireFeature } from "@/lib/data/features";
+import { startingTemplate } from "./templates";
+import { activeSubscription, customerFeatures, requireFeature } from "@/lib/data/features";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -55,6 +56,11 @@ export async function createPageAction(formData: FormData) {
       throw new Error("Draft creation requires the page editor migration.");
     throw new Error("Could not check the page settings. Refresh and try again.");
   }
+  let startingId;
+  if (mode === "links" && (await customerFeatures()).layouts) {
+    const subscription = await activeSubscription(user.id);
+    startingId = (await startingTemplate(user.id, subscription?.plan === "pro")).selected?.id;
+  }
   const { data: page, error } = await supabase.rpc("create_workspace_page", {
     p_mode: mode,
     p_url: destination,
@@ -65,6 +71,13 @@ export async function createPageAction(formData: FormData) {
   });
   if (error?.code === "23505") throw new Error("This address is reserved. Choose another slug.");
   if (error) throw new Error(error.message);
+  if (startingId) {
+    const { data: snapshot, error: snapshotError } = await supabase.from("pages")
+      .update({ content_layout: { ...page.content_layout, startingTemplate: startingId } })
+      .eq("id", page.id).eq("user_id", user.id).eq("is_published", false)
+      .select("id").single();
+    if (snapshotError || !snapshot) throw Error("Draft created, but the starting template could not be saved. Open it from My Pages.");
+  }
   revalidatePath("/dashboard/pages");
   return page;
 }
