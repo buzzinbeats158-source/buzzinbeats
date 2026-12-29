@@ -13,6 +13,7 @@ async function upsertSetting(key: string, value: string | null) {
 
 export async function saveGatewayConfigAction(formData: FormData) {
   await requireAdmin();
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") throw Error("Staging uses separate test credentials");
   const keyId = (formData.get("key_id") as string) || null;
   const environment = (formData.get("environment") as string) === "live" ? "live" : "test";
   const webhookUrl = (formData.get("webhook_url") as string) || null;
@@ -45,9 +46,9 @@ export async function testGatewayConnectionAction(): Promise<TestConnectionResul
     .select("key, value")
     .in("key", ["razorpay_key_id", "razorpay_environment"]);
   const map = Object.fromEntries((data ?? []).map((s) => [s.key, s.value]));
-  const keyId = map.razorpay_key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
+  const keyId = process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "" : map.razorpay_key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
   const environment = map.razorpay_environment || (keyId.startsWith("rzp_live_") ? "live" : "test");
-  const secret = process.env.RAZORPAY_KEY_SECRET;
+  const secret = (process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET);
 
   const checkedAt = new Date().toISOString();
   const diagnostic: Record<string, string> = {

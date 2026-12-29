@@ -1,3 +1,4 @@
+import { staging, stagingGate } from "@/lib/staging";
 import {creatorRoute} from "@/lib/premium/routing"
 import { routeFeature } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
@@ -6,6 +7,19 @@ import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (staging) {
+    const denied = stagingGate(request);
+    if (denied) return denied;
+    if (path.startsWith("/api/broadcast") || path.startsWith("/dashboard/broadcast"))
+      return new NextResponse(null, {status: 404});
+    if (path.startsWith("/_next/") || /[.](svg|png|jpg|jpeg|gif|webp|ico)$/.test(path))
+      return NextResponse.next();
+  } else {
+    if (request.headers.get("host")?.split(":")[0] === "staging.buzzingbeats.com")
+      return new NextResponse(null, {status: 404});
+    if (path.startsWith("/_next/static/") || path.startsWith("/_next/image") || path === "/favicon.ico" || /[.](svg|png|jpg|jpeg|gif|webp)$/.test(path))
+      return NextResponse.next();
+  }
   if (process.env.DOMAIN_ROUTING==="on") { const result=await creatorRoute(request); if(result)return result; }
   const feature = routeFeature(path);
   if (feature && !(await customerFeatures())[feature]) {
@@ -17,9 +31,4 @@ export async function proxy(request: NextRequest) {
   return await updateSession(request);
 }
 
-export const config = {
-  matcher: [
-    "/api/broadcast/:path*", "/api/pages/:path*", "/dashboard/:path*", "/profile/:path*",
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
-};
+export const config = { matcher: "/:path*" };

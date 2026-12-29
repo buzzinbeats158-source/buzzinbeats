@@ -10,7 +10,7 @@ create table subscriptions(id bigserial,user_id bigint,plan varchar,status varch
 insert into users values(1,'pat'),(2,'sam');`);
   await db.exec(
     require("fs").readFileSync(
-      "supabase/migrations/20261229000000_premium.sql",
+      "supabase/migrations/20261229000100_premium.sql",
       "utf8",
     ),
   );

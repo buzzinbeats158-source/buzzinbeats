@@ -7,6 +7,7 @@ import "server-only";
  * worth a dedicated env var) — this uses BREVO_API_KEY instead.
  */
 export async function sendOtpEmail(toEmail: string, otpCode: string) {
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") return;
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) {
     throw new Error("Email service is not configured (BREVO_API_KEY missing).");
@@ -41,6 +42,7 @@ export async function sendOtpEmail(toEmail: string, otpCode: string) {
 /** Mirrors DeletionWarning10DayMail — sent once when an admin schedules an
  * account for deletion. */
 export async function sendDeletionWarningEmail(toEmail: string, name: string, scheduledDeletionAt: Date) {
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") return;
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) throw new Error("Email service is not configured (BREVO_API_KEY missing).");
 
@@ -87,6 +89,7 @@ export async function sendPurchaseConfirmationEmail(params: {
   productTitle: string;
   downloadUrl: string;
 }) {
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") return;
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) throw new Error("Email service is not configured (BREVO_API_KEY missing).");
 

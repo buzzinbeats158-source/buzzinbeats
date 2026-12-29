@@ -32,6 +32,7 @@ export async function inviteUser(form: FormData) {
   const client = createAdminClient();
   const existing = await client.from("users").select("id").eq("email", email).maybeSingle();
   if (existing.error || existing.data) return "Unable to add this email. Check for an existing account.";
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") return "Invitations are disabled in staging.";
   const { data, error } = await client.auth.admin.inviteUserByEmail(email, {
     data: { name, phone, phone_code }, redirectTo: "https://buzzinbeats.com/reset-password",
   });

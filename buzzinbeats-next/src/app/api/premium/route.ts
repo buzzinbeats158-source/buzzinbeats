@@ -29,8 +29,8 @@ export async function POST(req: Request) {
     if (action === "buy") {
       if (
         !buy ||
-        !process.env.RAZORPAY_WEBHOOK_SECRET ||
-        !process.env.RAZORPAY_KEY_SECRET
+        !(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_WEBHOOK_SECRET : process.env.RAZORPAY_WEBHOOK_SECRET) ||
+        !(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET)
       )
         return fail();
       const key =

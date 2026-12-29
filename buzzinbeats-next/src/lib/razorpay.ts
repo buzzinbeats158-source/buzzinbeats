@@ -7,9 +7,10 @@ import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
  * comes from the server-only env var. */
 export async function razorpayClient() {
   const keyId = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!;
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes" && !keyId.startsWith("rzp_test_")) throw Error("Staging requires test credentials");
   return new Razorpay({
     key_id: keyId,
-    key_secret: process.env.RAZORPAY_KEY_SECRET!,
+    key_secret: (process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET)!,
   });
 }
 
@@ -25,7 +26,7 @@ export function verifyPaymentSignature(params: {
   signature: string;
 }) {
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
+    .createHmac("sha256", (process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET)!)
     .update(`${params.orderId}|${params.paymentId}`)
     .digest("hex");
 
@@ -40,7 +41,7 @@ export function verifyPaymentSignature(params: {
  */
 export function verifyWebhookSignature(rawBody: string, signature: string) {
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)
+    .createHmac("sha256", (process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_WEBHOOK_SECRET : process.env.RAZORPAY_WEBHOOK_SECRET)!)
     .update(rawBody)
     .digest("hex");
 
