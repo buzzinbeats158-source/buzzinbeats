@@ -80,6 +80,7 @@ async function Plans() {
         contacts_enabled: f.contacts_enabled ?? true,
         profile_on_landing: f.profile_on_landing,
         product_reorder_highlight: f.product_reorder_highlight,
+        link_rules:f.link_rules??{},
         link_monitoring_level: f.link_monitoring_level,
         support_level: f.support_level,
       };

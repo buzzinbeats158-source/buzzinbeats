@@ -21,7 +21,7 @@ Compare schema-only dumps for tables, constraints, indexes, functions, triggers,
 
 On a trusted workstation set STAGING_DB_PASSWORD, STAGING_REVIEW_PASSWORD (24+ characters) and CONFIRM_EMPTY_STAGING equal to the staging project ref, plus the staging Supabase variables above. Run node scripts/staging-bootstrap.mjs from buzzinbeats-next with direct TLS DB access. This is a one-time script for a fresh project. It checks the empty target, applies the premium migration, overrides new_page_origin, creates public-uploads and digital-products buckets and seeds reviewer@example.invalid. It tests password login, profile ownership and the origin RPC. If interrupted inspect the target before retrying. No production connection or production DB password is used. Configure synthetic plans via the existing plan seeder after provisioning a separate authorized test admin. The existing owner check pins the production identity and needs a staging-specific owner policy before admin testing.
 
-Deploy the checked-in check-product-links Edge Function to the staging ref only, with its existing x-monitor-token validation and a freshly generated 64-character product_monitor_token in staging Vault. Do not enable a schedule or copy real URLs. Compare its version to production. Use synthetic links only.
+The master links migration supersedes the placement-based Edge checker. Keep both the old Edge schedule and the Node cron disabled in staging. Run node scripts/test-master-links.mjs with its isolated database, fake HTTP probes and mail transport. See link-maintenance.md for the new release prerequisites.
 
 ## Release approval
 

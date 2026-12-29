@@ -188,6 +188,7 @@ export type PlanMatrixRow = {
   contacts_enabled: boolean;
   profile_on_landing: boolean;
   product_reorder_highlight: boolean;
+  link_rules?: Record<string,number|null>;
   link_monitoring_level: string;
   support_level: string;
 };
@@ -204,6 +205,11 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], ch
     return [{ key: accessKey(index ? String(rows[index - 1].id) : "all", key), value: change[key] ? "on" : "off" }];
   }));
   for (const row of rows) {
+    for(const [key,value] of Object.entries(row.link_rules??{})){
+      if(!["maximum","minutes","manual","email","reminder","smart","auto","discoveries","api","credits"].includes(key) ||
+        (value!==null && (!Number.isSafeInteger(value) || value<0 || value>(["email","smart","auto"].includes(key)?1:1000000))))
+        throw Error("Invalid monitoring limits.");
+    }
     const allowed = ["direct","showcase","store","affiliate","external","physical","service","course","download","storage_mb","ai_create","ai_edit","ai_credits","commission_bps"];
     if (!row.workspace_limits || Object.entries(row.workspace_limits).some(([key,value])=>
       !allowed.includes(key) || !Number.isSafeInteger(value) || value<0 || value>(key==="commission_bps"?10000:2147483647)))
@@ -260,6 +266,7 @@ export async function updateSubscriptionSettingsAction(rows: PlanMatrixRow[], ch
         contacts_enabled: row.contacts_enabled,
         profile_on_landing: row.profile_on_landing,
         product_reorder_highlight: row.product_reorder_highlight,
+        link_rules: row.link_rules??{},
         link_monitoring_level: row.link_monitoring_level,
         support_level: row.support_level,
       })

@@ -141,7 +141,7 @@ export default function PageContentManager({
     );
     for (const [key, value] of Object.entries({
       page_id: pageId,
-      source_id: id,
+      source_id: id, attach: "yes",
       title: row.title,
       description: row.description,
       action_text: row.action_text,
@@ -658,7 +658,7 @@ export default function PageContentManager({
                               })
                             }
                           />
-                          {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+                          {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                         </label>
                         {b.refs.includes(key) &&
                           [-1, 1].map((step) => {
@@ -760,7 +760,7 @@ export default function PageContentManager({
                                   )
                                 }
                               />
-                              {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+                              {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                             </label>
                           ))}
                           <p>{problem}</p>
@@ -1117,7 +1117,7 @@ export default function PageContentManager({
                   {image ? <img src={image} alt="" /> : <QuickIcon name={kind ? "link" : "shopping_bag"} />}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
-                {flags.health && !kind && <LinkHealth issuesOnly status={row.health_status} />}
+                {flags.health && !kind && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                 <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
                   onClick={() => {
                     const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
@@ -1204,7 +1204,7 @@ export default function PageContentManager({
             <summary>Use a saved product</summary>
             <div className="grid gap-1 pt-2">{library.map(row => <button key={row.id} type="button"
               className="qe-button justify-start border border-slate-200" onClick={() => {
-                editListing(0, { ...row, id: 0, sourceId: row.id });
+                void submitQuick(async () => importSavedProduct(row))(new FormData()).catch(error => alert(error.message));
               }}>{row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}</button>)}</div>
           </details>}
           {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} userStores={userStores}
@@ -1265,7 +1265,7 @@ export default function PageContentManager({
           {pickerProducts.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
               onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
-            {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+            {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
           </label>)}
           {problem && <p role="alert">{problem}</p>}
           <div className="sticky bottom-0 flex justify-between bg-white py-2">

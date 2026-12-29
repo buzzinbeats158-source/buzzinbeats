@@ -12,7 +12,7 @@ type Country = { id: number; name: string; code: string; currency_code: string |
 type StoreOption = { name: string };
 
 type Product = {
-  sourceId?: number;
+  sourceId?: number; link_revision?:number;
   id: number;
   title: string;
   description: string | null;
@@ -85,7 +85,7 @@ export default function ProductForm({
     formData.set("primary_country_name", selectedCountry?.name ?? "");
     try {
       if (editing?.id) {
-        formData.set("id", String(editing.id));
+        formData.set("id", String(editing.id)); formData.set("revision",String(editing.link_revision??0));
         await updateAction(formData);
         onCancelEdit();
       } else {
@@ -111,6 +111,7 @@ export default function ProductForm({
       onSubmit={handleSubmit}
       className={compact ? "flex min-w-0 flex-col gap-4" : "mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"}
     >
+      {!!editing?.id && <p className="rounded-xl bg-orange-50 p-3 text-sm">Destination changes update every attached page immediately, including published pages.</p>}
       {compact && (
       <ImageCropField
         name="image"

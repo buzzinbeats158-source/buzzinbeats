@@ -29,7 +29,7 @@ export default async function PagesPage() {
   const [products, redirectLinks, digitalProducts, legacyLinks, { activeCount, limit }] = await Promise.all([
     flags.products && pageIds.length
       ? dashboardRows((from, to) => supabase.from("products")
-          .select("id,page_id,clicks,health_status,title", { count: "exact" })
+          .select("id,master_id,page_id,clicks,health_status,title", { count: "exact" })
           .in("page_id", pageIds).order("id").range(from, to))
       : [],
     flags.redirects && pageIds.length
@@ -72,7 +72,7 @@ export default async function PagesPage() {
     const status = product.health_status;
     if (status === "broken" || status === "warning") {
       const items = issues.get(id) ?? [];
-      items.push({ id: Number(product.id), title: String(product.title), status });
+      items.push({ id: Number(product.master_id), title: String(product.title), status });
       issues.set(id, items);
     } else if (status === "healthy") {
       healthy.set(id, (healthy.get(id) ?? 0) + 1);

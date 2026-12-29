@@ -312,7 +312,7 @@ export default function PagesTable({
                                 return count ? <span key={status} className={status === "broken" ? "text-red-700" : "text-amber-700"}>{count} {status}{status === "warning" && count > 1 ? "s" : ""} </span> : null;
                               })}
                             </summary>
-                            {page.issues.map(issue => <a key={issue.id} className="block py-1 underline" href={editor + "?product=" + issue.id}>Edit {issue.title} ({issue.status})</a>)}
+                            {page.issues.map(issue => <a key={issue.id} className="block py-1 underline" href={"/dashboard/link-monitor?product=" + issue.id}>Review {issue.title} ({issue.status})</a>)}
                           </details> : !page.productsCount ? "—" : page.healthy === page.productsCount ?
                           <span className="text-green-700">Healthy</span> : "Unchecked")}
                         {key === "url" && (

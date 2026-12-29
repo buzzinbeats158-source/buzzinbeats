@@ -380,6 +380,8 @@ export default function PlanMatrixForm({ initialRows, initialFlags, broadcastAva
                   cell(i, "health", <SelectCell key={r.id} value={r.link_monitoring_level} onChange={(v) => update(i, { link_monitoring_level: v })} options={LINK_MONITORING_OPTIONS} />)
                 ))}
               </tr>
+              {Object.entries({maximum:"Maximum monitored products",minutes:"Check interval (minutes)",manual:"Manual checks per day",email:"Email alerts (1 enabled, 0 disabled)",reminder:"Reminder interval (hours, 0 disables)",smart:"Smart Link Recovery (1 enables)",auto:"Allow automatic exact repair (1 enables)",discoveries:"Discoveries per day",api:"Discovery API calls per day",credits:"Credits per discovery"}).map(([key,label])=>
+                <tr key={key}><PlanSetting>{label}</PlanSetting>{rows.map((r,i)=>cell(i,"health",<NumberCell key={r.id} value={r.link_rules?.[key]??null} onChange={value=>update(i,{link_rules:{...r.link_rules,[key]:value===null?null:Math.min(["email","smart","auto"].includes(key)?1:1000000,Math.max(0,Math.floor(value)))}})}/>))}</tr>)}
               </Section>
               <Section label="Support" colSpan={colSpan}>
               <tr>

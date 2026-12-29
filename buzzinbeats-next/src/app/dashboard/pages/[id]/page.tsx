@@ -1,7 +1,7 @@
 import ProductForm from "@/components/ProductForm";
 import LinkHealth from "@/components/LinkHealth";
 import {publishingDomain} from "@/components/PublishingDomain";
-import { productKey, savedProducts } from "@/lib/saved-products";
+import { savedProducts } from "@/lib/saved-products";
 import {templateLibrary} from "@/lib/data/templates";
 import { createHash } from "node:crypto";
 import {selectable, templatePreferences} from "@/lib/templates";
@@ -131,7 +131,7 @@ export default async function PageDetailsPage({
       ? supabase
           .from("products")
           .select(
-            "id,title,description,starting_price,show_price,primary_country_id,image_path,health_status,link,action_text,store_platform",
+            "id,master_id,title,description,starting_price,show_price,primary_country_id,image_path,health_status,link,action_text,store_platform",
           )
           .eq("user_id", user.id)
           .neq("page_id", pageId)
@@ -377,15 +377,6 @@ export default async function PageDetailsPage({
     "use server";
     await freezeLegacy();
     formData.set("page_id",String(pageId));
-    if (page.workspace === "links") {
-      const db = await createClient();
-      const { data, error } = await db.from("products").select("title,link")
-        .eq("page_id", pageId).eq("user_id", user.id);
-      if (error) throw Error("Could not check existing products. Please retry.");
-      const key = productKey({title: String(formData.get("title")), link: formData.getAll("product_link[]").filter(Boolean)});
-      if (data.some(row => productKey(row) === key))
-        throw Error("This product is already on this page. Edit the existing product instead.");
-    }
     await createProductAction(formData);
     revalidatePath(`/dashboard/pages/${pageId}`);
   }
