@@ -1,3 +1,4 @@
+import { dashboardRows } from "@/lib/data/dashboard-rows";
 import { canUseModule } from "@/lib/data/modules";
 import { customerFeatures } from "@/lib/data/features";
 import Link from "next/link";
@@ -14,29 +15,38 @@ export default async function PagesPage() {
 
   if (!linksAllowed) return <p>Link management is currently unavailable.</p>;
   const flags = features;
-  const { data: allPages } = await supabase
+  const allPages = await dashboardRows((from, to) => supabase
     .from("pages")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", user!.id)
     .is("deleted_at", null)
     .order("created_at", { ascending: false, nullsFirst: false })
-    .order("id", { ascending: false });
+    .order("id", { ascending: false }).range(from, to));
 
-  const pages = allPages?.filter(page => page.workspace !== "store");
-  const pageIds = (pages ?? []).map((p) => p.id);
+  const pages = allPages.filter(page => page.workspace !== "store");
+  const pageIds = pages.map((p) => p.id);
 
-  const [{ data: products }, { data: redirectLinks }, { data: digitalProducts }, { activeCount, limit }] = await Promise.all([
-    flags.health && flags.products && pageIds.length
-      ? supabase.from("products").select("page_id,health_status,title").in("page_id", pageIds)
-      : flags.products && pageIds.length
-      ? supabase.from("products").select("page_id").in("page_id", pageIds)
-      : Promise.resolve({ data: [] as { page_id: number }[] }),
+  const [products, redirectLinks, digitalProducts, legacyLinks, { activeCount, limit }] = await Promise.all([
+    flags.products && pageIds.length
+      ? dashboardRows((from, to) => supabase.from("products")
+          .select("id,page_id,clicks,health_status,title", { count: "exact" })
+          .in("page_id", pageIds).order("id").range(from, to))
+      : [],
     flags.redirects && pageIds.length
-      ? supabase.from("redirect_links").select("page_id").in("page_id", pageIds).is("deleted_at", null)
-      : Promise.resolve({ data: [] as { page_id: number }[] }),
+      ? dashboardRows((from, to) => supabase.from("redirect_links")
+          .select("page_id,clicks", { count: "exact" }).in("page_id", pageIds)
+          .is("deleted_at", null).order("id").range(from, to))
+      : [],
     flags.digital && pageIds.length
-      ? supabase.from("digital_products").select("page_id").in("page_id", pageIds).is("deleted_at", null)
-      : Promise.resolve({ data: [] as { page_id: number }[] }),
+      ? dashboardRows((from, to) => supabase.from("digital_products")
+          .select("page_id,clicks", { count: "exact" }).in("page_id", pageIds)
+          .is("deleted_at", null).order("id").range(from, to))
+      : [],
+    pageIds.length
+      ? dashboardRows((from, to) => supabase.from("links")
+          .select("page_id,clicks", { count: "exact" }).in("page_id", pageIds)
+          .order("id").range(from, to))
+      : [],
     getPlanUsage(user!.id, user!.bypass_subscription ?? false),
   ]);
 
@@ -46,25 +56,30 @@ export default async function PagesPage() {
       return acc;
     }, {});
 
-  const productsCountByPage = countBy(products ?? []);
-  const redirectLinksCountByPage = countBy(redirectLinks ?? []);
-  const digitalProductsCountByPage = countBy(digitalProducts ?? []);
+  const productsCountByPage = countBy(products);
+  const redirectLinksCountByPage = countBy(redirectLinks);
+  const digitalProductsCountByPage = countBy(digitalProducts);
 
-  const broken = new Map<number, string[]>();
+  const clicks = new Map<number, number>();
+  for (const row of [...products, ...redirectLinks, ...digitalProducts, ...legacyLinks]) {
+    clicks.set(row.page_id, (clicks.get(row.page_id) ?? 0) + Number(row.clicks ?? 0));
+  }
+  type Issue = { id: number; title: string; status: "warning" | "broken" };
+  const issues = new Map<number, Issue[]>();
   const healthy = new Map<number, number>();
-  for (const product of products ?? []) {
-    if (!("health_status" in product)) continue;
+  for (const product of flags.health ? products : []) {
     const id = product.page_id;
-    if (product.health_status === "broken" && "title" in product) {
-      const titles = broken.get(id) ?? [];
-      titles.push(String(product.title));
-      broken.set(id, titles);
-    } else if (product.health_status === "healthy") {
+    const status = product.health_status;
+    if (status === "broken" || status === "warning") {
+      const items = issues.get(id) ?? [];
+      items.push({ id: Number(product.id), title: String(product.title), status });
+      issues.set(id, items);
+    } else if (status === "healthy") {
       healthy.set(id, (healthy.get(id) ?? 0) + 1);
     }
   }
 
-  const rows = (pages ?? []).map((p) => ({
+  const rows = pages.map((p) => ({
     id: p.id,
     page_id: p.page_number ?? p.page_id,
     serial_number: p.serial_number,
@@ -74,7 +89,8 @@ export default async function PagesPage() {
     public_username: p.public_username,
     status: p.status,
     is_published: p.is_published,
-    disconnected: broken.get(p.id) ?? [],
+    clicks: clicks.get(p.id) ?? 0,
+    issues: issues.get(p.id) ?? [],
     healthy: healthy.get(p.id) ?? 0,
     productsCount: productsCountByPage[p.id] ?? 0,
     redirectLinksCount: redirectLinksCountByPage[p.id] ?? 0,

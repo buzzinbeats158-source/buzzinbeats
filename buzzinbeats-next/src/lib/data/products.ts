@@ -162,7 +162,13 @@ export async function updateProductAction(formData: FormData) {
   if (!title || links.length === 0) throw new Error("Title and at least one store link are required");
 
   const supabase = await createClient();
+  const { data: current, error: readError } = await supabase.from("products")
+    .select("link").eq("id", productId).eq("user_id", user.id).single();
+  if (readError || !current) throw new Error("Could not load this product.");
   const update: Record<string, unknown> = {
+    ...(current.link !== JSON.stringify(links) && {
+      health_status: "unchecked", last_http_code: null, last_checked_at: null,
+    }),
     title,
     description,
     starting_price: startingPrice,
@@ -188,6 +194,8 @@ export async function updateProductAction(formData: FormData) {
   const { error } = await supabase.from("products").update(update).eq("id", productId).eq("user_id", user.id);
   if (error) throw new Error(error.message);
 
+  revalidatePath("/dashboard/pages");
+  revalidatePath("/dashboard/link-monitor");
   revalidatePath("/dashboard/products");
 }
 

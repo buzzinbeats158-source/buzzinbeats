@@ -1,3 +1,5 @@
+import ProductForm from "@/components/ProductForm";
+import LinkHealth from "@/components/LinkHealth";
 import { productKey, savedProducts } from "@/lib/saved-products";
 import {templateLibrary} from "@/lib/data/templates";
 import { createHash } from "node:crypto";
@@ -78,7 +80,7 @@ export default async function PageDetailsPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ preview?: string; studio?:string }>;
+  searchParams: Promise<{ product?: string; preview?: string; studio?:string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
@@ -128,7 +130,7 @@ export default async function PageDetailsPage({
       ? supabase
           .from("products")
           .select(
-            "id,title,description,starting_price,show_price,primary_country_id,image_path,link,action_text,store_platform",
+            "id,title,description,starting_price,show_price,primary_country_id,image_path,health_status,link,action_text,store_platform",
           )
           .eq("user_id", user.id)
           .neq("page_id", pageId)
@@ -429,6 +431,19 @@ export default async function PageDetailsPage({
         <p>{target.clicks} clicks</p>
         <button className="rounded-lg bg-primary px-4 py-2 font-bold text-white">Save destination</button>
       </form>}
+    </div>;
+  }
+  const productId = Number((await searchParams).product);
+  const editing = flags.products && normalizedProducts.find(row => Number(row.id) === productId);
+  if (editing) {
+    return <div className="mx-auto max-w-2xl space-y-4">
+      <Link href={`/dashboard/pages/${pageId}`} className="font-bold text-primary">← {page.title}</Link>
+      <h1 className="text-2xl font-bold">Edit product</h1>
+      {flags.health && <LinkHealth status={editing.health_status} />}
+      <ProductForm pageId={pageId} countries={countries ?? []}
+        userStores={flags.store ? (userStores ?? []) : []}
+        defaultShowPrice={user.show_price_pref ?? true} editing={editing}
+        createAction={createProduct} updateAction={updateProduct} />
     </div>;
   }
   return (

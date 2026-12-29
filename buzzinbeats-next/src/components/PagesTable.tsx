@@ -1,13 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { publicPagePath } from "@/lib/public-page-url";
 import PagePublicationButton from "@/components/PagePublicationButton";
 
 const actionLabels = { preview: "Preview", edit: "Continue Editing", qr: "Download QR", view: "View" };
 type ActionKey = keyof typeof actionLabels;
 const optionalActions: ActionKey[] = ["preview", "edit", "qr"];
+
+const subscribe = () => () => {};
+
+function savedColumns(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem("pages.hidden") || "[]");
+    if (Array.isArray(saved)) {
+      return localStorage.getItem("pages.hidden.v2") ? saved : [...saved, ...optionalActions];
+    }
+  } catch { /* Storage is optional. */ }
+  return optionalActions;
+}
 
 function publicationLabel(page: PageRow) {
   return page.is_published ? "Published" : "Draft";
@@ -27,7 +39,8 @@ type PageRow = {
   redirectLinksCount: number;
   digitalProductsCount: number;
   catalogueCount?:number;
-  disconnected: string[];
+  clicks: number;
+  issues: { id: number; title: string; status: "broken" | "warning" }[];
   healthy: number;
 };
 
@@ -72,23 +85,16 @@ export default function PagesTable({
 }) {
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState("");
-  const [origin, setOrigin] = useState("");
-  useEffect(() => { setOrigin(window.location.origin); }, []);
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const origin = mounted ? window.location.origin : "";
   const activeCount = initialActiveCount;
   const [error, setError] = useState<string | null>(null);
   const [bulkPending, setBulkPending] = useState<"activate" | "deactivate" | null>(null);
 
   const [issuesOnly, setIssuesOnly] = useState(false);
-  const [hidden, setHidden] = useState<string[]>(optionalActions);
+  const [selection, setHidden] = useState<string[] | null>(null);
+  const hidden = selection ?? (mounted ? savedColumns() : optionalActions);
   const [sort, setSort] = useState({ key: "", direction: 1 });
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("pages.hidden") || "[]");
-      if (Array.isArray(saved)) {
-        setHidden(localStorage.getItem("pages.hidden.v2") ? saved : [...saved, ...optionalActions]);
-      }
-    } catch { /* Storage is optional. */ }
-  }, []);
 
   function toggleColumn(key: string) {
     const next = hidden.includes(key) ? hidden.filter(item => item !== key) : [...hidden, key];
@@ -101,13 +107,15 @@ export default function PagesTable({
     { key: "title", label: "Page Title", value: (p: PageRow) => p.title },
     { key: "content", label: "Content", value: (p: PageRow) => p.productsCount + p.redirectLinksCount + p.digitalProductsCount+(p.catalogueCount??0) },
     ...(showProducts ? [{ key: "products", label: "Products", value: (p: PageRow) => p.productsCount }] : []),
-    ...(monitor ? [{ key: "links", label: "Product links", value: (p: PageRow) => p.disconnected.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
+    { key: "clicks", label: "Clicks", value: (p: PageRow) => p.clicks },
+    ...(monitor ? [{ key: "links", label: "Link Health", value: (p: PageRow) => p.issues.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
     { key: "status", label: "Status", value: publicationLabel },
+    { key: "url", label: "Page URL", value: publicPagePath },
     ...optionalActions.map(key => ({ key, label: actionLabels[key], value: () => "" })),
   ];
   const visible = columns.filter(c => !hidden.includes(c.key));
   const selected = visible.find(c => c.key === sort.key);
-  const issues = pages.filter(p => p.disconnected.length);
+  const issues = pages.filter(p => p.issues.length);
   const q = search.trim().toLowerCase();
   const filtered = (issuesOnly ? issues : pages).filter(p =>
     p.title.toLowerCase().includes(q) || (p.page_id ?? "").toLowerCase().includes(q));
@@ -192,7 +200,7 @@ export default function PagesTable({
 
       <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm">
         {monitor && <div className="flex flex-wrap gap-5 border-b border-gray-100 px-6 text-sm font-bold">
-          {["All pages", "Pages with disconnected links"].map((label, index) => (
+          {["All pages", "Pages with link issues"].map((label, index) => (
             <button key={label} aria-pressed={issuesOnly === Boolean(index)} onClick={() => setIssuesOnly(Boolean(index))}
               className="border-b-2 border-transparent py-4 text-gray-600 aria-pressed:border-primary aria-pressed:text-primary">
               {label} <span className={index && issues.length ? "rounded-full bg-red-100 px-2 text-red-700" : "text-gray-500"}>{index ? issues.length : pages.length}</span>
@@ -252,12 +260,11 @@ export default function PagesTable({
                 {visible.map(c => (
                   <th key={c.key} className="px-4 py-4" aria-sort={selected !== c ? "none" : sort.direction === 1 ? "ascending" : "descending"}>
                     {c.key in actionLabels ? c.label : <button className="whitespace-nowrap uppercase hover:text-primary" onClick={() =>
-                      setSort({key: c.key, direction: selected === c ? -sort.direction : 1})}>
+                      setSort({key: c.key, direction: selected === c ? -sort.direction : ["links", "clicks"].includes(c.key) ? -1 : 1})}>
                       {c.label} {selected !== c ? "↕" : sort.direction === 1 ? "↑" : "↓"}
                     </button>}
                   </th>
                 ))}
-                <th className="px-4">Page URL</th>
                 <th className="px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -297,33 +304,39 @@ export default function PagesTable({
                           page.digitalProductsCount && `${page.digitalProductsCount} digital`,
                         ].filter(Boolean).join(" · ") || "—"}</span>}
                         {key === "products" && page.productsCount}
-                        {key === "links" && (page.disconnected.length ?
-                          <details className="text-xs text-red-700">
-                            <summary className="cursor-pointer font-bold">{page.disconnected.length} disconnected</summary>
-                            {page.disconnected.map((title, i) => <div key={i}>{title}</div>)}
+                        {key === "clicks" && page.clicks.toLocaleString()}
+                        {key === "links" && (page.issues.length ?
+                          <details className="text-xs">
+                            <summary className="cursor-pointer whitespace-nowrap font-bold">
+                              {(["broken", "warning"] as const).map(status => {
+                                const count = page.issues.filter(issue => issue.status === status).length;
+                                return count ? <span key={status} className={status === "broken" ? "text-red-700" : "text-amber-700"}>{count} {status}{status === "warning" && count > 1 ? "s" : ""} </span> : null;
+                              })}
+                            </summary>
+                            {page.issues.map(issue => <a key={issue.id} className="block py-1 underline" href={editor + "?product=" + issue.id}>Edit {issue.title} ({issue.status})</a>)}
                           </details> : !page.productsCount ? "—" : page.healthy === page.productsCount ?
-                          <span className="text-green-700">Active</span> : "Unverified")}
+                          <span className="text-green-700">Healthy</span> : "Unchecked")}
+                        {key === "url" && (
+                          <div className="flex items-center gap-2">
+                            <a className="w-52 break-all text-blue-700 underline" href={hrefs.view} target="_blank" rel="noopener">{url}</a>
+                            <button type="button" className="rounded-lg border px-2 py-1" disabled={!origin}
+                              aria-label={`Copy URL for ${page.title}`} onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(url);
+                                  setCopied(url);
+                                  setTimeout(() => setCopied(current => current === url ? "" : current), 2000);
+                                } catch {
+                                  window.prompt("Copy page URL", url);
+                                }
+                              }}>{copied === url ? "Copied" : "Copy"}</button>
+                          </div>
+                        )}
                         {key === "status" && (
                           <PagePublicationButton pageId={page.id} isPublished={page.is_published} pageTitle={page.title} />
                         )}
                         {key in actionLabels && renderAction(key as ActionKey)}
                       </td>
                     ))}
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <a className="w-52 break-all text-blue-700 underline" href={hrefs.view} target="_blank" rel="noopener">{url}</a>
-                        <button type="button" className="rounded-lg border px-2 py-1" disabled={!origin}
-                          aria-label={`Copy URL for ${page.title}`} onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(url);
-                              setCopied(url);
-                              setTimeout(() => setCopied(current => current === url ? "" : current), 2000);
-                            } catch {
-                              window.prompt("Copy page URL", url);
-                            }
-                          }}>{copied === url ? "Copied" : "Copy"}</button>
-                      </div>
-                    </td>
                     <td className="px-4 py-4 text-right">
                       <button popoverTarget={`actions-${page.id}`} aria-label={`More actions for ${page.title}`}
                         className="rounded-lg border border-orange-200 px-3 py-1 font-bold text-orange-600 hover:bg-orange-50">•••</button>
@@ -342,8 +355,8 @@ export default function PagesTable({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={visible.length + 2} className="px-6 py-10 text-center text-gray-500">
-                    {pages.length === 0 ? "No pages found. Create one to get started!" : issuesOnly && !q ? "No pages with disconnected links." : "No pages match your search."}
+                  <td colSpan={visible.length + 1} className="px-6 py-10 text-center text-gray-500">
+                    {pages.length === 0 ? "No pages found. Create one to get started!" : issuesOnly && !q ? "No pages with link issues." : "No pages match your search."}
                   </td>
                 </tr>
               )}

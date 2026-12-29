@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { publicStorageUrl } from "@/lib/storage";
@@ -33,7 +34,7 @@ export default function ProductForm({
   userStores,
   defaultShowPrice,
   editing,
-  onCancelEdit,
+  onCancelEdit: cancel,
   createAction,
   updateAction,
 }: {
@@ -43,10 +44,12 @@ export default function ProductForm({
   userStores: StoreOption[];
   defaultShowPrice: boolean;
   editing: Product | null;
-  onCancelEdit: () => void;
+  onCancelEdit?: () => void;
   createAction: (formData: FormData) => Promise<void>;
   updateAction: (formData: FormData) => Promise<void>;
 }) {
+  const router = useRouter();
+  const onCancelEdit = cancel ?? (() => router.replace("/dashboard/pages/" + pageId));
   const india = countries.find((c) => c.code === "IN") ?? countries[0];
   const editingLinks = editing ? parseStringArray(editing.link) : [];
   const editingPlatforms = editing ? parseStringArray(editing.store_platform) : [];

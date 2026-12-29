@@ -1,4 +1,5 @@
 "use client";
+import LinkHealth from "./LinkHealth";
 import dynamic from "next/dynamic";
 import { useEffectEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -657,7 +658,7 @@ export default function PageContentManager({
                               })
                             }
                           />
-                          {row.title}
+                          {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
                         </label>
                         {b.refs.includes(key) &&
                           [-1, 1].map((step) => {
@@ -759,7 +760,7 @@ export default function PageContentManager({
                                   )
                                 }
                               />
-                              {row.title}
+                              {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
                             </label>
                           ))}
                           <p>{problem}</p>
@@ -1116,6 +1117,7 @@ export default function PageContentManager({
                   {image ? <img src={image} alt="" /> : <QuickIcon name={kind ? "link" : "shopping_bag"} />}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
+                {flags.health && !kind && <LinkHealth issuesOnly status={row.health_status} />}
                 <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
                   onClick={() => {
                     const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
@@ -1203,7 +1205,7 @@ export default function PageContentManager({
             <div className="grid gap-1 pt-2">{library.map(row => <button key={row.id} type="button"
               className="qe-button justify-start border border-slate-200" onClick={() => {
                 editListing(0, { ...row, id: 0, sourceId: row.id });
-              }}>{row.title}</button>)}</div>
+              }}>{row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}</button>)}</div>
           </details>}
           {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} userStores={userStores}
             key={quickForm.row?.sourceId ?? quickForm.row?.id ?? "new"} defaultShowPrice={defaultShowPrice} editing={quickForm.row} onCancelEdit={closeForm}
@@ -1263,7 +1265,7 @@ export default function PageContentManager({
           {pickerProducts.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
               onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
-            {row.title}
+            {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
           </label>)}
           {problem && <p role="alert">{problem}</p>}
           <div className="sticky bottom-0 flex justify-between bg-white py-2">

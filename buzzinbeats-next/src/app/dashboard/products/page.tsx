@@ -1,3 +1,7 @@
+import { dashboardRows } from "@/lib/data/dashboard-rows";
+import Link from "next/link";
+import LinkHealth from "@/components/LinkHealth";
+import { customerFeatures } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { publicStorageUrl } from "@/lib/storage";
@@ -16,19 +20,17 @@ export default async function ProductsPage({
 }: {
   searchParams: Promise<{ sort?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const [user, flags] = await Promise.all([getCurrentUser(), customerFeatures()]);
   const { sort: sortParam } = await searchParams;
   const sort = (sortParam && sortParam in SORTS ? sortParam : "date_desc") as keyof typeof SORTS;
   const { col, asc } = SORTS[sort];
 
   const supabase = await createClient();
-  const { data: products } = await supabase
+  const list = await dashboardRows((from, to) => supabase
     .from("products")
-    .select("*, pages(id, title, public_username, slug)")
+    .select("*, pages(id, title, public_username, slug)", { count: "exact" })
     .eq("user_id", user!.id)
-    .order(col, { ascending: asc });
-
-  const list = products ?? [];
+    .order(col, { ascending: asc }).order("id").range(from, to));
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -39,13 +41,13 @@ export default async function ProductsPage({
             All products you&apos;ve added across your pages, with click performance data.
           </p>
         </div>
-        <a
+        <Link
           href="/dashboard/pages"
           className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
         >
           <span className="material-symbols-outlined text-sm">add</span>
           Add Product
-        </a>
+        </Link>
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -75,13 +77,13 @@ export default async function ProductsPage({
           <p className="mb-6 max-w-xs text-sm text-slate-500">
             Add products to your pages and they&apos;ll appear here with performance tracking.
           </p>
-          <a
+          <Link
             href="/dashboard/pages"
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
           >
             <span className="material-symbols-outlined text-sm">arrow_forward</span>
             Go to My Pages
-          </a>
+          </Link>
         </div>
       ) : (
         <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
@@ -114,6 +116,7 @@ export default async function ProductsPage({
                 </div>
                 <div className="flex flex-1 flex-col p-3">
                   <h3 className="mb-1 line-clamp-2 text-[11px] font-bold leading-tight text-slate-800">{product.title}</h3>
+                  {flags.health && <LinkHealth status={product.health_status} />}
                   {descriptionHtml && (
                     <div
                       className="rt-content mb-2 line-clamp-2 text-[10px] leading-snug text-slate-500"
@@ -127,6 +130,8 @@ export default async function ProductsPage({
                     </div>
                     {page && (
                       <>
+                        <a className="block rounded-lg border border-orange-200 py-1.5 text-center text-xs font-bold text-orange-700"
+                          href={`/dashboard/pages/${page.id}?product=${product.id}`}>Edit product</a>
                         <a
                           href={`/dashboard/pages/${page.id}`}
                           className="flex w-full items-center justify-center gap-1 rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-bold text-slate-700 transition-all hover:bg-slate-200"
