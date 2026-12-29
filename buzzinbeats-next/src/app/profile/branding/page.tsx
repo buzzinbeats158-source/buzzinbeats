@@ -1,3 +1,4 @@
+import {Premium} from "@/components/Premium";
 import { resizeToWebp } from "@/lib/image";
 import { uploadPublicObject } from "@/lib/storage/r2";
 import { publicStorageUrl } from "@/lib/storage";
@@ -87,5 +88,5 @@ async function save(input: Brand, images: FormData) {
   }
 }
 export default async function Page() {
-  return <Editor initial={await load()} save={save} />;
+  return <><Editor initial={await load()} save={save} /><Premium branding /></>;
 }

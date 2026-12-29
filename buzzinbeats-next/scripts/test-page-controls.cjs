@@ -53,6 +53,7 @@ function fixture(user = { id: 1 }) {
     "@/lib/data/modules": {canUseModule: async key => key === "links"},
     "./templates": {startingTemplate:async()=>({selected:{id:"signature"}})},
     "@/lib/data/features": {customerFeatures:async()=>({layouts:true}),requireFeature: async()=>{},activeSubscription:async()=>null},
+    "./public-page":{freeLimit:async()=>2},
     "./subscription-plans":{getPlanConfig:async()=>({starter:{pages:2}})},
     "next/cache": { revalidatePath: (p) => invalidated.push(p) },
     "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },

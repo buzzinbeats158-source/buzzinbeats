@@ -27,12 +27,13 @@ export async function loadPublicPage(username: string, slug: string) {
 
   if (!page.is_published) return { kind: "draft" as const };
   const owner = await loadPageOwner(page.user_id);
-  if (!owner) return { kind: "not_found" as const };
+  if (!owner || owner.is_blocked) return { kind: "not_found" as const };
 
   if (page.status !== "active") return { kind: "inactive" as const };
 
   const hasAccess = owner.bypass_subscription === true || (await hasActiveSubscription(owner.id));
-  if (!hasAccess) return { kind: "subscription_required" as const, owner };
+  const free = !hasAccess && ["links","direct"].includes(page.workspace) && await freePageAllowed(owner.id,page.id);
+  if (!hasAccess && !free) return { kind: "subscription_required" as const, owner };
 
   // Fire-and-forget view tracking, matching the Laravel controller's
   // synchronous increment + analytics_events insert on every page load.
@@ -111,7 +112,7 @@ export async function loadPageOwner(userId: number) {
   const { data: owner } = await supabase
     .from("users")
     .select(
-      "id, name, banner_path, brand_settings, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
+      "id, name, is_blocked, banner_path, brand_settings, bypass_subscription, public_branding_enabled, logo_path, logo_enabled, header_branding_enabled, profile_photo_path, business_title, category, bio, services_text, contact_email, contact_phone, contact_phone_code, contact_whatsapp, landing_layout",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -132,4 +133,17 @@ export async function loadBranding(owner: NonNullable<Awaited<ReturnType<typeof 
       : Promise.resolve({ data: [] }),
   ]);
   return {socialLinks: socialLinks ?? [], landingSections: landingSections ?? []};
+}
+
+// Keep the existing subscription gate for Store and legacy workspaces.
+export async function freeLimit() {
+  const {data}=await createAdminClient().from("system_settings").select("value").eq("key","free_page_limit").maybeSingle();
+  return Number(data?.value)||0;
+}
+export async function freePageAllowed(uid:number,id:number){
+  const limit=await freeLimit();
+  if(!limit)return false;
+  const {data}=await createAdminClient().from("pages").select("id").eq("user_id",uid)
+    .in("workspace",["links","direct"]).eq("status","active").is("deleted_at",null).order("id").limit(limit);
+  return data?.some(p=>p.id===id)??false;
 }

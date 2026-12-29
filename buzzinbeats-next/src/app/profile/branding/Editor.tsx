@@ -178,7 +178,7 @@ export default function Editor({
         <fieldset disabled={busy} className="grid min-w-0 items-start gap-4">
           <div className="grid min-w-0 gap-3 [&_details]:rounded-2xl [&_details]:border [&_details]:border-slate-200 [&_details]:bg-white [&_details]:p-4 [&_summary]:cursor-pointer [&_summary]:font-bold [&_summary]:text-base [&_input]:max-w-full">
           <details open>
-            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Brand Identity</summary>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Profile Identity</summary>
             <div className="grid gap-4 mt-5">
               <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-3">
                 {pic("logo", "Profile Logo")}
@@ -213,7 +213,7 @@ export default function Editor({
             </div>
           </details>
           <details>
-            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">call</span>Contact Information</summary>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">call</span>Social &amp; Contact Information</summary>
             <div className="grid gap-4 mt-5">
               {field("email", "Public email", "email")}
               {field("phone", "Public phone with country code", "tel")}

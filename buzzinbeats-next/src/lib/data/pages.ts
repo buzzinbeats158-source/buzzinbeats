@@ -211,6 +211,11 @@ export async function getPlanUsage(userId: number, bypassSubscription: boolean) 
     return { activeCount: activeCount ?? 0, limit: Infinity, planName: null as string | null };
   }
 
+  if(!subscription?.plan){
+    const {freeLimit}=await import("./public-page");
+    const free=await freeLimit();
+    if(free>0)return {activeCount:activeCount??0,limit:free,planName:"Free"};
+  }
   const { getPlanConfig } = await import("./subscription-plans");
   const PLAN_CONFIG = await getPlanConfig(subscription?.plan);
   const planConfig = subscription?.plan ? PLAN_CONFIG[subscription.plan] : PLAN_CONFIG.starter;

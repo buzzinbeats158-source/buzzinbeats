@@ -22,9 +22,26 @@ export async function POST(request: NextRequest) {
   const event = payload.event as string;
   const data = payload.payload?.payment?.entity;
 
+  if (data?.order_id && data.id && (event==="payment.captured" || event==="payment.failed")) {
+    const {data:matched,error}=await createAdminClient().rpc("premium_settle",{
+      oid:data.order_id,pid:data.id,total:data.amount,iso:data.currency,outcome:event==="payment.captured"?"paid":"failed"
+    });
+    if(error && error.code!=="PGRST202") return NextResponse.json({error:"Retry settlement"},{status:503});
+    if(matched) return NextResponse.json({status:"ok"});
+  }
   if (event==="refund.processed" || event==="payment.refunded") {
     const paymentId=payload.payload?.refund?.entity?.payment_id??data?.id;
     if (!paymentId) return NextResponse.json({error:"Missing payment reference"},{status:422});
+    const db=createAdminClient();
+    const {data:addon,error:lookupError}=await db.from("premium_orders").select("id").eq("payment",paymentId).eq("status","paid").maybeSingle();
+    if(lookupError && lookupError.code!=="PGRST205")return NextResponse.json({error:"Retry refund lookup"},{status:503});
+    if(addon){
+      const payment=await (await razorpayClient()).payments.fetch(paymentId);
+      if(payment.id===paymentId && payment.status==="refunded" && Number(payment.amount_refunded)===Number(payment.amount)){
+        await db.from("premium_orders").update({status:"refunded"}).eq("id",addon.id).throwOnError();
+      }
+      return NextResponse.json({status:"ok"});
+    }
     const {data:related,error}=await createAdminClient().from("digital_product_sales").select("id")
       .eq("razorpay_payment_id",paymentId).eq("status","paid").maybeSingle();
     if (error) return NextResponse.json({error:"Retry refund reconciliation."},{status:503});

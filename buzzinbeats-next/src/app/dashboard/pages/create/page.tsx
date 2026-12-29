@@ -54,6 +54,10 @@ export default function CreatePageScreen() {
   const [loaded, setLoaded] = useState(!editId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [hosts,setHosts]=useState<{host:string,preferred:boolean}[]>([]);
+  const [choice,setChoice]=useState("");
+  useEffect(()=>{fetch("/api/premium").then(res=>res.ok?res.json():[]).then(setHosts).catch(()=>{})},[]);
+  const selected=choice==="standard"?"":choice||hosts.find(h=>h.preferred)?.host;
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(!!editId);
   const [qrColor, setQrColor] = useState("#000000");
@@ -195,6 +199,7 @@ export default function CreatePageScreen() {
     formData.set("title", title);
     formData.set("description", description);
     formData.set("slug", slug);
+    if(choice&&mode!=="store") formData.set("domain",choice);
 
     const url = isEditMode ? `/api/pages/${page!.id}` : "/api/pages";
     const method = isEditMode ? "PUT" : "POST";
@@ -392,9 +397,14 @@ export default function CreatePageScreen() {
               }}
             />
           </label>
-          <p className="break-all text-primary">{previewUrl}</p>
+          {mode!=="store"&&!editId&&hosts.length>0&&<label className="block text-sm">Public address
+            <select className="ml-2 rounded-lg border p-2" value={choice} onChange={e=>setChoice(e.target.value)}>
+              <option value="">Follow primary address</option><option value="standard">Standard domain</option>
+              {hosts.map(h=><option key={h.host}>{h.host}</option>)}
+            </select></label>}
+          <p className="break-all text-primary">{mode!=="store"&&!editId&&selected?selected+"/"+(slug||"..."):previewUrl}</p>
           <p className="text-xs text-slate-600">
-            This address cannot change after creation, even if you rename your account.
+            The standard address stays valid when your primary domain changes.
           </p>
           <p className="mt-1 text-sm text-slate-600" aria-live="polite">
             {available === "?"

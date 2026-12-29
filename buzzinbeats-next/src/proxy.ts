@@ -1,3 +1,4 @@
+import {creatorRoute} from "@/lib/premium/routing"
 import { routeFeature } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
 import { NextResponse, type NextRequest } from "next/server";
@@ -5,6 +6,7 @@ import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (process.env.DOMAIN_ROUTING==="on") { const result=await creatorRoute(request); if(result)return result; }
   const feature = routeFeature(path);
   if (feature && !(await customerFeatures())[feature]) {
     if (path.startsWith("/api/") || request.method !== "GET") {

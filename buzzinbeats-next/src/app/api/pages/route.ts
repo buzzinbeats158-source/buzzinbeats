@@ -26,7 +26,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const page = await createPageAction(await request.formData());
+    const form=await request.formData();
+    const host=String(form.get("domain")||"");
+    if(host && host!=="standard"){
+      const {account,activeHosts}=await import("@/lib/premium/service");
+      if(!activeHosts(await account()).some(d=>d.host===host))throw Error("Choose an active domain.");
+    }
+    const page = await createPageAction(form);
+    if(host) await createAdminClient().from("page_domain_choices").insert({page_id:page.id,host});
     return Response.json({
       success: true,
       page_id: page.id,

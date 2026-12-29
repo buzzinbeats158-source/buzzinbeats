@@ -1,3 +1,6 @@
+import FreePlan from "@/components/FreePlan";
+import {Tabs,Credits} from "@/components/Premium";
+import {PremiumAdmin} from "@/components/PremiumAdmin";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import PlanMatrixForm from "./PlanMatrixForm";
@@ -6,7 +9,13 @@ import type { PlanMatrixRow } from "@/lib/data/subscription-settings";
 
 import { readFeatures } from "@/lib/data/features";
 
-export default async function AdminSubscriptionSettingsPage() {
+export default async function AdminSubscriptionSettingsPage({searchParams}:{searchParams:Promise<{tab?:string,q?:string,state?:string}>}) {
+  await requireAdmin();
+  const {tab,q,state}=await searchParams;
+  return <><Tabs tab={tab}/>{tab==="addons"?<PremiumAdmin q={q} state={state}/>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><FreePlan/><Plans/></>}</>
+}
+
+async function Plans() {
   await requireAdmin();
   const supabase = createAdminClient();
   const { data: plans, error } = await supabase

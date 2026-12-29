@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   if (!page) return NextResponse.json({ message: "Not found" }, { status: 404 });
 
-  const publicUrl = publicPageUrl(page);
+  const publicUrl = process.env.DOMAIN_ROUTING === "on" ? new URL("/api/public-qr/"+id, page.public_origin).href : publicPageUrl(page);
 
   let logoBuffer: Buffer | null = null;
   if (page.qr_logo_path) {

@@ -1,5 +1,6 @@
 import ProductForm from "@/components/ProductForm";
 import LinkHealth from "@/components/LinkHealth";
+import {publishingDomain} from "@/components/PublishingDomain";
 import { productKey, savedProducts } from "@/lib/saved-products";
 import {templateLibrary} from "@/lib/data/templates";
 import { createHash } from "node:crypto";
@@ -17,7 +18,7 @@ import { catalogue } from "@/lib/data/catalogue";
 import { notFound, redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { initial, validate, type Design } from "@/lib/builder";
-import { hasActiveSubscription } from "@/lib/data/public-page";
+import { hasActiveSubscription, freePageAllowed } from "@/lib/data/public-page";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { createProductAction, updateProductAction } from "@/lib/data/products";
@@ -119,7 +120,7 @@ export default async function PageDetailsPage({
   ] = await Promise.all([
     loadBranding(account),
     getPlanConfig(entitlement?.plan),
-    account.bypass_subscription === true || hasActiveSubscription(user.id),
+    account.bypass_subscription === true || hasActiveSubscription(user.id).then(active => active || (!store && freePageAllowed(user.id,pageId))),
     page.workspace === "links" ? templateLibrary() : [],
     store && flags.digital ? catalogue(user.id) : [],
     createAdminClient().from("page_builder_state")
@@ -174,7 +175,8 @@ export default async function PageDetailsPage({
   const chrome=builderChrome({owner:account,...profile,socialLinks:visibleSocial,showProfile:allowed,showContacts});
 
 
-  const publicUrl = publicPageUrl(page);
+  const standardUrl = publicPageUrl(page);
+  const {url:publicUrl,selector}=store?{url:standardUrl,selector:null}:await publishingDomain(pageId,standardUrl,page.slug);
 
   const normalizedProducts = (products ?? []).map((product) => ({
     ...product,
@@ -331,7 +333,7 @@ export default async function PageDetailsPage({
         .single();
       if (error) throw Error("Publish failed");
       revalidatePath("/dashboard/pages");
-      revalidatePath(new URL(publicUrl).pathname);
+      revalidatePath(new URL(standardUrl).pathname);
     }
   }
 
@@ -420,6 +422,7 @@ export default async function PageDetailsPage({
     const target = redirectLinks?.[0];
     return <div className="mx-auto max-w-xl space-y-5">
       <Link href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</Link>
+      {selector}
       <PageHeaderCard flags={flags} page={page} publicUrl={publicUrl}/>
       {target && flags.redirects && <form action={updateRedirectLinkAction} className="space-y-4 rounded-xl bg-white p-5">
         <input type="hidden" name="id" value={target.id}/>
@@ -455,13 +458,14 @@ export default async function PageDetailsPage({
       initialPreview={(await searchParams).preview === "1"}
       qrColor={page.qr_color}
       hasQrLogo={!!page.qr_logo_path}
-      share={
+      share={<>
+        {selector}
         <PageHeaderCard
           flags={flags}
           page={{ ...page, is_published: true }}
           publicUrl={publicUrl}
         />
-      }
+      </>}
       previewHeader={account.brand_settings?null:chrome.header}
       previewSections={account.brand_settings?chrome.services:chrome.sections}
       previewServices={chrome.services}
