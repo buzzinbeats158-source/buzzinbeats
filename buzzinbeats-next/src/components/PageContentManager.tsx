@@ -1078,17 +1078,20 @@ export default function PageContentManager({
       templates: <div className="grid gap-5">
         {!flags.layouts && <p>Page templates are unavailable on your current plan.</p>}
         {templateOptions.filter(x=>x.enabled || x.id===design.template).map(x=>
-          <section key={x.id} className="rounded-2xl border bg-white p-3" style={{borderColor:x.id===design.template?"#2455cc":"#dbe2ed"}}>
-            <button type="button" className="block w-full" aria-label={"Apply "+x.name} disabled={!flags.layouts||!selectable(x,pro)||design.template===x.id} onClick={()=>change({template:x.id})}>
-              <TemplateThumbnail item={x}/>
-              <span className="block py-2 text-sm font-semibold text-slate-700">Apply to this page</span>
-            </button>
-            <h3 className="mt-3 flex items-center justify-between font-bold">{x.name}<small>{x.pro?"Pro":"Free"}</small></h3>
-            <p className="my-2 text-sm text-slate-600">{x.description}</p>
-            <div className="flex flex-wrap gap-2">
-              <button className="qe-button" onClick={()=>{setTrial(x.id);setSample(true);setMobileSheet(false);setPreview(true)}}>Preview</button>
-              <button className="qe-primary" aria-pressed={design.template===x.id} disabled={!flags.layouts||!selectable(x,pro)||design.template===x.id}
-                onClick={()=>change({template:x.id})}>{design.template===x.id?"✓ Selected":"Apply Template"}</button>
+          <section key={x.id} aria-label={x.name}
+            className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${design.template===x.id ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-300"}`}>
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <h3 className="mr-auto text-lg font-bold text-slate-900 [overflow-wrap:anywhere]">{x.name}</h3>
+              {design.template===x.id && <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">✓ Selected</span>}
+              <span className="rounded-full bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-700">{x.pro?"Pro":"Free"}</span>
+            </div>
+            <div className="p-3"><TemplateThumbnail item={x}/></div>
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-200 p-3">
+              <button type="button" className="qe-button border border-slate-300" aria-label={"Preview "+x.name}
+                onClick={()=>{setTrial(x.id);setSample(true);setMobileSheet(false);setPreview(true)}}>Preview</button>
+              <button type="button" className="qe-primary" aria-label={"Apply "+x.name} aria-pressed={design.template===x.id}
+                disabled={!flags.layouts||!selectable(x,pro)||design.template===x.id}
+                onClick={()=>change({template:x.id})}>Apply</button>
             </div>
           </section>)}
       </div>,
