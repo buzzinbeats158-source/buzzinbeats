@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const supabase = await createClient();
   const { data: page } = await supabase
     .from("pages")
-    .select("id, page_number, title, public_username, slug, qr_color, qr_logo_path")
+    .select("id, page_number, title, public_username, public_origin, slug, qr_color, qr_logo_path")
     .eq("id", id)
     .eq("user_id", user.id)
     .is("deleted_at", null)
@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   if (!page) return NextResponse.json({ message: "Not found" }, { status: 404 });
 
-  const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "https://buzzinbeats.com");
+  const publicUrl = publicPageUrl(page);
 
   let logoBuffer: Buffer | null = null;
   if (page.qr_logo_path) {

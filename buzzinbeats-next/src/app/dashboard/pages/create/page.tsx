@@ -14,7 +14,7 @@ type PageRecord = {
   title: string;
   description: string | null;
   slug: string;
-  public_username: string;
+  public_origin: string; public_username: string;
   qr_color: string | null;
   qr_logo_path: string | null;
 };
@@ -61,7 +61,8 @@ export default function CreatePageScreen() {
   const [saving, setSaving] = useState(false);
   const reserved = useRef(false);
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://buzzinbeats.com";
+  const [creationOrigin, setCreationOrigin] = useState("");
+  const origin = page?.public_origin ?? (editId ? "" : creationOrigin);
   const [username, setUsername] = useState("");
   const [accountId, setAccountId] = useState<number>();
   const applied = useRef<{ color: string; logo?: File; reset: boolean; format: string }>({
@@ -103,7 +104,8 @@ export default function CreatePageScreen() {
       .then((r) => r.json())
       .then((d) => {
         if (!d.id) throw Error("Your account could not be loaded.");
-        setUsername(d.publicUsername ?? "");
+        setCreationOrigin(d.publicOrigin ?? "");
+        setUsername(d.publicOrigin ? d.publicUsername ?? "" : "");
         setAccountId(d.id);
         setReady(d.studio===true);
         const purpose = d.workspace === "store" ? "store" : "links";
@@ -113,7 +115,7 @@ export default function CreatePageScreen() {
         const savedMode = purpose === "links" && preference === "direct" ? "direct" : purpose;
         setRemember(preference === savedMode);
         setMode(current => current || savedMode);
-        if (!d.publicUsername && !editId) setAlert({ type: "error", message: "Your page address could not be loaded. Refresh to retry." });
+        if ((!d.publicUsername || !d.publicOrigin) && !editId) setAlert({ type: "error", message: "Your page address could not be loaded. Refresh to retry." });
       }).catch(() => {
         if (!editId) setAlert({ type: "error", message: "Your account could not be loaded. Refresh to retry." });
       });
@@ -134,8 +136,8 @@ export default function CreatePageScreen() {
       });
   }, [editId]);
 
-  const previewUrl = urlUsername
-    ? publicPageUrl({ public_username: urlUsername, slug: slug || "..." }, origin).replace(/^https?:\/\//, "")
+  const previewUrl = origin && urlUsername
+    ? publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin }).replace(/^https?:\/\//, "")
     : "Loading your page address...";
 
   useEffect(() => {
@@ -143,7 +145,7 @@ export default function CreatePageScreen() {
     const controller = new AbortController();
     if (previewTimeout.current) clearTimeout(previewTimeout.current);
     previewTimeout.current = setTimeout(() => {
-      const fullUrl = publicPageUrl({ public_username: urlUsername, slug: slug || "..." }, origin);
+      const fullUrl = publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin });
       fetch("/api/pages/qr-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

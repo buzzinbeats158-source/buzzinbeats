@@ -13,8 +13,10 @@ export function publicPagePath(page: PublicPageAddress) {
   return `/${encodeURIComponent(page.public_username)}/${encodeURIComponent(page.slug)}`;
 }
 
-export function publicPageUrl(page: PublicPageAddress, origin: string) {
-  const host = origin && new URL(origin).hostname;
-  if (!host || ["localhost", "127.0.0.1", "[::1]"].includes(host)) origin = "https://buzzinbeats.com";
-  return `${origin.replace(/\/+$/, "")}${publicPagePath(page)}`;
+export function publicPageUrl(page: PublicPageAddress & { public_origin: string }) {
+  const path = publicPagePath(page);
+  if (!page.public_origin || !/^https:\/\/[a-z0-9.-]+$/.test(page.public_origin)) {
+    throw new Error("This page's permanent address is missing or invalid.");
+  }
+  return page.public_origin + path;
 }

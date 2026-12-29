@@ -123,7 +123,7 @@ export default async function PublicPage({ params }: Props) {
   }
  const modern = !!owner.brand_settings;
   const linkPage = page.workspace === "links";
-  const shareUrl = linkPage ? publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "") : null;
+  const shareUrl = linkPage ? publicPageUrl(page) : null;
   const personalBranding = hasPersonalBranding(owner);
 
   // content_page_sections holds at most one row per section_type (product /

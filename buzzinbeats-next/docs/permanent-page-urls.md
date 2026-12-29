@@ -1,9 +1,19 @@
 # Permanent page URLs
 
-Each page stores `public_username`, the owner's full name at creation. The public
-address is the saved `public_username` plus the saved `slug`. Profile changes
+Each page stores its HTTPS origin, public username and slug at creation.
+The database locks all three fields and the owner. Profile and domain changes
 affect only subsequently created pages. Page titles, content, publishing, QR
-appearance and analytics remain editable; the address and owner are immutable.
+appearance and analytics remain editable.
+
+## Changing domains
+
+Apply `20261229000000_permanent_page_origins.sql` once before deploying the
+origin-aware application. The historical origin for Buzzinbeats is
+`https://buzzinbeats.com`. For a new domain, configure DNS, TLS and public
+routes first. Then replace `public.new_page_origin()` in a new migration
+with the new lowercase HTTPS origin without a trailing slash. Keep previous
+hosts serving the same public routes. Changing NEXT_PUBLIC_SITE_URL alone
+does not change the page creation domain.
 
 Public lookups, dashboard/admin previews, copied URLs and QR downloads all use
 the saved address. They never fall back to the owner's current name. URL

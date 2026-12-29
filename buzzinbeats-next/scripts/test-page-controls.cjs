@@ -26,7 +26,7 @@ function loadModule(file, dependencies) {
 }
 
 function fixture(user = { id: 1 }) {
-  const row = { id: 86, user_id: 1, title: "Rank Pulse", public_username: "growpro", slug: "rank-pulse", is_published: false, deleted_at: null };
+  const row = { id: 86, user_id: 1, title: "Rank Pulse", public_origin: "https://buzzinbeats.com", public_username: "growpro", slug: "rank-pulse", is_published: false, deleted_at: null };
   const invalidated = [];
   const db = {
     row,
@@ -182,7 +182,7 @@ test("publication is available in both views, and QR actions are available from 
   const Header = loadModule("src/components/PageHeaderCard.tsx", dependencies).default;
   const Table = loadModule("src/components/PagesTable.tsx", dependencies).default;
   for (const isPublished of [true, false]) {
-    const page = { ...fixture().row, page_id: "P086", serial_number: 86, is_published: isPublished, status: "active", description: "Exam prep", disconnected:[],healthy:0,qrVersion: "1", productsCount: 0, redirectLinksCount: 0, digitalProductsCount: 0 };
+    const page = { ...fixture().row, page_id: "P086", serial_number: 86, is_published: isPublished, status: "active", description: "Exam prep", issues:[],clicks:0,healthy:0,qrVersion: "1", productsCount: 0, redirectLinksCount: 0, digitalProductsCount: 0 };
     const header = renderToStaticMarkup(React.createElement(Header, { flags:{create:true},page, publicUrl: urls.publicPageUrl(page, "https://buzzinbeats.com") }));
     const table = renderToStaticMarkup(React.createElement(Table, { flags:{create:true},pages: [page], planLimit: 10, initialActiveCount: 1 }));
     assert.match(header, isPublished ? /Move to Draft/ : /Publish Page/);
@@ -190,7 +190,7 @@ test("publication is available in both views, and QR actions are available from 
     assert.match(header, /Page Settings/);
     assert.match(header,/Download QR/);
     assert.doesNotMatch(table, /Delete Page/);
-    assert.ok(table.includes('href="/growpro/rank-pulse"'));
+    assert.ok(table.includes('href="https://buzzinbeats.com/growpro/rank-pulse"'));
   }
 });
 

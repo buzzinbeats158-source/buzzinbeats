@@ -174,7 +174,7 @@ export default async function PageDetailsPage({
   const chrome=builderChrome({owner:account,...profile,socialLinks:visibleSocial,showProfile:allowed,showContacts});
 
 
-  const publicUrl = publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "");
+  const publicUrl = publicPageUrl(page);
 
   const normalizedProducts = (products ?? []).map((product) => ({
     ...product,

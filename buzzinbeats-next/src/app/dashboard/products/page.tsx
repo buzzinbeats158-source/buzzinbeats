@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { publicStorageUrl } from "@/lib/storage";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
-import { publicPagePath } from "@/lib/public-page-url";
+import { publicPageUrl } from "@/lib/public-page-url";
 
 const SORTS = {
   date_desc: { label: "Newest First", col: "created_at", asc: false },
@@ -28,7 +28,7 @@ export default async function ProductsPage({
   const supabase = await createClient();
   const list = await dashboardRows((from, to) => supabase
     .from("products")
-    .select("*, pages(id, title, public_username, slug)", { count: "exact" })
+    .select("*, pages(id, title, public_username, public_origin, slug)", { count: "exact" })
     .eq("user_id", user!.id)
     .order(col, { ascending: asc }).order("id").range(from, to));
 
@@ -88,7 +88,7 @@ export default async function ProductsPage({
       ) : (
         <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {list.map((product) => {
-            const page = product.pages as unknown as { id: number; title: string; public_username: string; slug: string } | null;
+            const page = product.pages as unknown as { id: number; title: string; public_origin: string; public_username: string; slug: string } | null;
             const imageUrl = publicStorageUrl(product.image_path);
             const descriptionHtml = normalizeDescriptionToHtml(product.description);
             return (
@@ -140,7 +140,7 @@ export default async function ProductsPage({
                           Manage Page
                         </a>
                         <a
-                          href={publicPagePath(page)}
+                          href={publicPageUrl(page)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex w-full items-center justify-center gap-1 rounded-lg bg-primary/10 px-2 py-1.5 text-[10px] font-bold text-primary transition-all hover:bg-primary hover:text-white"

@@ -31,12 +31,12 @@ test("missing saved addresses never generate an undefined link or QR destination
   for (const page of [
     { slug: "the-gift-of-wonder" },
     { public_username: null, slug: "the-gift-of-wonder" },
-    { public_username: "", slug: "the-gift-of-wonder" },
-    { public_username: "ballu" },
+    { public_origin: "https://buzzinbeats.com", public_username: "", slug: "the-gift-of-wonder" },
+    { public_origin: "https://buzzinbeats.com", public_username: "ballu" },
   ]) {
     assert.throws(() => urls.publicPageUrl(page, "https://buzzinbeats.com"), /permanent address is missing/);
   }
-  assert.equal(urls.publicPageUrl({ public_username: "ballu", slug: "the-gift-of-wonder" }, "https://buzzinbeats.com"), "https://buzzinbeats.com/ballu/the-gift-of-wonder");
+  assert.equal(urls.publicPageUrl({ public_origin: "https://buzzinbeats.com", public_username: "ballu", slug: "the-gift-of-wonder" }, "https://buzzinbeats.com"), "https://buzzinbeats.com/ballu/the-gift-of-wonder");
 });
 
 function database(tables) {
@@ -79,7 +79,7 @@ function publicLoader(tables) {
 function fixture() {
   return {
     users: [{ id: 1, name: "New Name", bypass_subscription: true }],
-    pages: [{ id: 10, user_id: 1, public_username: "Old Name", slug: "menu", is_published: true, status: "active", deleted_at: null }],
+    pages: [{ id: 10, user_id: 1, public_origin: "https://buzzinbeats.com", public_username: "Old Name", slug: "menu", is_published: true, status: "active", deleted_at: null }],
   };
 }
 
@@ -111,7 +111,7 @@ test("a renamed account keeps its old link and newly downloaded QR destination",
 test("new addresses resolve independently, even when another account takes the old name", async () => {
   const tables = fixture();
   tables.users.push({ id: 2, name: "Old Name", bypass_subscription: true });
-  tables.pages.push({ ...tables.pages[0], id: 11, public_username: "New Name", slug: "new-menu" });
+  tables.pages.push({ ...tables.pages[0], id: 11, public_origin: "https://buzzinbeats.com", public_username: "New Name", slug: "new-menu" });
   const load = publicLoader(tables);
   assert.equal((await load("Old Name", "menu")).owner.id, 1);
   assert.equal((await load("New Name", "new-menu")).page.id, 11);
@@ -134,7 +134,7 @@ test("saved addresses still enforce publication, deletion, status and subscripti
 });
 
 test("address segments round-trip spaces, Unicode, percent signs, slashes and punctuation", () => {
-  const page = { public_username: "Café 100% / A&B?#", slug: "summer-menu" };
+  const page = { public_origin: "https://buzzinbeats.com", public_username: "Café 100% / A&B?#", slug: "summer-menu" };
   const url = new URL(urls.publicPageUrl(page, "https://buzzinbeats.com/"));
   assert.equal(urls.publicPageUrl(page,"http://localhost:3000"),url.href);
   const segments = url.pathname.split("/").slice(1).map(decodeURIComponent);
@@ -194,4 +194,13 @@ test("a legacy publication keeps its original cards and destinations while the d
   });
   assert.equal((await publishedListing(database(tables), editable, 0)).link, snapshot.link);
   assert.equal(await publishedListing(database(tables), tables.products[1], 0), null);
+});
+
+test("changing the creation domain preserves existing page links", () => {
+  const urls = loadModule("src/lib/public-page-url.ts");
+  const oldPage = { public_username: "artist", slug: "one", public_origin: "https://old.example" };
+  const newPage = { ...oldPage, slug: "two", public_origin: "https://new.example" };
+  assert.equal(urls.publicPageUrl(newPage), "https://new.example/artist/two");
+  assert.equal(urls.publicPageUrl(oldPage), "https://old.example/artist/one");
+  assert.throws(() => urls.publicPageUrl({ ...oldPage, public_origin: null }), /permanent address/);
 });

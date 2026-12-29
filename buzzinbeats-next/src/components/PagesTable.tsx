@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore, useState } from "react";
-import { publicPagePath } from "@/lib/public-page-url";
+import { publicPageUrl } from "@/lib/public-page-url";
 import PagePublicationButton from "@/components/PagePublicationButton";
 
 const actionLabels = { preview: "Preview", edit: "Continue Editing", qr: "Download QR", view: "View" };
@@ -32,7 +32,7 @@ type PageRow = {
   title: string;
   description: string | null;
   slug: string;
-  public_username: string;
+  public_origin: string; public_username: string;
   status: string;
   is_published: boolean;
   productsCount: number;
@@ -86,7 +86,6 @@ export default function PagesTable({
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState("");
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
-  const origin = mounted ? window.location.origin : "";
   const activeCount = initialActiveCount;
   const [error, setError] = useState<string | null>(null);
   const [bulkPending, setBulkPending] = useState<"activate" | "deactivate" | null>(null);
@@ -110,7 +109,7 @@ export default function PagesTable({
     { key: "clicks", label: "Clicks", value: (p: PageRow) => p.clicks },
     ...(monitor ? [{ key: "links", label: "Link Health", value: (p: PageRow) => p.issues.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
     { key: "status", label: "Status", value: publicationLabel },
-    { key: "url", label: "Page URL", value: publicPagePath },
+    { key: "url", label: "Page URL", value: publicPageUrl },
     ...optionalActions.map(key => ({ key, label: actionLabels[key], value: () => "" })),
   ];
   const visible = columns.filter(c => !hidden.includes(c.key));
@@ -275,9 +274,9 @@ export default function PagesTable({
                   preview: `${editor}?preview=1`,
                   edit: editor,
                   qr: `/api/pages/${page.id}/qr-code`,
-                  view: publicPagePath(page),
+                  view: publicPageUrl(page),
                 };
-                const url = origin + hrefs.view;
+                const url = hrefs.view;
                 function renderAction(key: ActionKey) {
                   if (key === "view" && !page.is_published) return "—";
                   const newTab = key === "preview" || key === "view";
@@ -319,7 +318,7 @@ export default function PagesTable({
                         {key === "url" && (
                           <div className="flex items-center gap-2">
                             <a className="w-52 break-all text-blue-700 underline" href={hrefs.view} target="_blank" rel="noopener">{url}</a>
-                            <button type="button" className="rounded-lg border px-2 py-1" disabled={!origin}
+                            <button type="button" className="rounded-lg border px-2 py-1"
                               aria-label={`Copy URL for ${page.title}`} onClick={async () => {
                                 try {
                                   await navigator.clipboard.writeText(url);

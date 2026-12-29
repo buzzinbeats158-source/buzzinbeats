@@ -86,6 +86,7 @@ export default async function PagesPage() {
     title: p.title,
     description: p.description,
     slug: p.slug,
+    public_origin: p.public_origin,
     public_username: p.public_username,
     status: p.status,
     is_published: p.is_published,
