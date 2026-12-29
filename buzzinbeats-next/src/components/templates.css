@@ -42,7 +42,7 @@
   --heading: system-ui, sans-serif;
   background: var(--paper);
   color: var(--ink);
-  min-height: 100vh;
+  flex-grow: 1;
   font:
     14px/1.45 system-ui,
     -apple-system,
@@ -1355,7 +1355,7 @@
   justify-content: flex-end;
 }
 .pt-root[data-template="vibrant"] header .pt-social a {
-  background: #ffffff20;
+  background: #34404c;
   border-radius: 50%;
 }
 .pt-root[data-template="compact"] header .pt-intro {
@@ -1556,4 +1556,19 @@
 .pt-root footer .pt-contact svg {
   width: 20px;
   height: 20px;
+}
+
+.pt-root[data-template] header .pt-actions .pt-social {
+  display:flex;
+  justify-self:center;
+  background:#172332;
+  color:#fff;
+  border-radius:var(--radius);
+  justify-content:center;
+}
+.pt-root[data-template] header .pt-intro:not(:has(.pt-avatar)) {
+  grid-template-columns: minmax(0,1fr);
+  grid-template-areas: "copy" "social";
+  justify-items:center;
+  text-align:center;
 }

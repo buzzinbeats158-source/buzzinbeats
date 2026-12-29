@@ -162,7 +162,7 @@ export function validate(d: Design) {
       )
         continue;
       if (key === "contactIds" && Array.isArray(value) && value.every(id => typeof id === "string")) continue;
-      if (keys.some((k) => k === key) && typeof value === "boolean") continue;
+      if ((key === "footerName" || key === "share" || keys.some((k) => k === key)) && typeof value === "boolean") continue;
       throw Error("Invalid branding preference");
     }
   }

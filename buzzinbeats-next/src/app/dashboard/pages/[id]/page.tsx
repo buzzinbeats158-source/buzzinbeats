@@ -1,3 +1,4 @@
+import { productKey, savedProducts } from "@/lib/saved-products";
 import {templateLibrary} from "@/lib/data/templates";
 import { createHash } from "node:crypto";
 import {selectable, templatePreferences} from "@/lib/templates";
@@ -30,7 +31,7 @@ import { normalizeDescriptionToHtml } from "@/lib/richtext";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import {pageBrand, readBrand, templateBrand} from "@/lib/brand"
+import {landingBrand,pageBrand, readBrand, templateBrand} from "@/lib/brand"
 
 async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
   const results = await Promise.all(
@@ -162,7 +163,8 @@ export default async function PageDetailsPage({
   ]);
   const {showProfile: allowed, showSocial, showContacts} = landingPermissions(planConfig, entitlement?.plan, account.bypass_subscription);
   const visibleSocial = showSocial ? profile.socialLinks : [];
-  const brand = pageBrand(account, visibleSocial, allowed, page.public_username);
+  const eligibleBrand = pageBrand(account, visibleSocial, allowed, page.public_username);
+  const brand = page.workspace === "links" ? landingBrand(eligibleBrand) : eligibleBrand;
   const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
   if (!showContacts) {
     for (const key of ["phone","email","whatsapp","website","maps"] as const) delete brand[key];
@@ -203,6 +205,7 @@ export default async function PageDetailsPage({
   const legacyLayout = page.content_layout?.mode ? page.content_layout : null;
   const defaultDesign = initial(page.title, page.description, groups, legacyLayout);
 
+  if (page.workspace === "links" && page.content_layout?.startingBrand) defaultDesign.brand = page.content_layout.startingBrand;
   const pro = entitlement?.plan==="pro";
   if (page.content_layout?.startingTemplate && !page.is_published && flags.layouts) {
     defaultDesign.template = templateOptions.find(x => x.id === page.content_layout.startingTemplate && selectable(x, pro))?.id
@@ -370,6 +373,15 @@ export default async function PageDetailsPage({
     "use server";
     await freezeLegacy();
     formData.set("page_id",String(pageId));
+    if (page.workspace === "links") {
+      const db = await createClient();
+      const { data, error } = await db.from("products").select("title,link")
+        .eq("page_id", pageId).eq("user_id", user.id);
+      if (error) throw Error("Could not check existing products. Please retry.");
+      const key = productKey({title: String(formData.get("title")), link: formData.getAll("product_link[]").filter(Boolean)});
+      if (data.some(row => productKey(row) === key))
+        throw Error("This product is already on this page. Edit the existing product instead.");
+    }
     await createProductAction(formData);
     revalidatePath(`/dashboard/pages/${pageId}`);
   }
@@ -446,7 +458,7 @@ export default async function PageDetailsPage({
       flags={flags}
       pageId={pageId}
       pageNumber={page.page_number}
-      library={library ?? []}
+      library={page.workspace === "links" ? savedProducts(library ?? [], products ?? []) : library ?? []}
       brand={brand} templateProfile={templateBrand(brand,account,profile.landingSections,allowed)}
       savedProfile={{ logo, cover, name, category, tagline, bio }}
       profileAllowed={allowed}

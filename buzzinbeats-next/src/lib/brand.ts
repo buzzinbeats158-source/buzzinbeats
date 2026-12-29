@@ -32,6 +32,8 @@ export const styles: Record<number, string[]> = {
   13: ["Icons", "Horizontal", "Vertical", "Card"],
 };
 export type Pref = { imageSource?: "profile" | "brand" } & Partial<Record<Key, boolean>> & {
+  footerName?: boolean;
+  share?: boolean;
   ids?: number[];
   contactIds?: string[];
   layouts?: Record<number, string>;
@@ -185,7 +187,7 @@ export function eligible(b: Brand): Brand {
   }
   return result;
 }
-export function actions(b: Brand) {
+export function contactOptions(b: Brand) {
   return [
     ["Call", b.phone && "tel:" + b.phone.replace(/[^+0-9]/g, ""), "call"],
     ["Send Email", b.email && "mailto:" + b.email, "mail"],
@@ -198,7 +200,10 @@ export function actions(b: Brand) {
     ],
     ["Visit Website", b.website, "language"],
     ["Get Directions", b.maps, "map"],
-  ].filter(([, href]) => href && /^(https?:\/\/|tel:|mailto:)/i.test(href));
+  ];
+}
+export function actions(b: Brand) {
+  return contactOptions(b).filter(([, href]) => href && /^(https?:\/\/|tel:|mailto:)/i.test(href));
 }
 export function configured(b: Brand, k: Key) {
   return k === "contact"
@@ -301,4 +306,24 @@ export function templateBrand(brand:Brand,owner:Owner & {name:string;header_bran
  if(allowed&&(header||enabled("about"))&&!b.hidden.includes("logo")&&!owner.brand_settings?.logo&&!b.logo)
  b.logo=b.photo
  return b
+}
+
+// Validate older account records at the Link Management boundary without
+// changing stored values or exposing fields excluded by account/plan policy.
+export function landingBrand(input: Brand): Brand {
+  const b = {...input};
+  function validLink(value: string) {
+    try { return /^https?:\/\//i.test(value) && !!normalize(value); }
+    catch { return false; }
+  }
+  b.social = b.social.filter(x => x.is_enabled !== false && !!x.url && validLink(x.url));
+  for (const key of ["website","maps"] as const)
+    if (b[key] && !validLink(b[key])) delete b[key];
+  for (const key of ["whatsapp","phone"] as const) {
+    try { if (b[key]) digits(b[key]); } catch { delete b[key]; }
+  }
+  if (b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) delete b.email;
+  for (const key of ["name","category","tagline","bio","hours","address","photo","logo","cover"] as const)
+    if (!b[key]?.trim()) delete b[key];
+  return b;
 }

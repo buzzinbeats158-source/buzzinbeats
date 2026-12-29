@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-css = "body{margin:0}" + Path("src/components/templates.css").read_text()
+css = "body{margin:0}" + Path("src/components/templates.css").read_text() + Path("src/components/landing-footer.css").read_text()
 matrix = json.loads(Path("/tmp/matrix.json").read_text())
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/chromium")
@@ -28,7 +28,7 @@ with sync_playwright() as p:
                 img.style.backgroundColor=color
                 const nav=root.querySelector('.pt-social'),contact=root.querySelector('.pt-contact')
                 const social=nav.getBoundingClientRect(),actions=contact.getBoundingClientRect()
-                const links=[...root.querySelectorAll('nav a')]
+                const links=[...root.querySelectorAll('nav a, .lp-share')]
                 const ctx=document.createElement("canvas").getContext("2d")
                 const luminance=color=>{
                     ctx.fillStyle=color
@@ -41,7 +41,7 @@ with sync_playwright() as p:
                 }
                 const unsafe=links.some(a=>{
                     const r=a.getBoundingClientRect(), style=getComputedStyle(a)
-                    const bg=style.backgroundColor==='rgba(0, 0, 0, 0)'?getComputedStyle(a.parentElement).backgroundColor:style.backgroundColor
+                    const bg=style.backgroundColor==='rgba(0, 0, 0, 0)'?getComputedStyle(a.closest('.pt-social')||root).backgroundColor:style.backgroundColor
                     const f=luminance(style.color),b=luminance(bg)
                     return r.width<44||r.height<44||(Math.max(f,b)+.05)/(Math.min(f,b)+.05)<4.5
                 })

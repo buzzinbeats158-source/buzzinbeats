@@ -1,3 +1,4 @@
+import PublicLandingPageFooter, {CommissionNotice} from "./PublicLandingPageFooter";
 import PageTemplate from "./PageTemplate"
 import {templates} from "@/lib/templates"
 import { LAYOUTS } from "@/lib/landing-layouts";
@@ -178,8 +179,10 @@ export default function BuilderView({
   brand,
   socialLinks = [],
   shareUrl,
+  linkPage = false,
 }: {
   d: Design;
+  linkPage?: boolean;
   shareUrl?: string | null;
   groups: Row[][];
   wrapRow?: RowWrapper;
@@ -190,18 +193,19 @@ export default function BuilderView({
 }) {
   if (d.template && Object.hasOwn(templates,d.template)) {
     return <PageTemplate d={d} brand={brand} products={groups[0] as Product[]} links={groups[1] as Redirect[]}
-      share={<LandingShare title={d.title} url={shareUrl}/>}
+      shareUrl={shareUrl}
       extra={b=><Content b={b} design={d} rows={[]} socialLinks={socialLinks}/>}>
       {children}
     </PageTemplate>
   }
   const preset = LAYOUTS.find(layout => layout.key === d.landingLayout);
   const share = preset && <LandingShare title={d.title} url={shareUrl} />;
-  const stack = brand && <BrandStack brand={brand} design={d} kinds={preset?.top} />;
+  const stack = brand && linkPage ? <BrandStack brand={brand} design={d} kinds={[11,10,12,7,14]}/> : brand && <BrandStack brand={brand} design={d} kinds={preset?.top} />;
   const profile = preset && stack ? <div className="landing-profile">{stack}</div> : stack;
   const rows = new Map(
     groups.flatMap((g, i) => g.map((r) => [i + "-" + r.id, r] as const)),
   );
+  const affiliate = linkPage && d.blocks.some(b=>!b.hidden && b.refs.some(ref=>ref.startsWith("0-") && rows.has(ref) && !b.hiddenRefs?.includes(ref)));
   const frame = wrap ?? ((id, node) => <div key={id} className={(d.landingLayout || d.showcaseLayout) && d.blocks.some(b => b.id === id && b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>);
   return (
     <div
@@ -232,10 +236,11 @@ export default function BuilderView({
           </header>,
         )}
         {profile && (wrap ? frame("Profile", profile) : profile)}
-        {preset?.share === "header" && share}
+        {!linkPage && preset?.share === "header" && share}
         {children}
+        {affiliate && <CommissionNotice/>}
         {d.blocks.map((b) =>
-          b.hidden ||
+          b.hidden || (linkPage && b.kind === 13) ||
           (b.refs.length > 0 && b.refs.every(ref => b.hiddenRefs?.includes(ref))) ||
           ((b.kind === 7 || b.kind >= 10) &&
             d.blocks.find((x) => x.kind === b.kind && !x.hidden) !== b)
@@ -303,6 +308,7 @@ export default function BuilderView({
         )}
         {frame(
           "Footer",
+          linkPage ? <PublicLandingPageFooter brand={brand} prefs={d.brand} title={d.title} url={shareUrl??null} affiliate={affiliate}/> :
           <footer className="py-6 text-center text-sm">
             {preset && brand && <BrandStack brand={brand} design={d} kinds={preset.bottom} />}
             {preset?.share === "footer" && share}

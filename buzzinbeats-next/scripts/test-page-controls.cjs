@@ -39,6 +39,7 @@ function fixture(user = { id: 1 }) {
         eq(key, value) { filters.push((r) => String(r[key]) === String(value)); return query; },
         is(key, value) { filters.push((r) => r[key] === value); return query; },
         select() { return query; }, limit(){return query;},
+        async single() {return query.maybeSingle()},
         async maybeSingle() {
           if (!filters.every((f) => f(row))) return { data: null };
           if (changes) Object.assign(row, changes);
@@ -50,7 +51,8 @@ function fixture(user = { id: 1 }) {
   };
   const dependencies = {
     "@/lib/data/modules": {canUseModule: async key => key === "links"},
-    "@/lib/data/features": {requireFeature: async()=>{},activeSubscription:async()=>null},
+    "./templates": {startingTemplate:async()=>({selected:{id:"signature"}})},
+    "@/lib/data/features": {customerFeatures:async()=>({layouts:true}),requireFeature: async()=>{},activeSubscription:async()=>null},
     "./subscription-plans":{getPlanConfig:async()=>({starter:{pages:2}})},
     "next/cache": { revalidatePath: (p) => invalidated.push(p) },
     "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
@@ -73,6 +75,10 @@ test("creation returns the reserved draft and opens its editor", async () => {
   assert.equal(response.status,200);
   const data=await response.json();
   assert.equal(data.is_published,false);
+  assert.equal(f.row.content_layout.startingTemplate,"signature");
+  assert.equal(JSON.stringify(f.row.content_layout.startingBrand.contactIds),'["WhatsApp Chat"]');
+  for (const field of ["category","tagline","bio","address","hours"])
+    assert.equal(f.row.content_layout.startingBrand[field], false);
   assert.equal(data.redirect_url,"/dashboard/pages/86");
 });
 
@@ -179,12 +185,20 @@ test("publication is available in both views, and QR actions are available from 
     const page = { ...fixture().row, page_id: "P086", serial_number: 86, is_published: isPublished, status: "active", description: "Exam prep", disconnected:[],healthy:0,qrVersion: "1", productsCount: 0, redirectLinksCount: 0, digitalProductsCount: 0 };
     const header = renderToStaticMarkup(React.createElement(Header, { flags:{create:true},page, publicUrl: urls.publicPageUrl(page, "https://buzzinbeats.com") }));
     const table = renderToStaticMarkup(React.createElement(Table, { flags:{create:true},pages: [page], planLimit: 10, initialActiveCount: 1 }));
-    for (const markup of [header, table]) {
-      assert.match(markup, isPublished ? /Move to Draft/ : /Publish Page/);
-    }
+    assert.match(header, isPublished ? /Move to Draft/ : /Publish Page/);
+    assert.ok(table.includes('aria-checked="'+isPublished+'" aria-label="Publish Rank Pulse"'));
     assert.match(header, /Page Settings/);
     assert.match(header,/Download QR/);
     assert.doesNotMatch(table, /Delete Page/);
-    assert.equal(table.includes('href="/growpro/rank-pulse"'), isPublished);
+    assert.ok(table.includes('href="/growpro/rank-pulse"'));
   }
+});
+
+test("saved product imports are unique by title and destinations, not row ID",()=>{
+  const {savedProducts}=loadModule("src/lib/saved-products.ts",{});
+  const a={id:1,title:"25",link:'["https://example.com/a","https://example.com/b"]'};
+  const copy={id:2,title:"25 ",link:["https://example.com/b","https://example.com/a"]};
+  const other={id:3,title:"25",link:"https://example.com/c"};
+  assert.deepEqual(savedProducts([a,copy,other],[]),[a,other]);
+  assert.deepEqual(savedProducts([a,copy,other],[copy]),[other]);
 });

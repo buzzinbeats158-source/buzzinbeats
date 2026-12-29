@@ -1,9 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
-import { FiPhone, FiMail, FiGlobe, FiMapPin } from "react-icons/fi";
-import { FaWhatsapp } from "react-icons/fa6";
-import Link from "next/link";
+import PublicLandingPageFooter, { CommissionNotice } from "./PublicLandingPageFooter";
 import type { Design, Block } from "@/lib/builder";
-import { actions, type Brand } from "@/lib/brand";
+import { type Brand } from "@/lib/brand";
 import { templatePreferences, type Template } from "@/lib/templates";
 import {
   socialLinkLabel,
@@ -29,40 +27,16 @@ export interface TemplateData {
   brand?: Brand;
   products: Product[];
   links: External[];
-  share?: Node;
+  shareUrl?: string | null;
   children?: Node;
   extra?: (block: Block) => Node;
 }
-const contactIcons: Record<string, React.ElementType> = {
-  call: FiPhone,
-  mail: FiMail,
-  language: FiGlobe,
-  map: FiMapPin,
-  chat: FaWhatsapp,
-};
-function identityLinks({ d, brand: b }: Pick<TemplateData, "d" | "brand">) {
-  const p = d.brand ?? {};
-  const social =
-    p.social !== false &&
-    b?.social.filter((x) => !p.ids || p.ids.includes(x.id));
-  const contacts =
-    (b &&
-      p.contact !== false &&
-      actions(b).filter(
-        ([label, url]) =>
-          (!p.contactIds || p.contactIds.includes(String(label))) &&
-          !(social && social.some((x) => x.url === url)),
-      )) ||
-    [];
-  return { social, contacts };
-}
-
 function Header({ d, brand: b }: TemplateData) {
   const p = d.brand ?? {};
   const name = p.name !== false && b?.name;
   const logo =
-    p.logo !== false && (p.imageSource === "profile" ? b?.photo : b?.logo);
-  const { social } = identityLinks({ d, brand: b });
+    p.logo !== false && (p.imageSource === "profile" ? b?.photo : b?.logo || (!p.imageSource && b?.photo));
+  const social = p.social !== false && b?.social.filter(x=>!p.ids || p.ids.includes(x.id));
   const networks =
     social && social.length > 0 ? (
       <nav className="pt-social pt-action-group" aria-label="Social media">
@@ -95,10 +69,10 @@ function Header({ d, brand: b }: TemplateData) {
           {name && name !== d.title && <strong>{d.title}</strong>}
           {p.tagline !== false && b?.tagline && <p>{b.tagline}</p>}
           {p.bio !== false && b?.bio && <p>{b.bio}</p>}
-          {d.description && d.description !== b?.bio && <p>{d.description}</p>}
+          {d.description && (p.bio === false || d.description !== b?.bio) && <p>{d.description}</p>}
         </div>
+        {networks && <div className="pt-actions">{networks}</div>}
       </div>
-      {networks && <div className="pt-actions">{networks}</div>}
     </header>
   );
 }
@@ -313,10 +287,10 @@ const views: Record<Template, React.ComponentType<Parts>> = {
   horizon: Horizon,
 };
 export default function PageTemplate(data: TemplateData) {
-  const { brand, extra, share } = data;
+  const { brand, extra, shareUrl } = data;
   const preferences = templatePreferences(data.d);
   const d = { ...data.d, brand: preferences };
-  const { contacts } = identityLinks(data);
+  let affiliate = false;
   const View = views[d.template ?? "signature"];
   const products = new Map(data.products.map((x) => ["0-" + x.id, x]));
   const links = new Map(data.links.map((x) => ["1-" + x.id, x]));
@@ -340,6 +314,7 @@ export default function PageTemplate(data: TemplateData) {
       const item = products.get(ref),
         link = links.get(ref),
         key = b.id + ":" + ref;
+      if (item) affiliate = true;
       if (item) list.push(<ProductCard key={key} item={item} b={b} />);
       if (link) list.push(<ExternalCard key={key} item={link} b={b} />);
     }
@@ -358,6 +333,7 @@ export default function PageTemplate(data: TemplateData) {
           products={
             cards.length > 0 && (
               <section aria-label="Products" className="pt-products">
+                {affiliate && <CommissionNotice />}
                 {cards}
               </section>
             )
@@ -375,46 +351,11 @@ export default function PageTemplate(data: TemplateData) {
               {extras}
             </>
           }
-          footer={
-            <footer>
-              {contacts.length > 0 && (
-                <nav
-                  className="pt-contact pt-action-group"
-                  aria-label="Contact"
-                >
-                  {contacts.map(([label, url, icon]) => {
-                    const Icon = contactIcons[String(icon)] ?? FiGlobe;
-                    return (
-                      <a
-                        key={label}
-                        href={url}
-                        title={label}
-                        aria-label={label}
-                      >
-                        <Icon aria-hidden="true" />
-                        <span>{label}</span>
-                      </a>
-                    );
-                  })}
-                </nav>
-              )}
-              {d.brand?.name !== false && brand?.name && (
-                <strong>{brand.name}</strong>
-              )}
-              {d.brand?.address !== false && brand?.address && (
-                <p>{brand.address}</p>
-              )}
-              {d.brand?.hours !== false && brand?.hours && <p>{brand.hours}</p>}
-              {cards.length > 0 && (
-                <p className="pt-disclosure">
-                  Affiliate disclosure · I may earn a commission from qualifying
-                  purchases at no extra cost to you.
-                </p>
-              )}
-              {share}
-              {d.branding && <Link href="/">Powered by Buzzing Beat</Link>}
-            </footer>
-          }
+          footer={<>
+            {preferences.address !== false && brand?.address?.trim() && <p className="text-center">{brand.address}</p>}
+            {preferences.hours !== false && brand?.hours?.trim() && <p className="text-center">{brand.hours}</p>}
+            <PublicLandingPageFooter brand={brand} prefs={preferences} affiliate={affiliate} title={d.title} url={shareUrl ?? null}/>
+          </>}
         />
       </div>
     </main>

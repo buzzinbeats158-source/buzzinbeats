@@ -1,0 +1,98 @@
+footer.lp-footer,
+.pt-root footer.lp-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 0;
+  border: 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink, inherit);
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.lp-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+.lp-footer .pt-contact a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--line, #9996);
+  font-size: 19px;
+}
+.lp-footer .lp-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: var(--radius, 12px);
+  background: var(--action, #2056a5);
+  color: var(--on, white);
+  font-weight: 600;
+}
+.lp-footer button,
+.lp-footer a {
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.lp-footer button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.lp-footer :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.lp-platform {
+  width: 100%;
+  border-top: 1px solid var(--line, #9996);
+  font-size: 12px;
+}
+.lp-platform nav a {
+  padding: 0 6px;
+}
+.lp-notice {
+  grid-column: 1/-1;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--ink, inherit);
+}
+.lp-dialog {
+  margin: auto;
+  width: min(90vw, 360px);
+  padding: 20px;
+  border: 1px solid var(--line, #9996);
+  background: var(--tile, white);
+  color: var(--ink, #172b42);
+  border-radius: var(--radius, 12px);
+  font-size: 14px;
+}
+.lp-dialog::backdrop {
+  background: #10182899;
+}
+.lp-dialog input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid currentColor;
+  margin-top: 12px;
+}
+.lp-dialog nav {
+  gap: 16px;
+}
+.lp-dialog button {
+  font-weight: 700;
+  padding: 0 12px;
+}

@@ -88,6 +88,10 @@ for (const [count, n] of [
       links.map((x) => x.id),
     );
     assert(!html.includes("$999"));
+    assert.equal(html.match(/<footer/g)?.length, 1);
+    assert(html.includes("Report Page") && html.includes("Share this page"));
+    assert.equal(html.split("Affiliate disclosure").length - 1, count ? 2 : 0);
+    if (count) assert(html.indexOf("Affiliate disclosure") < html.indexOf("/product/track/"));
     matrix.push(html);
   }
 }
@@ -147,3 +151,19 @@ const comparisons = defaults.map(({ id }) => {
   return html;
 });
 writeFileSync("/tmp/comparisons.html", comparisons.join(""));
+
+import { landingBrand } from "../src/lib/brand";
+const bad = landingBrand({
+  enabled:true, hidden:[], name:"Studio", phone:"123", whatsapp:"bad",
+  email:"invalid", maps:"javascript:bad", website:"https://",
+  social:[{id:1,platform:"instagram",url:"https://",icon:null,label:null}]
+});
+const preferences = {share:false,footerName:false,contact:true,social:true};
+const draft = JSON.parse(JSON.stringify({...page,brand:preferences,template:"signature"}));
+validate(draft);
+const sanitized=renderToStaticMarkup(<PageTemplate d={draft} products={[product]} links={[]} brand={bad}/>);
+assert(!sanitized.includes('aria-label="Social media"'));
+assert(!sanitized.includes('aria-label="Contact"'));
+assert(!sanitized.split("<footer")[1].includes("Studio"));
+assert(!sanitized.includes("Share this page"));
+assert(sanitized.includes("Powered by") && sanitized.includes("Affiliate disclosure"));

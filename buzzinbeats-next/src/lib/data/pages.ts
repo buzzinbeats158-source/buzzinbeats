@@ -71,9 +71,11 @@ export async function createPageAction(formData: FormData) {
   });
   if (error?.code === "23505") throw new Error("This address is reserved. Choose another slug.");
   if (error) throw new Error(error.message);
-  if (startingId) {
+  if (mode === "links") {
     const { data: snapshot, error: snapshotError } = await supabase.from("pages")
-      .update({ content_layout: { ...page.content_layout, startingTemplate: startingId } })
+      .update({ content_layout: { ...page.content_layout, startingTemplate: startingId,
+        startingBrand: { category: false, tagline: false, bio: false, address: false, hours: false,
+          contactIds: ["WhatsApp Chat"], footerName: true, share: true } } })
       .eq("id", page.id).eq("user_id", user.id).eq("is_published", false)
       .select("id").single();
     if (snapshotError || !snapshot) throw Error("Draft created, but the starting template could not be saved. Open it from My Pages.");

@@ -105,3 +105,15 @@
   user-select: none;
 }
 .qe-divider:hover, .qe-divider:focus-visible { color: #ed5024; border-color: currentColor; }
+
+.qe-fields.lp-panel { gap: 0; font-size: 14px; overflow-wrap: anywhere; }
+.lp-section { border-bottom: 1px solid #e5e7eb; min-width: 0; }
+.lp-section .material-symbols-outlined { font-size: 19px; color: #475569; }
+.lp-section textarea { height: 76px; }
+.lp-section .lp-toggle { flex: none; margin-left: auto; width: 44px; height: 44px; display:grid; place-items:center; }
+.lp-toggle span { display:block; width:36px; padding:3px; background:#64748b; border-radius:20px; }
+.lp-toggle span::after { content:""; display:block; width:15px; height:15px; background:white; border-radius:50%; }
+.lp-toggle[aria-checked=true] span { background:var(--color-primary,#f97316); }
+.lp-toggle[aria-checked=true] span::after { transform:translateX(15px); }
+.lp-toggle:disabled { opacity:.45; }
+.lp-section :focus-visible { outline:2px solid #b84000; outline-offset:-2px; }

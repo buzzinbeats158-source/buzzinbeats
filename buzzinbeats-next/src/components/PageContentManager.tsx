@@ -30,7 +30,9 @@ const AsinImportForm = dynamic(() => import("@/components/AsinImportForm"));
 const ProductForm = dynamic(() => import("@/components/ProductForm"));
 const RedirectLinkForm = dynamic(() => import("@/components/RedirectLinkForm"));
 const DigitalProductForm = dynamic(() => import("@/components/DigitalProductForm"));
-import { BrandControls, Visibility } from "./BrandControls";
+import { savedProducts } from "@/lib/saved-products";
+import LinkProfilePanel from "./LinkProfilePanel";
+import { BrandControls } from "./BrandControls";
 import { actions as brandActions, type Brand } from "@/lib/brand";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = any;
@@ -990,6 +992,10 @@ export default function PageContentManager({
       const row = groups[kind]?.find(item => ref === kind + "-" + item.id);
       return row ? [{ b, ref, row, kind }] : [];
     }));
+    // Removed cards still have a page-owned row. Restore that reference instead of inserting another copy.
+    const assigned = new Set(listings.filter(x=>x.kind===0).map(x=>x.row.id));
+    const restorable = savedProducts(products.filter(row=>!assigned.has(row.id)), products.filter(row=>assigned.has(row.id)));
+    const pickerProducts = [...restorable, ...library];
     const openSection = (section: QuickSection) => {
       if (quickWrite.current || !leaveForm()) return;
       setQuickForm(null);
@@ -1086,25 +1092,10 @@ export default function PageContentManager({
             </div>
           </section>)}
       </div>,
-      profile: <div className="qe-fields">
+      profile: <LinkProfilePanel design={design} brand={design.template ? templateProfile : brand} saved={savedProfile} change={change}>
         {field("Page heading", design.title, title => change({ title }), 50)}
         {field("Page description", design.description, description => change({ description }), 150, true)}
-        {Object.values(savedProfile).some(Boolean) && (
-          <section className="grid gap-2 rounded-lg border border-slate-200 p-3">
-            <h3 className="font-bold">Saved profile</h3>
-            {savedProfile.cover && <img src={savedProfile.cover} alt="Saved cover" className="aspect-[3/1] w-full rounded object-cover" />}
-            {savedProfile.logo && <img src={savedProfile.logo} alt="Saved logo" className="size-14 rounded-full object-cover" />}
-            {savedProfile.name && <strong>{savedProfile.name}</strong>}
-            {savedProfile.category && <p>{savedProfile.category}</p>}
-            {savedProfile.tagline && <p>{savedProfile.tagline}</p>}
-            {savedProfile.bio && <p className="whitespace-pre-wrap">{savedProfile.bio}</p>}
-            {!profileAllowed && <p>Your plan limits public profile display. Your saved details are still available here.</p>}
-          </section>
-        )}
-        <label className="flex items-center font-bold">Branding<Visibility checked={design.branding} onChange={branding => change({ branding })} /></label>
-        {design.branding && brandingPanel()}
-        <Link className="qe-button border border-slate-200" href="/profile/branding" target="_blank" rel="noopener">Edit saved branding ↗</Link>
-      </div>,
+      </LinkProfilePanel>,
       content: <div className="qe-fields">
         <button className="qe-primary" disabled={!flags.products && !flags.redirects} onClick={() => setQuickAdd(true)}><QuickIcon name="add" /> Add Content</button>
         {!flags.products && !flags.redirects && <p>Content creation is unavailable on your current plan.</p>}
@@ -1169,7 +1160,7 @@ export default function PageContentManager({
       <PreviewViewport>
         {sample && trial ? <TemplateDemo id={trial}/> : <>
         {!shown.template && design.branding && !design.brand && previewHeader}
-        <BuilderView shareUrl={live ? publicUrl : null} d={shown} groups={groups} brand={!design.branding ? undefined : shown.template ? templateProfile : modern || design.brand ? brand : undefined}
+        <BuilderView linkPage shareUrl={live ? publicUrl : null} d={shown} groups={groups} brand={!design.branding ? undefined : shown.template ? templateProfile : modern || design.brand ? brand : undefined}
           socialLinks={brand.social} wrapRow={preview ? undefined : (b, ref, node) => {
             const item = listings.find(entry => entry.b.id === b.id && entry.ref === ref);
             if (!item) return node;
@@ -1195,8 +1186,6 @@ export default function PageContentManager({
           }}>
           {design.branding && (shown.template || design.brand && !modern ? previewServices : previewSections)}
         </BuilderView>
-        {!shown.template && <AffiliateDisclosure products={products.filter(row => design.blocks.some(b => isVisible(b, "0-" + row.id) && b.refs.includes("0-" + row.id)))} />}
-        {design.branding && previewFooter}
         </>}
       </PreviewViewport>
       </div>
@@ -1267,8 +1256,8 @@ export default function PageContentManager({
         if (!busy) setShowLibrary(false);
       }}>
         <div className="qe-fields">
-          {!library.length && <p>No saved products available from other pages.</p>}
-          {library.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+          {!pickerProducts.length && <p>No additional saved products available.</p>}
+          {pickerProducts.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
               onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
             {row.title}
@@ -1287,6 +1276,12 @@ export default function PageContentManager({
                   await importSavedProduct(row);
                   check(ids => ids.filter(id => id !== row.id));
                 }
+                const restored = restorable.filter(row=>checked.includes(row.id)).map(row=>{
+                  const ref = "0-"+row.id;
+                  dismissed.current.delete(ref);
+                  return {id:design.blocks.some(b=>b.id===ref) ? crypto.randomUUID() : ref,kind:0,refs:[ref]};
+                });
+                if (restored.length) change({blocks:[...design.blocks,...restored]});
                 setShowLibrary(false);
               } catch (error) {
                 report(error instanceof Error ? error.message : "Import failed. Try again.");
@@ -1312,8 +1307,8 @@ export default function PageContentManager({
             report("");
             setQuickAdd(false);
             setShowLibrary(true);
-          }}><QuickIcon name="library_books" /><span><strong>Saved Products ({library.length})</strong>
-            <small className="block text-slate-600">Choose one or more products from other pages.</small></span></button>}
+          }}><QuickIcon name="library_books" /><span><strong>Saved Products ({pickerProducts.length})</strong>
+            <small className="block text-slate-600">Import or restore saved products.</small></span></button>}
         </div>
       </QuickDialog>}
 

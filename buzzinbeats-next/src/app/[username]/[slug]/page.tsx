@@ -1,5 +1,7 @@
+import { publicPageUrl } from "@/lib/public-page-url";
+import PublicLandingPageFooter, {CommissionNotice} from "@/components/PublicLandingPageFooter";
 import { canUseModule } from "@/lib/data/modules";
-import {pageBrand,templateBrand} from "@/lib/brand"
+import {landingBrand,pageBrand,templateBrand} from "@/lib/brand"
 import {BrandStack} from "@/components/Brand"
 import { builderChrome } from "@/components/BuilderChrome";
 import StoreListings from "@/components/StoreListings";
@@ -114,11 +116,14 @@ export default async function PublicPage({ params }: Props) {
   const plan = landingPermissions(plans, subscription?.plan, owner.bypass_subscription);
   const { showProfile } = plan;
   const socialLinks = plan.showSocial ? userSocialLinks : [];
-  const brand = pageBrand(owner, socialLinks, showProfile, username);
+  const eligibleBrand = pageBrand(owner, socialLinks, showProfile, username);
+  const brand = page.workspace === "links" ? landingBrand(eligibleBrand) : eligibleBrand;
   if (!plan.showContacts) {
     for (const key of ["phone", "email", "whatsapp", "website", "maps"] as const) delete brand[key];
   }
  const modern = !!owner.brand_settings;
+  const linkPage = page.workspace === "links";
+  const shareUrl = linkPage ? publicPageUrl(page, process.env.NEXT_PUBLIC_SITE_URL ?? "") : null;
   const personalBranding = hasPersonalBranding(owner);
 
   // content_page_sections holds at most one row per section_type (product /
@@ -139,29 +144,28 @@ export default async function PublicPage({ params }: Props) {
   if (page.content_layout?.design) {
     const { design, records } = page.content_layout;
     const chrome = builderChrome({owner,socialLinks,landingSections,showProfile,showContacts: plan.showContacts});
-    if (page.workspace==="links" && design.template) return <>
-      <BuilderView d={design} groups={records} brand={design.branding?templateBrand(brand,owner,landingSections,showProfile):undefined} socialLinks={brand.social}>
+    if (linkPage && design.template) return (
+      <BuilderView linkPage shareUrl={shareUrl} d={design} groups={records} brand={design.branding?templateBrand(brand,owner,landingSections,showProfile):undefined} socialLinks={brand.social}>
         {design.branding && chrome.services}
       </BuilderView>
-      {design.branding && chrome.footer}
-    </>;
+    );
     return (
       <>
         {(!page.workspace || design.branding) && !modern&&!design.brand&&chrome.header}
-        <BuilderView d={design} groups={records} brand={(!page.workspace || design.branding) && (modern||design.brand)?brand:undefined} socialLinks={brand.social}>{(!page.workspace || design.branding) && (modern||design.brand?chrome.services:chrome.sections)}</BuilderView>
+        <BuilderView linkPage={linkPage} shareUrl={shareUrl ?? undefined} d={design} groups={records} brand={(!page.workspace || design.branding) && (modern||design.brand)?brand:undefined} socialLinks={brand.social}>{(!page.workspace || design.branding) && (modern||design.brand?chrome.services:chrome.sections)}</BuilderView>
         {page.workspace==="store" && <StoreListings page={page.id} items={await catalogue(page.user_id,page.content_layout.catalogue??[])}/>}
-        <AffiliateDisclosure products={records[0]} />
-        {design.branding && chrome.footer}
+        {!linkPage && <AffiliateDisclosure products={records[0]} />}
+        {!linkPage && design.branding && chrome.footer}
       </>
     );
   }
   return (
-    <div className="min-h-screen bg-white">
+    <div className={linkPage ? "bg-white" : "min-h-screen bg-white"}>
       {!modern&&showProfile && (
         <PublicPageHeader owner={owner} socialLinks={brand.social} />
       )}
 
-      <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <main className={linkPage ? "mx-auto max-w-7xl px-4 py-6" : "mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8"}>
         <header className="mb-20 text-center">
           <h1 className="mb-6 text-4xl font-black tracking-tight text-slate-900 lg:text-7xl">
             {page.title}
@@ -180,11 +184,12 @@ export default async function PublicPage({ params }: Props) {
           socialLinks={modern ? [] : brand.social}
           landingSections={landingSections}
         />
-        {modern&&<BrandStack brand={brand}/>}
+        {modern&&<BrandStack brand={brand} kinds={linkPage ? [11,10,12,7,14] : undefined}/>}
         <ServicesSection owner={owner} landingSections={landingSections} />
         {!modern && plan.showContacts && <ContactSection owner={owner} landingSections={landingSections} />}
 
-        <div className="mb-32 space-y-20">
+        {linkPage && products.length > 0 && <CommissionNotice/>}
+        <div className={linkPage ? "space-y-4" : "mb-32 space-y-20"}>
           {page.content_layout?.mode ? (
             <div className={page.content_layout.mode === "Vertical"
               ? "grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -230,10 +235,10 @@ export default async function PublicPage({ params }: Props) {
             )}
         </div>
 
-        <AffiliateDisclosure products={products} />
+        {linkPage ? <PublicLandingPageFooter title={page.title} url={shareUrl} brand={modern ? brand : undefined} affiliate={products.length>0}/> : <AffiliateDisclosure products={products} />}
       </main>
 
-      {!personalBranding && <SiteFooter />}
+      {!linkPage && !personalBranding && <SiteFooter />}
     </div>
   );
 }
