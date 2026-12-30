@@ -104,14 +104,7 @@ async function brandPanel(uid: number) {
         .is("deleted_at", null),
     ]);
     if (pages.error) throw pages.error;
-    return (
-      <BrandUrl
-        name={row?.name}
-        paid={!!row?.payment_id}
-        amount={row?.paise ?? amount}
-        pages={pages.data}
-      />
-    );
+    return <BrandUrl now={Date.now()} {...row} prices={amount} pages={pages.data} />;
   } catch {
     return <p>Brand URLs are temporarily unavailable.</p>;
   }

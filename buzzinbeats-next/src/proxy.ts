@@ -5,13 +5,14 @@ import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  if (request.headers.get("host")?.split(":")[0].toLowerCase() === "15bzz.com" &&
-      /^\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\/?$/i.test(path)) {
+  const host = request.headers.get("host")?.split(":")[0].toLowerCase();
+  const label = host?.match(/^([a-z0-9-]+)\.15bzz\.com$/)?.[1];
+  if (label && path === "/") {
     const { createAdminClient } = await import("@/lib/supabase/admin");
     const { publicPagePath } = await import("@/lib/public-page-url");
     const db = createAdminClient();
     const { data: brand, error } = await db.from("brand_urls").select("user_id,page_id")
-      .eq("name", path.split("/")[1].toLowerCase()).not("payment_id","is",null).maybeSingle();
+      .eq("name", label).gt("expires_at",new Date().toISOString()).maybeSingle();
     if (error) return new NextResponse(null, { status: 503 });
     if (!brand) return new NextResponse(null, { status: 404 });
     const { data: page } = await db.from("pages").select("public_username,slug")

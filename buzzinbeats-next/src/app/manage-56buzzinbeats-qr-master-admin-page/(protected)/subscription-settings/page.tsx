@@ -121,15 +121,16 @@ async function BrandPrice() {
   async function save(form: FormData) {
     "use server";
     await requireAdmin();
-    const value = String(form.get("fee") ?? "").trim();
-    if (
-      value &&
-      (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100000)
-    )
-      throw Error("Invalid fee");
+    function fee(key: string) {
+      const value = String(form.get(key) ?? "").trim();
+      if (!value) return null;
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100000)
+        throw Error("Invalid fee");
+      return Number(value) * 100;
+    }
     const { error } = await createAdminClient()
       .from("brand_url_price")
-      .update({ paise: value ? Number(value) * 100 : null })
+      .update({ annual: fee("annual"), biennial: fee("biennial") })
       .eq("singleton", true);
     if (error) throw error;
     revalidatePath(
@@ -137,24 +138,30 @@ async function BrandPrice() {
     );
   }
   return (
-    <form action={save} className="mb-6 rounded-xl border bg-white p-5">
-      <label className="font-semibold">
-        15bzz.com · One-time fee (₹)
-        <input
-          className="mx-3 rounded border p-2"
-          name="fee"
-          type="number"
-          min="1"
-          max="100000"
-          defaultValue={amount ? amount / 100 : ""}
-        />
-      </label>
+    <form
+      action={save}
+      className="mb-6 space-y-3 rounded-xl border bg-white p-5"
+    >
+      <h2 className="font-semibold">15bzz.com · Price per subdomain</h2>
+      {(["annual", "biennial"] as const).map((key) => (
+        <label key={key} className="block">
+          {key === "annual" ? "1 year" : "2 years"} (₹ total)
+          <input
+            className="mx-3 rounded border p-2"
+            name={key}
+            type="number"
+            min="1"
+            max="100000"
+            defaultValue={(amount[key] ?? 0) / 100 || ""}
+          />
+        </label>
+      ))}
       <button className="rounded bg-indigo-700 px-4 py-2 text-white">
-        Save fee
+        Save prices
       </button>
-      <p className="mt-2 text-sm">
-        Leave blank to pause new orders. Existing orders retain their original
-        price.
+      <p>
+        Leave a term blank to pause new orders. Existing orders retain their
+        original price.
       </p>
     </form>
   );
