@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore, useState } from "react";
 import { publicPageUrl } from "@/lib/public-page-url";
+import DeletePageButton from "@/components/DeletePageButton";
 import PagePublicationButton from "@/components/PagePublicationButton";
 
 const actionLabels = { preview: "Preview", edit: "Continue Editing", qr: "Download QR", view: "View" };
@@ -346,6 +347,7 @@ export default function PagesTable({
                           {page.is_published && renderAction("view")}
                           {renderAction("edit")}
                           {renderAction("preview")}
+                          <DeletePageButton pageId={page.id} title={page.title} />
                         </div>
                       </div>
                     </td>
