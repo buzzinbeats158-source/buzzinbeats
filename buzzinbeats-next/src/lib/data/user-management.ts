@@ -29,7 +29,7 @@ export async function listUsers() {
   return formatUsers(rows);
 }
 
-function formatUsers(rows: import("pg").QueryResultRow[]) {
+function formatUsers(rows: Array<import("pg").QueryResultRow & Parameters<typeof isProtected>[0]>) {
   return rows.map(row => ({
     id: String(row.id), name: String(row.name ?? ""), email: String(row.email),
     protected: isProtected(row), admin: row.role === "admin" || row.is_admin,
