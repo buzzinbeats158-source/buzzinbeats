@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { publicStorageUrl } from "@/lib/storage";
@@ -7,12 +8,15 @@ export default async function RedirectLinksPage() {
   const supabase = await createClient();
   const { data: redirectLinks } = await supabase
     .from("redirect_links")
-    .select("*, pages(id, title)")
+    .select("*, pages(id, title, workspace, deleted_at)")
     .eq("user_id", user!.id)
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
-  const list = redirectLinks ?? [];
+  const list = (redirectLinks ?? []).map((link) => ({
+    link,
+    page: link.pages as unknown as { id: number; title: string; workspace: string | null; deleted_at: string | null } | null,
+  })).filter(({ page }) => page?.workspace !== "direct" || !page.deleted_at);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -23,13 +27,13 @@ export default async function RedirectLinksPage() {
             All redirect links you&apos;ve added across your Content Pages, with click performance.
           </p>
         </div>
-        <a
+        <Link
           href="/dashboard/pages"
           className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
         >
           <span className="material-symbols-outlined text-sm">add</span>
           Add Redirect Link
-        </a>
+        </Link>
       </div>
 
       {list.length === 0 ? (
@@ -41,18 +45,18 @@ export default async function RedirectLinksPage() {
           <p className="mb-6 max-w-xs text-sm text-slate-500">
             Add a redirect link to a Content Page to send visitors to another website or landing page.
           </p>
-          <a
+          <Link
             href="/dashboard/pages"
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-primary/90"
           >
             <span className="material-symbols-outlined text-sm">arrow_forward</span>
             Go to My Pages
-          </a>
+          </Link>
         </div>
       ) : (
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((link) => {
-            const page = link.pages as unknown as { id: number; title: string } | null;
+          {list.map(({ link, page }) => {
+            const title = page?.workspace === "direct" ? page.title : link.title;
             const imageUrl = publicStorageUrl(link.image_path);
             return (
               <div
@@ -63,13 +67,13 @@ export default async function RedirectLinksPage() {
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
                     {imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={imageUrl} alt={link.title} className="h-full w-full object-cover" />
+                      <img src={imageUrl} alt={title} className="h-full w-full object-cover" />
                     ) : (
                       <span className="material-symbols-outlined text-2xl text-slate-300">open_in_new</span>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="mb-1 truncate text-sm font-bold leading-tight text-slate-800">{link.title}</h3>
+                    <h3 className="mb-1 truncate text-sm font-bold leading-tight text-slate-800">{title}</h3>
                     <p className="truncate text-xs text-slate-500">{link.destination_url}</p>
                     <span
                       className={`mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
@@ -86,9 +90,9 @@ export default async function RedirectLinksPage() {
                     <span className="font-semibold text-slate-700">{link.clicks ?? 0}</span> clicks
                   </span>
                   {page && (
-                    <a href={`/dashboard/pages/${page.id}`} className="font-bold text-primary hover:underline">
+                    <Link href={`/dashboard/pages/${page.id}`} className="font-bold text-primary hover:underline">
                       Manage on {page.title}
-                    </a>
+                    </Link>
                   )}
                 </div>
               </div>

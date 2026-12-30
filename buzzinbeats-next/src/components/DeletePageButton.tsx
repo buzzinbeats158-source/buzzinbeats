@@ -1,9 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function DeletePageButton({ pageId, title }: { pageId: number; title: string }) {
+export default function DeletePageButton({ pageId, title, children, className = "rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50", returnTo = "/dashboard/pages" }: { pageId: number; title: string; children?: ReactNode; className?: string; returnTo?: string }) {
   const router = useRouter();
   const headingId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -23,7 +24,7 @@ export default function DeletePageButton({ pageId, title }: { pageId: number; ti
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Could not delete this page.");
       setOpen(false);
-      router.push("/dashboard/pages");
+      router.push(returnTo);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete this page. Please try again.");
@@ -34,8 +35,8 @@ export default function DeletePageButton({ pageId, title }: { pageId: number; ti
 
   return (
     <>
-      <button type="button" onClick={() => { setError(null); setOpen(true); }} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50">
-        Delete Page
+      <button type="button" onClick={() => { setError(null); setOpen(true); }} className={className}>
+        {children ?? "Delete Page"}
       </button>
       {open && (
           <dialog ref={dialogRef} aria-labelledby={headingId} onCancel={(event) => { event.preventDefault(); if (!deleting) setOpen(false); }} className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl bg-white p-6 text-left shadow-xl backdrop:bg-slate-900/50">

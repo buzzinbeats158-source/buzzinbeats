@@ -31,6 +31,8 @@ import {
   updateDigitalProductAction,
 } from "@/lib/data/digital-products";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
+import DirectLinkSettings from "@/components/DirectLinkSettings";
+import { listingUrl } from "@/lib/listing-url";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
@@ -81,7 +83,7 @@ export default async function PageDetailsPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ product?: string; preview?: string; studio?:string }>;
+  searchParams: Promise<{ product?: string; preview?: string; studio?:string; qr?:string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
@@ -411,21 +413,74 @@ export default async function PageDetailsPage({
 
   if (page.workspace === "direct") {
     const target = redirectLinks?.[0];
-    return <div className="mx-auto max-w-xl space-y-5">
-      <Link href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</Link>
-      {selector}
-      <PageHeaderCard flags={flags} page={page} publicUrl={publicUrl}/>
-      {target && flags.redirects && <form action={updateRedirectLinkAction} className="space-y-4 rounded-xl bg-white p-5">
-        <input type="hidden" name="id" value={target.id}/>
-        <input type="hidden" name="page_id" value={pageId}/>
-        <input type="hidden" name="title" value={page.title}/>
-        <label className="block font-bold">Destination URL
-          <input type="url" required name="destination_url" defaultValue={target.destination_url} className="mt-2 w-full rounded-lg border p-3 font-normal"/>
-        </label>
-        <p>{target.clicks} clicks</p>
-        <button className="rounded-lg bg-primary px-4 py-2 font-bold text-white">Save destination</button>
-      </form>}
-    </div>;
+    const targetId = target?.id;
+
+    async function renameLink(formData: FormData) {
+      "use server";
+      await requireFeature("create");
+      const owner = await getCurrentUser();
+      if (!owner || owner.id !== user!.id) throw Error("Access denied");
+      const title = String(formData.get("title") ?? "").trim();
+      if (!title || title.length > 50) throw Error("Enter a link name of up to 50 characters.");
+
+      const db = await createClient();
+      const { error } = await db.from("pages")
+        .update({ title, updated_at: new Date().toISOString() })
+        .eq("id", pageId)
+        .eq("user_id", owner.id)
+        .eq("workspace", "direct")
+        .is("deleted_at", null)
+        .select("id")
+        .single();
+      if (error) throw Error("Could not rename this link.");
+      revalidatePath(`/dashboard/pages/${pageId}`);
+      revalidatePath("/dashboard/pages");
+      revalidatePath("/dashboard/redirect-links");
+    }
+
+    async function editDestination(formData: FormData) {
+      "use server";
+      await requireFeature("redirects");
+      const owner = await getCurrentUser();
+      if (!owner || owner.id !== user!.id || targetId == null) throw Error("Access denied");
+      let destination: string;
+      try {
+        destination = listingUrl(String(formData.get("destination_url") ?? "").trim()).href;
+      } catch {
+        throw Error("Enter a valid HTTP or HTTPS destination URL.");
+      }
+
+      const db = await createClient();
+      const { error } = await db.from("redirect_links")
+        .update({ destination_url: destination, updated_at: new Date().toISOString() })
+        .eq("id", targetId)
+        .eq("page_id", pageId)
+        .eq("user_id", owner.id)
+        .is("deleted_at", null)
+        .select("id")
+        .single();
+      if (error) throw Error("Could not save the destination.");
+      revalidatePath(`/dashboard/pages/${pageId}`);
+      revalidatePath("/dashboard/redirect-links");
+      revalidatePath(new URL(standardUrl).pathname);
+    }
+
+    return (
+      <DirectLinkSettings
+        pageId={pageId}
+        title={page.title}
+        pageNumber={page.page_number}
+        published={page.is_published}
+        publicUrl={publicUrl}
+        destination={target?.destination_url}
+        clicks={target?.clicks ?? 0}
+        active={target?.status === "active"}
+        domainSelector={selector}
+        qrRetry={(await searchParams).qr === "retry"}
+        renameAction={flags.create ? renameLink : undefined}
+        destinationAction={target && flags.redirects ? editDestination : undefined}
+      />
+    );
   }
   const productId = Number((await searchParams).product);
   const editing = flags.products && normalizedProducts.find(row => Number(row.id) === productId);
