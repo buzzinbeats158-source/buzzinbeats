@@ -16,15 +16,29 @@ export default async function AdminSubscriptionSettingsPage() {
     .order("sort_order");
 
   if (error) throw new Error("Could not load subscription plans.");
-  plans.sort((a,b) => ["starter","growth","pro"].indexOf(a.slug) - ["starter","growth","pro"].indexOf(b.slug));
+  plans.sort(
+    (a, b) =>
+      ["starter", "growth", "pro"].indexOf(a.slug) -
+      ["starter", "growth", "pro"].indexOf(b.slug),
+  );
 
-  if (plans.length !== 3 || plans.some(plan => !plan.subscription_plan_features || plan.subscription_plan_features.length === 0)) {
+  if (
+    plans.length !== 3 ||
+    plans.some(
+      (plan) =>
+        !plan.subscription_plan_features ||
+        plan.subscription_plan_features.length === 0,
+    )
+  ) {
     return (
       <div>
-        <h1 className="mb-6 text-2xl font-bold text-slate-900">Subscription Plans</h1>
+        <h1 className="mb-6 text-2xl font-bold text-slate-900">
+          Subscription Plans
+        </h1>
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <p className="mb-4 text-slate-500">
-            Initialize missing Starter, Growth and Pro settings. Existing values are preserved.
+            Initialize missing Starter, Growth and Pro settings. Existing values
+            are preserved.
           </p>
           <SeedDefaultPlansButton />
         </div>
@@ -35,7 +49,9 @@ export default async function AdminSubscriptionSettingsPage() {
   const rows: PlanMatrixRow[] = plans
     .filter((p) => p.subscription_plan_features)
     .map((p) => {
-      const f = Array.isArray(p.subscription_plan_features) ? p.subscription_plan_features[0] : p.subscription_plan_features;
+      const f = Array.isArray(p.subscription_plan_features)
+        ? p.subscription_plan_features[0]
+        : p.subscription_plan_features;
       return {
         id: p.id,
         slug: p.slug,
@@ -48,14 +64,16 @@ export default async function AdminSubscriptionSettingsPage() {
         badge_label: p.badge_label,
         sort_order: p.sort_order,
         feature_id: f.id,
-        workspace_limits:f.workspace_limits??{},
+        workspace_limits: f.workspace_limits ?? {},
         broadcast_storage_mb: f.broadcast_storage_mb ?? 0,
         max_active_pages: f.max_active_pages,
         extra_pages_enabled: f.extra_pages_enabled,
-        extra_page_price: f.extra_page_price !== null ? Number(f.extra_page_price) : null,
+        extra_page_price:
+          f.extra_page_price !== null ? Number(f.extra_page_price) : null,
         products_per_page: f.products_per_page,
         extra_products_enabled: f.extra_products_enabled,
-        extra_product_price: f.extra_product_price !== null ? Number(f.extra_product_price) : null,
+        extra_product_price:
+          f.extra_product_price !== null ? Number(f.extra_product_price) : null,
         template_1_enabled: f.template_1_enabled,
         template_2_enabled: f.template_2_enabled,
         template_3_enabled: f.template_3_enabled,
@@ -76,6 +94,68 @@ export default async function AdminSubscriptionSettingsPage() {
       };
     });
 
-  const flags = await Promise.all(["all", ...rows.map(row => String(row.id))].map(scope => readFeatures(scope)));
-  return <PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} />;
+  const flags = await Promise.all(
+    ["all", ...rows.map((row) => String(row.id))].map((scope) =>
+      readFeatures(scope),
+    ),
+  );
+  return (
+    <>
+      <BrandPrice />
+      <PlanMatrixForm
+        initialRows={rows}
+        initialFlags={flags}
+        broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"}
+      />
+    </>
+  );
+}
+
+import { price } from "@/lib/brand-url";
+import { revalidatePath } from "next/cache";
+
+async function BrandPrice() {
+  const amount = await price().catch(() => undefined);
+  if (amount === undefined)
+    return <p>Brand URL pricing unavailable. Check the database migration.</p>;
+  async function save(form: FormData) {
+    "use server";
+    await requireAdmin();
+    const value = String(form.get("fee") ?? "").trim();
+    if (
+      value &&
+      (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100000)
+    )
+      throw Error("Invalid fee");
+    const { error } = await createAdminClient()
+      .from("brand_url_price")
+      .update({ paise: value ? Number(value) * 100 : null })
+      .eq("singleton", true);
+    if (error) throw error;
+    revalidatePath(
+      "/manage-56buzzinbeats-qr-master-admin-page/subscription-settings",
+    );
+  }
+  return (
+    <form action={save} className="mb-6 rounded-xl border bg-white p-5">
+      <label className="font-semibold">
+        15bzz.com · One-time fee (₹)
+        <input
+          className="mx-3 rounded border p-2"
+          name="fee"
+          type="number"
+          min="1"
+          max="100000"
+          defaultValue={amount ? amount / 100 : ""}
+        />
+      </label>
+      <button className="rounded bg-indigo-700 px-4 py-2 text-white">
+        Save fee
+      </button>
+      <p className="mt-2 text-sm">
+        Leave blank to pause new orders. Existing orders retain their original
+        price.
+      </p>
+    </form>
+  );
 }

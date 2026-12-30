@@ -5,6 +5,23 @@ import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (request.headers.get("host")?.split(":")[0].toLowerCase() === "15bzz.com" &&
+      /^\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\/?$/i.test(path)) {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const { publicPagePath } = await import("@/lib/public-page-url");
+    const db = createAdminClient();
+    const { data: brand, error } = await db.from("brand_urls").select("user_id,page_id")
+      .eq("name", path.split("/")[1].toLowerCase()).not("payment_id","is",null).maybeSingle();
+    if (error) return new NextResponse(null, { status: 503 });
+    if (!brand) return new NextResponse(null, { status: 404 });
+    const { data: page } = await db.from("pages").select("public_username,slug")
+      .eq("id", brand.page_id).eq("user_id", brand.user_id).is("deleted_at",null)
+      .eq("status","active").eq("is_published",true).maybeSingle();
+    if (!page) return new NextResponse(null, { status: 404 });
+    const target = request.nextUrl.clone();
+    target.pathname = publicPagePath(page);
+    return NextResponse.rewrite(target);
+  }
   const feature = routeFeature(path);
   if (feature && !(await customerFeatures())[feature]) {
     if (path.startsWith("/api/") || request.method !== "GET") {
