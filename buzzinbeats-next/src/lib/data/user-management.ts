@@ -1,4 +1,5 @@
 import "server-only";
+import { createClient } from "@/lib/supabase/server";
 import { broadcastDb } from "@/lib/broadcast/db";
 
 const protectedEmails = ["1967tanu@gmail.com", "buzzinbeats158@gmail.com"];
@@ -8,6 +9,12 @@ export function isProtected(user: { role: string; is_admin: boolean; email: stri
 }
 
 export async function listUsers() {
+  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") {
+    const client = await createClient();
+    const { data, error } = await client.rpc("staging_admin_user_list");
+    if (error) throw error;
+    return formatUsers(data);
+  }
   const { rows } = await broadcastDb.query(`
     select u.id, u.name, u.email, u.role, u.is_admin, u.created_at, u.scheduled_deletion_at,
       (select count(*)::int from public.pages p where p.user_id=u.id and p.deleted_at is null) pages,
@@ -19,6 +26,10 @@ export async function listUsers() {
       where user_id=u.id and status='active' order by id desc limit 1
     ) s on true
     order by u.created_at desc, u.id desc`);
+  return formatUsers(rows);
+}
+
+function formatUsers(rows: import("pg").QueryResultRow[]) {
   return rows.map(row => ({
     id: String(row.id), name: String(row.name ?? ""), email: String(row.email),
     protected: isProtected(row), admin: row.role === "admin" || row.is_admin,
