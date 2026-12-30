@@ -130,7 +130,9 @@ async function BrandPrice() {
     }
     const { error } = await createAdminClient()
       .from("brand_url_price")
-      .update({ annual: fee("annual"), biennial: fee("biennial") })
+      .update({
+        fees: Array.from({ length: 10 }, (_, i) => fee(String(i + 1))),
+      })
       .eq("singleton", true);
     if (error) throw error;
     revalidatePath(
@@ -143,16 +145,16 @@ async function BrandPrice() {
       className="mb-6 space-y-3 rounded-xl border bg-white p-5"
     >
       <h2 className="font-semibold">15bzz.com · Price per subdomain</h2>
-      {(["annual", "biennial"] as const).map((key) => (
-        <label key={key} className="block">
-          {key === "annual" ? "1 year" : "2 years"} (₹ total)
+      {amount.map((value, index) => (
+        <label key={index} className="block">
+          {index + 1} {index === 0 ? "year" : "years"} (₹ total)
           <input
             className="mx-3 rounded border p-2"
-            name={key}
+            name={String(index + 1)}
             type="number"
             min="1"
             max="100000"
-            defaultValue={(amount[key] ?? 0) / 100 || ""}
+            defaultValue={(value ?? 0) / 100 || ""}
           />
         </label>
       ))}

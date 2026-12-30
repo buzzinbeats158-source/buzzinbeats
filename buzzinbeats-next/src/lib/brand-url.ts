@@ -5,14 +5,12 @@ import { cache } from "react";
 export const price = cache(async () => {
   const { data, error } = await createAdminClient()
     .from("brand_url_price")
-    .select("annual,biennial")
+    .select("fees")
     .single();
   if (error) throw error;
-  return data as { annual: number | null; biennial: number | null };
+  return data.fees as (number | null)[];
 });
-export async function purchase(
-  uid: number,
-): Promise<{
+export async function purchase(uid: number): Promise<{
   orders: {
     order_id: string;
     quantity: number;

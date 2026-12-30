@@ -16,7 +16,9 @@ async function owner() {
 export async function checkout(years: number, quantity: number, quote: number) {
   const uid = await owner();
   const rates = await price();
-  const unit = years === 1 ? rates.annual : years === 2 ? rates.biennial : null;
+  if (!Number.isInteger(years) || years < 1 || years > 10)
+    throw Error("Invalid term");
+  const unit = rates[years - 1];
   if (
     !unit ||
     !Number.isSafeInteger(quantity) ||
@@ -51,15 +53,13 @@ export async function checkout(years: number, quantity: number, quote: number) {
         quantity: String(quantity),
       },
     });
-    const { error } = await db
-      .from("brand_orders")
-      .insert({
-        user_id: uid,
-        order_id: order.id,
-        years,
-        quantity,
-        paise: quote,
-      });
+    const { error } = await db.from("brand_orders").insert({
+      user_id: uid,
+      order_id: order.id,
+      years,
+      quantity,
+      paise: quote,
+    });
     if (error && error.code !== "23505") throw error;
     id = error ? await pending() : order.id;
   }

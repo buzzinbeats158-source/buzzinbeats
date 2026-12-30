@@ -5,7 +5,7 @@ import { checkout, checkPayment, claim } from "./actions";
 
 type Props = {
   now: number;
-  prices: { annual: number | null; biennial: number | null };
+  prices: (number | null)[];
   orders: {
     order_id: string;
     quantity: number;
@@ -21,7 +21,7 @@ const button =
   "rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-50";
 const field = "rounded-lg border bg-white p-2";
 export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
-  const [years, setYears] = useState(prices.annual ? 1 : 2);
+  const [years, setYears] = useState(prices.findIndex(Boolean) + 1);
   const [quantity, setQuantity] = useState("1");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -29,7 +29,7 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
   const credits = orders.filter((o) => o.paid && o.used < o.quantity);
   const [selected, setSelected] = useState(credits[0]?.order_id ?? "");
   const credit = credits.find((o) => o.order_id === selected);
-  const unit = years === 1 ? prices.annual : prices.biennial;
+  const unit = prices[years - 1];
   const total = (unit ?? 0) * Number(quantity);
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -121,13 +121,13 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
               value={years}
               onChange={(e) => setYears(Number(e.target.value))}
             >
-              {prices.annual && (
-                <option value="1">1 year · ₹{prices.annual / 100} each</option>
-              )}
-              {prices.biennial && (
-                <option value="2">
-                  2 years · ₹{prices.biennial / 100} each
-                </option>
+              {prices.map((fee, index) =>
+                fee === null ? null : (
+                  <option key={index} value={index + 1}>
+                    {index + 1} {index === 0 ? "year" : "years"} · ₹{fee / 100}{" "}
+                    each
+                  </option>
+                ),
               )}
             </select>
           </label>
