@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { checkCurrentUserIsAdminAction } from "@/lib/data/admin-actions";
 import AuthShell from "@/components/AuthShell";
@@ -11,7 +10,6 @@ import PasswordInput from "@/components/PasswordInput";
 
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,25 +20,31 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+    try {
+      const supabase = createClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    if (signInError) {
+      if (signInError) {
+        setError(signInError.message);
+        return;
+      }
+
+      const isAdmin = await checkCurrentUserIsAdminAction();
+      if (!isAdmin) {
+        await supabase.auth.signOut({ scope: "local" });
+        setError("Access denied. Admins only.");
+        return;
+      }
+
+      window.location.assign("/admin-verification");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to complete admin sign-in.");
+    } finally {
       setLoading(false);
-      setError(signInError.message);
-      return;
     }
-
-    const isAdmin = await checkCurrentUserIsAdminAction();
-    if (!isAdmin) {
-      await supabase.auth.signOut({ scope: "local" });
-      setLoading(false);
-      setError("Access denied. Admins only.");
-      return;
-    }
-
-    router.replace("/admin-verification");
-    router.refresh();
   }
 
   return (

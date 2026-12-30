@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["[::1]"],
   experimental: {
     serverActions: {
       // Raw uploads (product/redirect-link/digital-product images, plus

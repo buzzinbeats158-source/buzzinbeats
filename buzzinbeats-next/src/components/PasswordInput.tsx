@@ -52,9 +52,9 @@ export default function PasswordInput({
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        tabIndex={-1}
         className="absolute inset-y-0 right-0 z-20 flex items-center pr-4 text-slate-400 transition-colors hover:text-primary focus:outline-none"
         aria-label={show ? "Hide password" : "Show password"}
+        aria-pressed={show}
       >
         <span className="material-symbols-outlined text-xl">
           {show ? "visibility_off" : "visibility"}
