@@ -17,6 +17,7 @@ export const mainHosts = [
 export function valid(host: string) {
   return (
     host.length <= 253 &&
+    host !== "15bzz.com" && !host.endsWith(".15bzz.com") &&
     /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) &&
     !mainHosts.some((h) => host === h || host.endsWith("." + h))
   );

@@ -29,6 +29,13 @@ export async function POST(request: Request) {
     );
   }
 
+  // A valid add-on receipt cannot be used as a subscription payment.
+  const { razorpayClient } = await import("@/lib/razorpay");
+  const order = await (await razorpayClient()).orders.fetch(razorpay_order_id);
+  if (order.notes?.plan !== plan || String(order.notes?.user_id) !== String(user.id)) {
+    return NextResponse.json({ success: false, message: "Order mismatch" }, { status: 400 });
+  }
+
   const monthsNum = Number(months);
   const originalAmount = PLAN_CONFIG[plan].monthly * monthsNum;
   let discountAmount = 0;

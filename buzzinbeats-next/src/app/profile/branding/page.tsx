@@ -87,6 +87,35 @@ async function save(input: Brand, images: FormData) {
     return { error: "Could not save. Check your profile details." };
   }
 }
+import BrandUrl from "./BrandUrl";
+import { price, purchase } from "@/lib/brand-url";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+async function brandPanel(uid: number) {
+  try {
+    const [row, amount, pages] = await Promise.all([
+      purchase(uid),
+      price(),
+      createAdminClient()
+        .from("pages")
+        .select("id,title,slug")
+        .eq("user_id", uid)
+        .eq("is_published", true)
+        .eq("status", "active")
+        .is("deleted_at", null),
+    ]);
+    if (pages.error) throw pages.error;
+    return <BrandUrl now={Date.now()} {...row} prices={process.env.DOMAIN_ROUTING === "on" && process.env.VERIFIED_WILDCARD === "15bzz.com" ? amount : []} pages={pages.data} />;
+  } catch {
+    return <p>Brand URLs are temporarily unavailable.</p>;
+  }
+}
 export default async function Page() {
-  return <><Editor initial={await load()} save={save} /><Premium branding /></>;
+  const initial = await load();
+  return (
+    <>
+      {await brandPanel(initial.uid)}
+      <Editor initial={initial} save={save} /><Premium branding />
+    </>
+  );
 }

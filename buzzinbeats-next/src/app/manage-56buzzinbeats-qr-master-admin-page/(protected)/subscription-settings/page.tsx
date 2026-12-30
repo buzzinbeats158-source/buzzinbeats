@@ -12,7 +12,7 @@ import { readFeatures } from "@/lib/data/features";
 export default async function AdminSubscriptionSettingsPage({searchParams}:{searchParams:Promise<{tab?:string,q?:string,state?:string}>}) {
   await requireAdmin();
   const {tab,q,state}=await searchParams;
-  return <><Tabs tab={tab}/>{tab==="addons"?<PremiumAdmin q={q} state={state}/>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><FreePlan/><Plans/></>}</>
+  return <><Tabs tab={tab}/>{tab==="addons"?<PremiumAdmin q={q} state={state}/>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><BrandPrice/><FreePlan/><Plans/></>}</>
 }
 
 async function Plans() {
@@ -88,4 +88,62 @@ async function Plans() {
 
   const flags = await Promise.all(["all", ...rows.map(row => String(row.id))].map(scope => readFeatures(scope)));
   return <PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} />;
+}
+
+import { price } from "@/lib/brand-url";
+import { revalidatePath } from "next/cache";
+
+async function BrandPrice() {
+  const amount = await price().catch(() => undefined);
+  if (amount === undefined)
+    return <p>Brand URL pricing unavailable. Check the database migration.</p>;
+  async function save(form: FormData) {
+    "use server";
+    await requireAdmin();
+    function fee(key: string) {
+      const value = String(form.get(key) ?? "").trim();
+      if (!value) return null;
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100000)
+        throw Error("Invalid fee");
+      return Number(value) * 100;
+    }
+    const { error } = await createAdminClient()
+      .from("brand_url_price")
+      .update({
+        fees: Array.from({ length: 10 }, (_, i) => fee(String(i + 1))),
+      })
+      .eq("singleton", true);
+    if (error) throw error;
+    revalidatePath(
+      "/manage-56buzzinbeats-qr-master-admin-page/subscription-settings",
+    );
+  }
+  return (
+    <form
+      action={save}
+      className="mb-6 space-y-3 rounded-xl border bg-white p-5"
+    >
+      <h2 className="font-semibold">15bzz.com · Price per subdomain</h2>
+      {amount.map((value, index) => (
+        <label key={index} className="block">
+          {index + 1} {index === 0 ? "year" : "years"} (₹ total)
+          <input
+            className="mx-3 rounded border p-2"
+            name={String(index + 1)}
+            type="number"
+            min="1"
+            max="100000"
+            defaultValue={(value ?? 0) / 100 || ""}
+          />
+        </label>
+      ))}
+      <button className="rounded bg-indigo-700 px-4 py-2 text-white">
+        Save prices
+      </button>
+      <p>
+        Leave a term blank to pause new orders. Existing orders retain their
+        original price.
+      </p>
+    </form>
+  );
 }

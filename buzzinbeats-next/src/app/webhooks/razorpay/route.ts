@@ -52,7 +52,11 @@ export async function POST(request: NextRequest) {
     }
   }
   if (event === "payment.captured") {
-    if (data?.order_id && data?.id) await recordDigitalCapture(data);
+    if (data?.order_id && data?.id) {
+      const { settle } = await import("@/lib/brand-url");
+      await settle(data);
+      await recordDigitalCapture(data);
+    }
     await updatePaymentStatus(data?.id, "paid");
   } else if (event === "payment.failed") {
     await updatePaymentStatus(data?.id, "failed");
