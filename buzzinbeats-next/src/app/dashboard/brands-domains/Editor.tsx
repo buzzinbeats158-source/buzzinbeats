@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 
-import { BrandStack } from "@/components/Brand";
+import { TemplateDemo } from "@/components/TemplateDemo";
 import {
   keys,
   elements,
@@ -479,23 +479,11 @@ export default function Editor({
             <img width={18} height={18} alt="Favicon preview" src={b.favicon} />
           )}
           <span className="material-symbols-outlined text-violet-700">smartphone</span>
-          <strong>Live Preview – Landing Page</strong>
+          <strong>Live Preview – Storefront</strong>
         </div>
-        <div className="mx-auto grid max-h-[80dvh] min-h-96 max-w-[340px] content-start gap-4 overflow-auto rounded-[36px] border-[7px] border-slate-900 bg-white pb-6 text-center shadow-lg break-words [&>div]:px-4 [&>div:first-child]:px-0">
-        {b.enabled &&
-          !b.social.length &&
-          !keys.some((k) => k !== "contact" && k !== "social" && b[k]) &&
-          !b.phone &&
-          !b.email &&
-          !b.website &&
-          !b.whatsapp &&
-          !b.maps && (
-            <p className="text-slate-500">
-              Add a display name, photo or link to see it here.
-            </p>
-          )}
-        {b.enabled ? (
-          <BrandStack
+        <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-y-auto overscroll-contain rounded-[36px] border-[7px] border-slate-900 bg-white shadow-lg" tabIndex={0} aria-label="Storefront preview with sample products">
+          <TemplateDemo
+            id="storefront"
             brand={eligible({
               ...b,
               social: b.social.map((s) => {
@@ -507,14 +495,12 @@ export default function Editor({
               }),
             })}
           />
-        ) : (
-          <p>Brand profile is off</p>
-        )}
         </div>
+        <p className="mt-2 text-center text-xs text-slate-600">
+          {!b.enabled && "Brand profile is off. "}Sample products and links
+        </p>
       </aside>
       </form>
     </div>
   );
 }
-
-

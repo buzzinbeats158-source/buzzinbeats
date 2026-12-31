@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useRef, useState, type ReactNode } from "react";
+import { FiGlobe, FiMousePointer } from "react-icons/fi";
 import { updateBrand } from "./actions";
 export function Modal({
   title,
@@ -10,6 +11,7 @@ export function Modal({
   children: ReactNode;
   style?: string;
 }) {
+  const domain = title === "Get New Domain" || title === "Renew Domain";
   const [opened, open] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   return (
@@ -26,18 +28,54 @@ export function Modal({
       <dialog
         aria-label={title}
         ref={ref}
-        className="m-auto max-h-[90dvh] w-[min(94vw,40rem)] rounded-2xl bg-white p-5 text-left text-sm font-normal text-slate-900 shadow-xl backdrop:bg-slate-950/40 dark:bg-slate-900 dark:text-white"
+        className={
+          domain
+            ? "m-auto max-h-[94dvh] w-[min(95vw,54rem)] overflow-y-auto rounded-3xl bg-white text-left text-sm font-normal text-slate-950 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm [color-scheme:light]"
+            : "m-auto max-h-[90dvh] w-[min(94vw,40rem)] rounded-2xl bg-white p-5 text-left text-sm font-normal text-slate-900 shadow-xl backdrop:bg-slate-950/40 dark:bg-slate-900 dark:text-white"
+        }
       >
-        <header className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-bold">{title}</h2>
-          <button
-            aria-label="Close"
-            className="size-9 rounded-full border text-lg"
-            onClick={() => ref.current?.close()}
-          >
-            ×
-          </button>
-        </header>
+        {domain ? (
+          <header className="relative flex items-center gap-3 bg-linear-to-r from-white via-orange-50 to-orange-100 p-4 pr-14 sm:p-7 sm:pr-16">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-linear-to-b from-primary-warm to-primary-dark text-white shadow-md sm:size-16">
+              <FiGlobe size={28} />
+            </span>
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight sm:text-3xl">
+                {title}
+              </h2>
+              <p className="mt-1 text-slate-700 sm:text-base">
+                {title === "Renew Domain"
+                  ? "Extend your subdomain’s validity."
+                  : "Activate a premium subdomain for your brand."}
+              </p>
+            </div>
+            <div
+              aria-hidden="true"
+              className="relative ml-auto hidden h-16 w-32 -rotate-6 skew-x-[-14deg] rounded-xl border-2 border-white bg-linear-to-br from-white to-orange-200 px-4 pt-5 text-xl font-black italic text-orange-700 shadow-lg shadow-orange-300 before:absolute before:inset-x-0 before:top-0 before:h-3 before:rounded-t-xl before:bg-linear-to-r before:from-orange-400 before:to-orange-700 md:block"
+            >
+              www.
+              <FiMousePointer className="absolute -right-3 -bottom-4 size-11 fill-orange-700 text-white drop-shadow-md" />
+            </div>
+            <button
+              aria-label="Close"
+              className="absolute top-3 right-3 size-9 rounded-full bg-white text-xl shadow hover:bg-orange-50"
+              onClick={() => ref.current?.close()}
+            >
+              ×
+            </button>
+          </header>
+        ) : (
+          <header className="mb-5 flex items-center justify-between">
+            <h2 className="text-xl font-bold">{title}</h2>
+            <button
+              aria-label="Close"
+              className="size-9 rounded-full border text-lg"
+              onClick={() => ref.current?.close()}
+            >
+              ×
+            </button>
+          </header>
+        )}
         {opened && children}
       </dialog>
     </>
