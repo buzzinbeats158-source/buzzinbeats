@@ -545,7 +545,7 @@ export default function BrandUrl({
             </button>
           </div>
         ))}
-      {!renew && !testMode && credit && (
+      {!renew && credit && (
         <>
           <label className="block">
             Use a credit to activate or renew
@@ -671,7 +671,7 @@ export default function BrandUrl({
               {Date.parse(n.expires_at) <= now ? "Expired" : "Expires"}{" "}
               {new Date(n.expires_at).toISOString().slice(0, 10)} UTC
             </span>
-            {testMode ? null : credit ? (
+            {credit ? (
               <button
                 className={button}
                 disabled={busy}

@@ -237,7 +237,7 @@ export async function checkout(
   const key = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
   if (!key?.startsWith("rzp_test_") || !process.env.STAGING_RAZORPAY_KEY_SECRET)
     throw Error("Razorpay test checkout is unavailable.");
-  const intent = { label, brandId, brandName, renewal, makePrimary: !!input.makePrimary };
+  const intent = { label, brandId, brandName, renewal, makePrimary: !!input.makePrimary, manual: true };
   const pending = async () => {
     const { data } = await db.from("brand_orders")
       .select("order_id,years,paise,activation,payment_id,activated_at,used,quantity")
@@ -293,11 +293,18 @@ export async function checkPayment(id: string) {
       id = gatewayId;
     }
   }
+  let activated = Boolean(data?.activated_at);
+  if (data?.payment_id && !data.refunded_at && data.activation &&
+      data.activation.manual !== true && !activated && brandedSubdomainsEnabled()) {
+    // Existing named orders still recover automatically when checked.
+    const { data: recovered } = await db.rpc("complete_brand_order", { owner_id: uid, purchase_id: id });
+    activated = recovered === true;
+  }
   return {
     id, paid: Boolean(data?.payment_id && !data.refunded_at),
     refunded: Boolean(data?.refunded_at),
-    activated: Boolean(data?.activated_at),
-    activationPending: Boolean(data?.activation && !data.activated_at && data.used < data.quantity),
+    activated,
+    activationPending: Boolean(data?.activation && !activated && data.used < data.quantity),
   };
 }
 
