@@ -1,6 +1,7 @@
 # Brands & Domains rollout
 
-The dashboard remains at `/profile/branding`. Apply
+The dashboard sidebar opens `/dashboard/brands-domains`. The old
+`/profile/branding` URL redirects to it. Apply
 `20261230165701_brands_and_domains.sql` after the permanent-address, premium,
 master-link, subdomain, and term migrations. Keep the application and schema
 versions together during rollout. The migration uses one transaction and

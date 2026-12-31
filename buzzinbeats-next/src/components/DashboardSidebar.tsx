@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
+  { href: "/dashboard/brands-domains", icon: "palette", label: "Brands & Domains" },
   { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
   { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
@@ -105,7 +106,6 @@ export default function DashboardSidebar({
       <div className="flex flex-col gap-0.5 px-2">
         {[
           ["/profile/account", "account_circle", "Account Info"],
-          ["/profile/branding", "palette", "Brands & Domains"],
           ["/profile/subscription", "credit_card", "Subscription & Billing"],
           ["/profile/security", "shield", "Security"],
           ["/support", "help", "Support"],

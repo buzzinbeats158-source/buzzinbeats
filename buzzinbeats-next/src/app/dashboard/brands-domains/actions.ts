@@ -17,7 +17,7 @@ export async function createBrand(form: FormData) {
   await createAdminClient().from("brand_profiles").insert({
     user_id: uid, branding: { name, enabled: true, social: [], hidden: [] },
   }).throwOnError();
-  revalidatePath("/profile/branding");
+  revalidatePath("/dashboard/brands-domains");
 }
 
 export async function domainAvailable(name: string) {
@@ -171,5 +171,5 @@ export async function manageDomain(form: FormData) {
       owner_id: uid, label, operation, target_brand: targetBrand, homepage,
     }).throwOnError();
   }
-  revalidatePath("/profile/branding");
+  revalidatePath("/dashboard/brands-domains");
 }
