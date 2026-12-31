@@ -1,10 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
+import { paidSubdomainUrl } from "@/lib/public-page-url";
 import Script from "next/script";
-import { checkout, checkPayment, claim, domainAvailable } from "./actions";
+import { checkout, checkPayment, claim, domainAvailable, activateTestDomain } from "./actions";
 
 type Props = {
   now: number;
+  testMode: boolean;
   prices: (number | null)[];
   renewalPrices: (number | null)[];
   orders: {
@@ -23,7 +25,9 @@ type Props = {
 const button =
   "rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-50";
 const field = "rounded-lg border bg-white p-2";
-export default function BrandUrl({ prices, orders, names, brands, now, renewalPrices }: Props) {
+export default function BrandUrl({ prices, orders, names, brands, now, renewalPrices, testMode }: Props) {
+  const testTerms = Array<number>(10).fill(1);
+  if (testMode) prices = renewalPrices = testTerms;
   const [renewal, setRenewal] = useState("");
   const renewalRequest = useRef<{ key: string; token: string } | null>(null);
   const [years, setYears] = useState(prices.findIndex(Boolean) + 1);
@@ -46,7 +50,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
       await action();
     } catch {
       setMessage(
-        "Unable to complete this step. Reload and check payment before retrying.",
+        testMode ? "Unable to complete test activation." : "Unable to complete this step. Reload and check payment before retrying.",
       );
     } finally {
       setBusy(false);
@@ -60,9 +64,16 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
       : "Payment pending. If charged, wait a minute and check again.");
   }
   async function pay() {
-    const order = await checkout(years, total, renewal ? {
+    const input = renewal ? {
       label: renewal, brandId: "", brandName: "", renewal: true,
-    } : { label, brandId, brandName: brandId ? "" : brandName });
+    } : { label, brandId, brandName: brandId ? "" : brandName };
+    if (testMode) {
+      const error = await activateTestDomain(years, input);
+      if (error) setMessage(error);
+      else location.reload();
+      return;
+    }
+    const order = await checkout(years, total, input);
     new window.Razorpay({
       ...order,
       currency: "INR",
@@ -88,8 +99,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
     <section className="mb-6 space-y-4 rounded-2xl border border-indigo-100 bg-white p-5 text-sm text-slate-800 shadow-sm">
       <h2 className="text-lg font-bold">Premium subdomains</h2>
       <p>
-        Buy one credit per subdomain. Each term starts when you choose an
-        available name and a brand. Renew to keep the address active.
+        {testMode ? "Activate or renew a test subdomain for free on staging." : "Buy one credit per subdomain. Each term starts when you choose an available name and a brand."}
       </p>
       {(rates.some(Boolean) || renewalPrices.some(Boolean) && names.length > 0) ? (
         <form
@@ -99,11 +109,11 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
             void run(pay);
           }}
         >
-          <Script
+          {!testMode && <Script
             src="https://checkout.razorpay.com/v1/checkout.js"
             onReady={() => setReady(true)}
             onError={() => setMessage("Checkout unavailable. Please reload.")}
-          />
+          />}
           {names.length > 0 && <label>
             Domain purchase
             <select className={field + " block"} value={renewal} onChange={event => {
@@ -134,8 +144,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
               {rates.map((fee, index) =>
                 fee === null ? null : (
                   <option key={index} value={index + 1}>
-                    {index + 1} {index === 0 ? "year" : "years"} · ₹{fee / 100}{" "}
-                    each
+                    {index + 1} {index === 0 ? "year" : "years"} {!testMode && ` · ₹${fee / 100} each`}
                   </option>
                 ),
               )}
@@ -153,9 +162,9 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
           </label>}</>}
           <button
             className={button}
-            disabled={busy || !ready || total <= 0 || total > 2147483647}
+            disabled={busy || (!testMode && !ready) || total <= 0 || total > 2147483647}
           >
-            Pay ₹{total / 100}
+            {testMode ? (renewal ? "Renew test subdomain" : "Activate test subdomain") : `Pay ₹${total / 100}`}
           </button>
           {total > 2147483647 && (
             <p>Split this purchase into smaller orders.</p>
@@ -164,7 +173,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
       ) : (
         <p>New purchases are currently unavailable.</p>
       )}
-      {orders
+      {!testMode && orders
         .filter((o) => !o.paid || o.activationPending)
         .map((o) => (
           <div key={o.order_id}>
@@ -178,7 +187,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
             </button>
           </div>
         ))}
-      {credit && (
+      {!testMode && credit && (
         <>
           <label className="block">
             Use a credit to activate or renew
@@ -241,7 +250,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
         >
           <a
             className="break-all font-semibold text-indigo-700 underline"
-            href={"https://" + n.name + ".15bzz.com"}
+            href={paidSubdomainUrl(n.name, "", testMode)}
           >
             {n.name}.15bzz.com
           </a>
@@ -249,7 +258,7 @@ export default function BrandUrl({ prices, orders, names, brands, now, renewalPr
             {Date.parse(n.expires_at) <= now ? "Expired" : "Expires"}{" "}
             {new Date(n.expires_at).toISOString().slice(0, 10)} UTC
           </span>
-          {credit ? (
+          {testMode ? null : credit ? (
             <button
               className={button}
               disabled={busy}

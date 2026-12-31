@@ -1,4 +1,6 @@
 import "server-only";
+import { stagingSubdomains } from "@/lib/staging";
+import { paidSubdomainUrl } from "@/lib/public-page-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { requireFeature } from "@/lib/data/features";
@@ -31,7 +33,7 @@ export async function assignedBrand(page: { brand_id?: string | null; user_id: n
 }
 
 export function brandedSubdomainsEnabled() {
-  return process.env.DOMAIN_ROUTING === "on" && process.env.VERIFIED_WILDCARD === "15bzz.com";
+  return stagingSubdomains || (process.env.DOMAIN_ROUTING === "on" && process.env.VERIFIED_WILDCARD === "15bzz.com");
 }
 
 export async function preferredBrandUrl(page: { id: number; user_id: number; brand_id?: string | null }) {
@@ -42,7 +44,7 @@ export async function preferredBrandUrl(page: { id: number; user_id: number; bra
     .eq("brand_urls.brand_id", page.brand_id)
     .is("brand_urls.disconnected_at", null)
     .gt("brand_urls.expires_at", new Date().toISOString()).maybeSingle();
-  return data ? "https://" + data.domain_name + ".15bzz.com/" + encodeURIComponent(data.path) : null;
+  return data ? paidSubdomainUrl(data.domain_name, data.path, stagingSubdomains) : null;
 }
 
 export async function getBrandOwner() {
@@ -54,7 +56,7 @@ export async function getBrandOwner() {
 
 
 export async function brandDomainOptions(userId: number) {
-  if (process.env.DOMAIN_ROUTING !== "on") return [];
+  if (process.env.DOMAIN_ROUTING !== "on" && !stagingSubdomains) return [];
   const db = createAdminClient();
   const [{ data: subdomains }, { data: premium }] = await Promise.all([
     brandedSubdomainsEnabled() ? db.from("brand_urls").select("name,brand_id,is_primary")

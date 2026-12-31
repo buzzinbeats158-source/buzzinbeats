@@ -1,5 +1,5 @@
-import { staging, stagingGate } from "@/lib/staging";
-import {creatorRoute} from "@/lib/premium/routing"
+import { staging, stagingGate, stagingSubdomains } from "@/lib/staging";
+import {creatorRoute, stagingSubdomainRoute} from "@/lib/premium/routing"
 import { routeFeature } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
 import { NextResponse, type NextRequest } from "next/server";
@@ -10,6 +10,7 @@ export async function proxy(request: NextRequest) {
   if (staging) {
     const denied = stagingGate(request);
     if (denied) return denied;
+    if (stagingSubdomains && path.startsWith("/test-subdomains/")) return stagingSubdomainRoute(request);
     if (path.startsWith("/api/broadcast") || path.startsWith("/dashboard/broadcast"))
       return new NextResponse(null, {status: 404});
     if (path.startsWith("/_next/") || /[.](svg|png|jpg|jpeg|gif|webp|ico)$/.test(path))

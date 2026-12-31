@@ -155,3 +155,20 @@ export async function creatorRoute(request: NextRequest) {
     return a.fallback ? NextResponse.redirect(page.public_origin + saved, 307) : missing();
   return respondWithPage(request, page, missing);
 }
+
+export async function stagingSubdomainRoute(request: NextRequest) {
+  if (!["GET", "HEAD"].includes(request.method)) return new NextResponse(null, { status: 404 });
+  const match = /^\/test-subdomains\/([a-z0-9-]+)(?:\/([^/]+))?\/?$/.exec(request.nextUrl.pathname);
+  if (!match) return new NextResponse(null, { status: 404 });
+  let path: string;
+  try {
+    path = decodeURIComponent(match[2] ?? "");
+  } catch {
+    return new NextResponse(null, { status: 404 });
+  }
+  const { data } = await createAdminClient().rpc("resolve_paid_brand_path", {
+    label: match[1], branded_path: path,
+  }).maybeSingle<RoutedPage>();
+  const missing = () => new NextResponse(null, { status: 404 });
+  return data ? respondWithPage(request, data, missing) : missing();
+}

@@ -1,3 +1,4 @@
+import { stagingSubdomains } from "@/lib/staging";
 import {Premium} from "@/components/Premium";
 import { resizeToWebp } from "@/lib/image";
 import { uploadPublicObject } from "@/lib/storage/r2";
@@ -209,7 +210,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
         })}
       </div>
       {current && <div id="editor"><Editor key={current.id} initial={await load(current.id, user)} save={save.bind(null, current.id)} /></div>}
-      <div id="domains"><BrandUrl now={timestamp} {...purchases}
+      <div id="domains"><BrandUrl testMode={stagingSubdomains} now={timestamp} {...purchases}
         prices={brandedSubdomainsEnabled() && canPurchase ? prices : []}
         renewalPrices={brandedSubdomainsEnabled() ? renewalPrices : []}
         brands={profiles.map(({ id, brand }) => ({ id, name: brand.name || "Brand" }))} />
@@ -225,7 +226,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
             <button name="operation" value="transfer" className="underline">Connect to brand</button>
           </form>)}
         </div>}
-        <Premium branding />
+        {!stagingSubdomains && <Premium branding />}
       </div>
     </div>
   );

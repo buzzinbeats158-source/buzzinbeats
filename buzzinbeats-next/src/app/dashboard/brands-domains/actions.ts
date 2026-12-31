@@ -1,4 +1,5 @@
 "use server";
+import { stagingSubdomains } from "@/lib/staging";
 import { revalidatePath } from "next/cache";
 import { getBrandOwner, brandedSubdomainsEnabled, validatedBrandDomain } from "@/lib/data/brand-profiles";
 import { price, settle, subdomainPurchaseAllowed } from "@/lib/brand-url";
@@ -23,7 +24,7 @@ export async function createBrand(form: FormData) {
 export async function domainAvailable(name: string) {
   await owner();
   const label = name.trim().toLowerCase();
-  if (!brandedSubdomainsEnabled() || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(label) ||
+  if ((!brandedSubdomainsEnabled() && !stagingSubdomains) || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(label) ||
       label.startsWith("xn--") || "api dashboard profile admin login support www webhooks checkout assets mail app cdn auth staging dev".split(" ").includes(label))
     return false;
   const { data } = await createAdminClient().from("brand_urls").select("name")
@@ -32,6 +33,7 @@ export async function domainAvailable(name: string) {
 }
 
 export async function checkout(years: number, quote: number, input: { label: string; brandId: string; brandName: string; renewal?: boolean }) {
+  if (stagingSubdomains) throw Error("Subdomain checkout is disabled during staging tests.");
   const quantity = 1;
   const uid = await owner();
   if(process.env.DOMAIN_ROUTING !== "on" || process.env.VERIFIED_WILDCARD !== "15bzz.com") throw Error("Domain setup pending");
@@ -114,6 +116,7 @@ export async function checkout(years: number, quote: number, input: { label: str
 }
 
 export async function checkPayment(id: string) {
+  if (stagingSubdomains) throw Error("Subdomain checkout is disabled during staging tests.");
   const uid = await owner();
   const db = createAdminClient();
   const { data } = await db.from("brand_orders").select("payment_id")
@@ -172,4 +175,19 @@ export async function manageDomain(form: FormData) {
     }).throwOnError();
   }
   revalidatePath("/dashboard/brands-domains");
+}
+
+export async function activateTestDomain(years: number, input: { label: string; brandId: string; brandName: string; renewal?: boolean }) {
+  if (!stagingSubdomains) return "Test activation is only available on staging.";
+  const uid = await owner();
+  const label = input.label.trim().toLowerCase();
+  const { error } = await createAdminClient().rpc("activate_test_subdomain", {
+    owner_id: uid, label, years, selected_brand: input.brandId || null,
+    new_name: input.brandName, renewal: input.renewal === true,
+  });
+  if (error?.code === "23505") return "That name is already reserved.";
+  if (error?.code === "23514") return "Check the subdomain name and term.";
+  if (error) return "Could not activate the test subdomain. Check the selected brand and your limits.";
+  revalidatePath("/dashboard/brands-domains");
+  return "";
 }

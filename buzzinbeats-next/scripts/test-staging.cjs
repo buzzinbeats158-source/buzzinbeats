@@ -125,3 +125,10 @@ test("feature deployment can use staging isolation before resolving branded rout
   assert.equal(response.status, 401);
   assert.equal(resolved, false);
 });
+
+test("free subdomain activation is scoped to the staging Supabase project", () => {
+  const env = { NEXT_PUBLIC_BB_STAGING: "yes", NEXT_PUBLIC_SUPABASE_URL: "https://jlpmmjnnfkglnwyxikxf.supabase.co" };
+  assert.equal(load("src/lib/staging.ts", env).stagingSubdomains, true);
+  assert.equal(load("src/lib/staging.ts", { ...env, NEXT_PUBLIC_BB_STAGING: "" }).stagingSubdomains, false);
+  assert.equal(load("src/lib/staging.ts", { ...env, NEXT_PUBLIC_SUPABASE_URL: "https://other.supabase.co" }).stagingSubdomains, false);
+});

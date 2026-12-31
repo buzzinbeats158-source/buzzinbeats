@@ -34,10 +34,11 @@ export async function eligiblePremiumHost(userId: number, host: string, addon: A
 }
 
 export async function preferredPublicUrl(page: RoutedPage) {
-  if (process.env.DOMAIN_ROUTING !== "on" || !["links", "direct"].includes(page.workspace))
+  if (!["links", "direct"].includes(page.workspace))
     return null;
   const branded = await preferredBrandUrl(page);
   if (branded) return branded;
+  if (process.env.DOMAIN_ROUTING !== "on") return null;
   const db = createAdminClient();
   const { data: choice } = await db.from("page_domain_choices").select("host,brand_managed,branded_path")
     .eq("page_id", page.id).maybeSingle();

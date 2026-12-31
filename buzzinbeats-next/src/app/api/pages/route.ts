@@ -1,3 +1,4 @@
+import { stagingSubdomains } from "@/lib/staging";
 import { brandProfiles, brandDomainOptions, validatedBrandDomain } from "@/lib/data/brand-profiles";
 import { customerFeatures } from "@/lib/data/features";
 import { creationUsername } from "@/lib/data/page-address";
@@ -103,10 +104,10 @@ export async function PATCH(request: Request) {
   ]);
   if (!profiles.some(profile => profile.id === brand) || pages?.length !== ids.length || paths === null)
     return Response.json({ error: "One or more selections are unavailable." }, { status: 409 });
-  const { brandedHostname, publicPageUrl } = await import("@/lib/public-page-url");
+  const { brandedHostname, paidSubdomainUrl, publicPageUrl } = await import("@/lib/public-page-url");
   return Response.json({ pages: pages.map(page => ({
     title: page.title,
-    url: domain ? "https://" + brandedHostname(domain) + "/" + encodeURIComponent(page.slug) : publicPageUrl(page),
+    url: domain ? (premium ? "https://" + brandedHostname(domain) + "/" + encodeURIComponent(page.slug) : paidSubdomainUrl(domain, page.slug, stagingSubdomains)) : publicPageUrl(page),
     conflict: Boolean(domain && (
       !/^[a-z0-9][a-z0-9-]*$/.test(page.slug) ||
       ["admin", "api", "auth", "dashboard", "login", "logout", "profile", "product", "redirect-link", "register", "webhooks"].includes(page.slug) ||

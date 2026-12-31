@@ -31,3 +31,10 @@ export function permanentQrUrl(page: PublicPageAddress & { id: number | string; 
 export function brandedHostname(domain: string) {
   return domain.includes(".") ? domain : domain + ".15bzz.com";
 }
+
+export function paidSubdomainUrl(label: string, path: string, testMode = false) {
+  const base = testMode
+    ? "https://staging.buzzingbeats.com/test-subdomains/" + encodeURIComponent(label)
+    : "https://" + label + ".15bzz.com";
+  return base + "/" + encodeURIComponent(path);
+}

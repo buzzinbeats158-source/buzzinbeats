@@ -1,4 +1,5 @@
-import { brandedHostname } from "@/lib/public-page-url";
+import { stagingSubdomains } from "@/lib/staging";
+import { paidSubdomainUrl, brandedHostname } from "@/lib/public-page-url";
 import { brandDomainOptions, brandProfiles } from "@/lib/data/brand-profiles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dashboardRows } from "@/lib/data/dashboard-rows";
@@ -108,7 +109,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
     canAssignBrand: p.workspace === "links" || p.workspace === "direct",
     brandName: profiles.find(profile => profile.id === p.brand_id)?.brand.name,
     preferredDomain: host,
-    preferredUrl: host && eligible ? "https://" + brandedHostname(host) + "/" + encodeURIComponent(pathByPage.get(p.id) ?? p.slug) : undefined,
+    preferredUrl: host && eligible ? (host.includes(".") ? "https://" + host + "/" + encodeURIComponent(pathByPage.get(p.id) ?? p.slug) : paidSubdomainUrl(host, pathByPage.get(p.id) ?? p.slug, stagingSubdomains)) : undefined,
     description: p.description,
     slug: p.slug,
     public_origin: p.public_origin,
