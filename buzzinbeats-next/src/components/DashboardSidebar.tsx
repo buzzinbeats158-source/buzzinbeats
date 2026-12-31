@@ -23,7 +23,6 @@ const NAV_ITEMS = [
   { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
   { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
-  { href: "/dashboard/store", icon: "shopping_bag", label: "Button branding" },
   { href: "/dashboard/link-monitor", icon: "link_off", label: "Link Health" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
 ];

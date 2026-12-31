@@ -1,3 +1,4 @@
+import ButtonBranding from "./ButtonBranding";
 import { customerFeatures } from "@/lib/data/features";
 
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -34,6 +35,7 @@ export default async function GeneralSettingsPage() {
           <p className="text-slate-500">Manage your account preferences and page recovery options.</p>
         </div>
       </header>
+      {flags.store && <ButtonBranding userId={user!.id} />}
       {flags.health&&<form action={savePreferences} className="mb-6 grid gap-3 rounded-3xl border border-slate-200 bg-white p-8">
       <h2 className="text-xl font-bold">Link Health Notifications</h2>
       <p>Delivery depends on your subscription.</p>
