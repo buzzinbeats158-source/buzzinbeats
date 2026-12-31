@@ -64,6 +64,7 @@ export default function PageContentManager({
 
 
   countries,
+  defaultCountry,
   userStores,
   defaultShowPrice,
   products,
@@ -107,6 +108,7 @@ export default function PageContentManager({
 
 
   countries: AnyRow[];
+  defaultCountry: React.ComponentProps<typeof ProductForm>["defaultCountry"];
   userStores: AnyRow[];
   defaultShowPrice: boolean;
   products: AnyRow[];
@@ -832,6 +834,7 @@ export default function PageContentManager({
                       <ProductForm
                         {...common}
                         countries={countries}
+                        defaultCountry={defaultCountry}
                         userStores={userStores}
                         defaultShowPrice={defaultShowPrice}
                         createAction={submit(createProduct)}
@@ -1207,7 +1210,7 @@ export default function PageContentManager({
                 void submitQuick(async () => importSavedProduct(row))(new FormData()).catch(error => alert(error.message));
               }}>{row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}</button>)}</div>
           </details>}
-          {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} userStores={userStores}
+          {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} defaultCountry={defaultCountry} userStores={userStores}
             key={quickForm.row?.sourceId ?? quickForm.row?.id ?? "new"} defaultShowPrice={defaultShowPrice} editing={quickForm.row} onCancelEdit={closeForm}
             createAction={submitQuick(createProduct)} updateAction={submitQuick(updateProduct)} compact />
             : <RedirectLinkForm pageId={pageId} editing={quickForm.row} onCancelEdit={closeForm}
