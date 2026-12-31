@@ -71,6 +71,8 @@ test("creation returns the reserved draft and opens its editor", async () => {
   const api=loadModule("src/app/api/pages/route.ts",{
     ...f.dependencies,
     "@/lib/data/pages":actions,
+    "@/lib/staging":{stagingSubdomains:false},
+    "@/lib/data/brand-profiles":{},
     "@/lib/data/page-address": { creationUsername: async user => user.name },
     "@/lib/supabase/admin":{},
   });

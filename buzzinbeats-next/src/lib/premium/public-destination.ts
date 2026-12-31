@@ -42,15 +42,15 @@ export async function preferredPublicUrl(page: RoutedPage) {
   const db = createAdminClient();
   const { data: choice } = await db.from("page_domain_choices").select("host,brand_managed,branded_path")
     .eq("page_id", page.id).maybeSingle();
-  const query = db.from("creator_domains").select("host,brand_id,premium_addons(*)")
+  const query = db.from("creator_domains").select("host,brand_id,keep_legacy_homepage,premium_addons(*)")
     .eq("user_id", page.user_id).eq("state", "Connected");
   const { data: domain } = await (choice ? query.eq("host", choice.host) : query.eq("preferred", true)).maybeSingle();
-  if (!domain || (choice?.brand_managed && domain.brand_id !== page.brand_id)) return null;
+  if (!domain) return null;
   const path = choice?.branded_path ?? page.slug;
   {
     const { data: route } = await db.from("creator_domain_paths").select("page_id")
       .eq("host", domain.host).eq("path", path).maybeSingle();
-    if (route ? route.page_id !== page.id : domain.brand_id) return null;
+    if (route ? route.page_id !== page.id : domain.brand_id || domain.keep_legacy_homepage === false) return null;
   }
   const addon = Array.isArray(domain.premium_addons) ? domain.premium_addons[0] : domain.premium_addons;
   return await eligiblePremiumHost(page.user_id, domain.host, addon as Addon)

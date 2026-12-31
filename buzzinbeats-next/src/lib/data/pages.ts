@@ -69,12 +69,15 @@ export async function createPageAction(formData: FormData) {
   if (brandDomain && newAssignment) {
     const { validatedBrandDomain } = await import("./brand-profiles");
     validatedDomain = await validatedBrandDomain(user.id, brandId, brandDomain);
+    if(formData.has("displayedDomain") && formData.get("displayedDomain")!==(validatedDomain||""))
+      throw Error("The public domain changed. Refresh and review the address before creating your page.");
   }
   if (newAssignment) await requireFeature("branding");
   const creationClient = newAssignment
     ? createAdminClient()
     : supabase;
-  const { data: page, error } = await creationClient.rpc(newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
+  const rememberChoice=newAssignment && formData.has("brandPreference");
+  const { data: page, error } = await creationClient.rpc(rememberChoice?"create_with_brand_preference":newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
     p_mode: mode,
     p_url: destination,
     p_remember: formData.has("remember"),
@@ -82,6 +85,7 @@ export async function createPageAction(formData: FormData) {
     p_slug: baseSlug,
     p_description: description,
     ...(newAssignment ? {
+      ...(rememberChoice?{p_remember_brand:formData.get("brandPreference")==="yes"}:{}),
       p_owner_id: user.id,
       p_page_limit: Number.isFinite(limit) ? limit : null,
       p_brand: brandId || null,

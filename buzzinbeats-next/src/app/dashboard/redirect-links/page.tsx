@@ -1,3 +1,6 @@
+import AssignSelection from "@/components/AssignSelection";
+import {brandProfiles,brandDomainOptions} from "@/lib/data/brand-profiles";
+import {customerFeatures} from "@/lib/data/features";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +21,8 @@ export default async function RedirectLinksPage() {
     page: link.pages as unknown as { id: number; title: string; workspace: string | null; deleted_at: string | null } | null,
   })).filter(({ page }) => page?.workspace !== "direct" || !page.deleted_at);
 
+  const enabled=(await customerFeatures()).branding;
+  const items=Array.from(new Map(list.flatMap(({page})=>page && page.workspace==="direct"?[[page.id,page] as const]:[])).values()).map(({id,title})=>({id,title}));
   return (
     <div className="mx-auto max-w-7xl">
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -36,6 +41,7 @@ export default async function RedirectLinksPage() {
         </Link>
       </div>
 
+      {enabled&&<AssignSelection items={items} brands={(await brandProfiles(user!.id)).map(p=>({id:p.id,name:p.brand.name||"Brand"}))} domains={await brandDomainOptions(user!.id)}/>}
       {list.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-orange-50">

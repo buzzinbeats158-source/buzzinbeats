@@ -43,6 +43,11 @@ async function saveAssignment(id: number, _: string, form: FormData) {
     const user = await getBrandOwner();
     const choice = String(form.get("brandDomain") || "");
     const brandId = String(form.get("brand") || "");
+    if(choice==="keep"){
+      await createAdminClient().rpc("manage_identity",{owner_id:user.id,operation:"assign",ids:[id],destination:brandId||null}).throwOnError();
+      revalidatePath("/dashboard/pages","layout");
+      return "Brand saved. Address retained.";
+    }
     const domain = await validatedBrandDomain(user.id, brandId, choice);
     const path = String(form.get("brandedPath") || "").trim();
     if (path && (!domain || choice === "primary")) return "Choose a specific domain to set a custom path.";
@@ -82,7 +87,7 @@ export async function publishingDomain(
     .eq("page_id", id)
     .maybeSingle();
   const host = hosts.find((d) =>
-    data?.brand_managed ? domains.some(domain => domain.name === data.host && domain.brand_id === page?.brand_id && domain.name === d.host)
+    data?.brand_managed ? d.host===data.host
       : data ? d.host === data.host : d.preferred,
   )?.host;
   const url = brandedUrl ?? (host
@@ -98,7 +103,7 @@ export async function publishingDomain(
       <AddressAssignmentForm save={saveAssignment.bind(null, id)}
         brands={profiles.map(({ id, brand }) => ({ id, name: brand.name ?? "Brand" }))}
         domains={domains} brandId={page?.brand_id}
-        domain={page?.follows_brand_primary ? "primary" : assignment?.domain_name ?? (data?.brand_managed && host ? host : null)}
+        domain="keep"
         path={assignment?.path ?? data?.branded_path} slug={slug} />
       {!page?.brand_id && (hosts.some(domain => !domain.brand_id) || data && !data.brand_managed) && (
         <form

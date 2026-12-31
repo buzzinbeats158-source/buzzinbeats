@@ -9,9 +9,9 @@ import type { Brand } from "@/lib/brand";
 
 export async function brandProfiles(userId: number) {
   const { data } = await createAdminClient().from("brand_profiles")
-    .select("id, branding, updated_at").eq("user_id", userId)
+    .select("id, branding, updated_at,is_default").eq("user_id", userId)
     .eq("status", "active").order("created_at").throwOnError();
-  return (data ?? []).map(row => ({ id: row.id as string, brand: storedBrand(row.branding, row.updated_at) }));
+  return (data ?? []).map(row => ({ id: row.id as string, isDefault: Boolean(row.is_default), brand: storedBrand(row.branding, row.updated_at) }));
 }
 
 function storedBrand(branding: Brand, revision?: string): Brand {
@@ -37,11 +37,11 @@ export function brandedSubdomainsEnabled() {
 }
 
 export async function preferredBrandUrl(page: { id: number; user_id: number; brand_id?: string | null }) {
-  if (!page.brand_id || !brandedSubdomainsEnabled()) return null;
+  if (!brandedSubdomainsEnabled()) return null;
   const { data } = await createAdminClient().from("brand_page_addresses")
     .select("path,domain_name,brand_urls!inner(brand_id,expires_at,disconnected_at)")
     .eq("page_id", page.id).eq("user_id", page.user_id)
-    .eq("brand_urls.brand_id", page.brand_id)
+
     .is("brand_urls.disconnected_at", null)
     .gt("brand_urls.expires_at", new Date().toISOString()).maybeSingle();
   return data ? paidSubdomainUrl(data.domain_name, data.path, stagingSubdomains) : null;
@@ -76,6 +76,7 @@ export async function brandDomainOptions(userId: number) {
 
 export async function validatedBrandDomain(userId: number, brandId: string, choice: string) {
   if (!choice) return null;
+  if (!brandId) throw Error("Select a brand.");
   const options = (await brandDomainOptions(userId)).filter(item => item.brand_id === brandId);
   if (choice === "primary") return options.find(item => item.is_primary)?.name ?? null;
   if (!options.some(item => item.name === choice)) throw Error("Choose an active domain assigned to this brand.");

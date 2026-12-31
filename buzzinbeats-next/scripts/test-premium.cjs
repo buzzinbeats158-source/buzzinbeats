@@ -416,6 +416,23 @@ test("brand migration preserves root addresses and rejects partial or cross-owne
     await assert.rejects(db.query("select assign_brand_pages(1,array[5]::bigint[],$1,'new-domain')", [brand]), /Pages per domain/);
     assert.equal((await db.query("select count(*)::int as existing from brand_page_addresses where domain_name='new-domain'")).rows[0].existing, 4);
 
+    // Upgrade a populated database. Old duplicates must remain independently editable.
+    await db.exec("update brand_plan_limits set max_brands=5 where plan='free'");
+    await db.exec("insert into brand_profiles(user_id,branding) values(1,jsonb_build_object('name',' NEW BRAND '))");
+    await db.exec(fs.readFileSync("supabase/migrations/20261231000000_brand_management.sql","utf8"));
+    await assert.rejects(db.query("insert into brand_profiles(user_id,branding) values (1,jsonb_build_object('name','new BRAND'))"), /already exists/);
+    await db.exec("update brand_profiles set branding=jsonb_build_object('name','Distinct') where branding->>'name'=' NEW BRAND '");
+    await assert.rejects(db.query("select manage_identity(1,'assign',ids=>array[1,3]::bigint[])"),/Selection changed/);
+    assert.equal((await db.query("select brand_id from pages where id=1")).rows[0].brand_id,brand);
+    await db.exec("update pages set follows_brand_primary=true where id=1");
+    await db.query("select manage_creator_brand(1,'premium.test','primary',null,null)");
+    await db.query("select manage_identity(1,'assign',ids=>array[1]::bigint[])");
+    assert.equal((await db.query("select domain_name from brand_page_addresses where page_id=1")).rows[0].domain_name,"new-domain");
+    await db.exec("begin");
+    await db.query("select manage_identity(1,'archive',$1)",[brand]);
+    assert.equal((await db.query("select id from resolve_paid_brand_path('new-domain','second')")).rows[0].id,2);
+    assert.equal((await db.query("select brand_id from brand_urls where name='new-domain'")).rows[0].brand_id,null);
+    await db.exec("rollback");
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select assign_brand_pages(1,array[1]::bigint[],$1,null)", [brand]), /permission denied/);
   } finally {

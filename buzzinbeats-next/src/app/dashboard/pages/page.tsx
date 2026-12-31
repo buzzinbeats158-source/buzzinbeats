@@ -100,7 +100,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
 
   const rows = pages.map((p) => {
     const host = domainByPage.get(p.id);
-    const eligible = domains.some(domain => domain.name === host && domain.brand_id === p.brand_id);
+    const eligible = domains.some(domain => domain.name === host);
     return {
     id: p.id,
     page_id: p.page_number ?? p.page_id,

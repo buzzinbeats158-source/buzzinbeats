@@ -121,7 +121,7 @@ export async function creatorRoute(request: NextRequest) {
       .eq("user_id", d.user_id)
       .maybeSingle();
     if (!item?.page_id) return missing();
-    if (d.brand_id) {
+    if (d.brand_id || d.keep_legacy_homepage === false) {
       const { data: mapping } = await db.from("creator_domain_paths").select("page_id")
         .eq("host", host).eq("page_id", item.page_id).limit(1).maybeSingle();
       if (!mapping && item.page_id !== d.homepage_id) return missing();
@@ -140,7 +140,7 @@ export async function creatorRoute(request: NextRequest) {
     }
     const { data: mapping } = await db.from("creator_domain_paths").select("page_id")
       .eq("host", host).eq("path", slug).maybeSingle();
-    if ((d.brand_id || mapping) && !mapping?.page_id) return missing();
+    if ((d.brand_id || d.keep_legacy_homepage === false || mapping) && !mapping?.page_id) return missing();
     pages = mapping ? pages.eq("id", mapping.page_id) : pages.eq("slug", slug);
   } else if (d.homepage_id) {
     pages = pages.eq("id", d.homepage_id);

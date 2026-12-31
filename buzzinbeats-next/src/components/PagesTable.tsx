@@ -95,7 +95,7 @@ export default function PagesTable({
 }) {
   const [checked, setChecked] = useState<number[]>([]);
   const [assignment, setAssignment] = useState<{
-    ids: number[]; brand: string; domain: string | null;
+    ids: number[]; brand: string; domain: string | null; expectedDomain?:string;
     pages: { title: string; url: string; conflict: boolean }[];
   } | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -106,12 +106,12 @@ export default function PagesTable({
     try {
       const response = await fetch("/api/pages", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...selection, preview }),
+        body: JSON.stringify({ ids:selection.ids,brand:selection.brand,domain:selection.domain,expectedDomain:assignment?.expectedDomain,preview }),
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error);
-      if (preview) setAssignment({ ...selection, pages: result.pages });
-      else window.location.reload();
+      if (preview) setAssignment({ ...selection, expectedDomain:result.expectedDomain,pages: result.pages });
+      else {window.alert(selection.ids.length+" pages updated.");window.location.reload();}
     } catch (error) {
       setError(error instanceof Error ? error.message : "Assignment failed.");
     } finally {
@@ -292,6 +292,7 @@ export default function PagesTable({
           </div>
         </div>
 
+        {brands && brands.length>0 && <label className="block px-4 py-2 text-sm"><input type="checkbox" checked={checked.length>0 && filtered.filter(p=>p.canAssignBrand).every(p=>checked.includes(p.id))} onChange={e=>{setAssignment(null);setChecked(e.target.checked?filtered.filter(p=>p.canAssignBrand).map(p=>p.id):[])}}/> Select all displayed pages · Assign Brand</label>}
         {brands && brands.length > 0 && checked.length > 0 && <div className="space-y-3 border-t p-4 text-sm">
           <form className="flex flex-wrap items-end gap-3" onChange={() => setAssignment(null)} onSubmit={event => {
             event.preventDefault();
@@ -299,15 +300,15 @@ export default function PagesTable({
             void bulkAssignment({ ids: checked, brand: String(form.get("brand") || ""), domain: String(form.get("brandDomain") || "") || null }, true);
           }}>
             <BrandAssignment brands={brands} domains={domains ?? []} slug="" />
-            <button disabled={assigning} className="rounded-lg border px-3 py-2">Preview Bulk Assignment ({checked.length})</button>
+            <button disabled={assigning} className="rounded-lg border px-3 py-2">Review assignment ({checked.length})</button>
           </form>
           {assignment && <div className="space-y-2">
-            <ul>{assignment.pages.map((page, index) => <li key={index} className="break-all">
+            <p>{assignment.ids.length} selected · {brands.find(b=>b.id===assignment.brand)?.name || "Remove brand"} · Landing page branding will update. {assignment.domain==="keep"?"Public addresses retained.":"Change sharing addresses and retain permanent URLs."}</p><ul>{assignment.pages.map((page, index) => <li key={index} className="break-all">
               {page.title} · {page.url}{page.conflict && <strong className="text-red-700"> · Path unavailable</strong>}
             </li>)}</ul>
             <button disabled={assigning || assignment.pages.some(page => page.conflict)}
               onClick={() => void bulkAssignment(assignment, false)} className="rounded-lg bg-primary px-3 py-2 font-bold text-white disabled:opacity-50">
-              Bulk Assign Brand &amp; Domain
+              Confirm assignment
             </button>
           </div>}
         </div>}

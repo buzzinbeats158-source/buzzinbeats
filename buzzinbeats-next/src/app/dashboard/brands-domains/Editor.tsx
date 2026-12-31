@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useEffect } from "react";
 
 import { BrandStack } from "@/components/Brand";
@@ -27,8 +28,10 @@ const visibilityIcons = {
 
 export default function Editor({
   initial,
+  otherNames=[],
   save,
 }: {
+  otherNames?:string[];
   initial: Brand & { uid: number; accountPhoto?: string | null };
   save: (
     b: Brand,
@@ -46,8 +49,19 @@ export default function Editor({
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
     }
+    function guard(e: MouseEvent){
+      if(e.target instanceof Element && e.target.closest("a[href]:not([target])") &&
+         !window.confirm("Discard unsaved branding changes?")){
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    document.addEventListener("click",guard,true);
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("click",guard,true);
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty]);
   function patch(v: Partial<Brand>) {
     edit({ ...b, ...v });
@@ -109,6 +123,8 @@ export default function Editor({
   async function submit() {
     loading(true);
     try {
+      if(b.name!==saved.name&&otherNames.some(n=>n.trim().toLowerCase()===b.name?.trim().toLowerCase()))
+        throw Error("A brand with this name already exists. Please choose a different name.");
       const data = validate(structuredClone(b));
       const images = new FormData();
       for (const k of ["logo", "cover", "favicon"] as const) {
@@ -451,7 +467,7 @@ export default function Editor({
               </label>
             ))}
           </section>
-            <a href="/dashboard/pages" className="rounded-xl border border-violet-300 bg-violet-50 p-4 text-center font-bold text-violet-800">Open page builder ↗</a>
+            <Link href="/dashboard/pages" className="rounded-xl border border-violet-300 bg-violet-50 p-4 text-center font-bold text-violet-800">Open page builder ↗</Link>
           </div>
         </fieldset>
       <aside

@@ -14,7 +14,7 @@ export default function BrandAssignment({ brands, domains, brandId, domain, slug
   slug: string;
 }) {
   const [selected, setSelected] = useState(brandId ?? "");
-  const [host, setHost] = useState(domain ?? "");
+  const [host, setHost] = useState(domain ?? "keep");
   const eligible = domains.filter(item => item.brand_id === selected);
   const preview = host === "primary" ? eligible.find(item => item.is_primary)?.name : host;
   return (
@@ -23,7 +23,7 @@ export default function BrandAssignment({ brands, domains, brandId, domain, slug
         <select name="brand" value={selected} className="block rounded-lg border p-2" onChange={event => {
           const id = event.target.value;
           setSelected(id);
-          setHost(id ? "primary" : "");
+          setHost("keep");
         }}>
           <option value="">Unassigned</option>
           {brands.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -31,7 +31,8 @@ export default function BrandAssignment({ brands, domains, brandId, domain, slug
       </label>
       <label>Preferred public domain
         <select name="brandDomain" value={host} onChange={event => setHost(event.target.value)} className="block rounded-lg border p-2">
-          {selected && <option value="primary">Follow brand’s primary domain</option>}
+          <option value="keep">Keep current public address</option>
+          {selected && eligible.some(d=>d.is_primary) && <option value="primary">Move to brand’s primary domain</option>}
           <option value="">Standard Buzzing Beat address</option>
           {eligible.map(item => <option key={item.name} value={item.name}>{brandedHostname(item.name)}</option>)}
         </select>

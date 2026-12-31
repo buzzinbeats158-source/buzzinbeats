@@ -70,3 +70,27 @@ pricing settings. Rolling the resolver back further would make newly issued
 paths unavailable. Export the new tables and reconcile those paths before
 any future schema removal. Keep the QR entry point available during a
 rollback.
+
+## Staging preflight for brand management
+
+The active-name report found one group of four on staging. Run this again before
+finalizing uniqueness. Compare connected pages, domains and default flags in
+each detail view. Rename each distinct identity or explicitly archive unwanted
+profiles after reviewing transfers. Never merge IDs by matching names.
+
+    select user_id, lower(btrim(branding->>'name')), array_agg(id)
+    from public.brand_profiles where status='active' group by 1,2 having count(*)>1;
+
+The migration guards new names under the account lock while legacy duplicates
+remain editable. Once the report is empty, add a unique index on the same
+expressions for active rows.
+
+Current QR downloads use saved public_origin + /api/public-qr/{numeric page id}.
+The 307 resolver checks publication and delegates to qrDestination, including
+Direct Link behavior. Earlier printed payloads cannot be inventoried from code
+alone. Preserve /{public_username}/{slug}, legacy roots, creator hosts and
+paid host/path reservations even when branding changes. Staging test links
+use /test-subdomains/{label}/{path}. Expiry can suspend host access. Never
+recycle the hostname. Existing primary-switch and activation RPCs migrate
+followers, and ordinary assignment clears address choices. Pin existing
+addresses before changing primary and keep identity-only writes separate.
