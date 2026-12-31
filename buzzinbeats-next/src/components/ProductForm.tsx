@@ -230,18 +230,14 @@ export default function ProductForm({
           />
         </div>
       </div>
-      <details open={!!editing?.description && !compact} className="space-y-2">
-        <summary className="cursor-pointer font-bold text-primary">Additional Details (optional)</summary>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Description and product highlights (optional)</label>
-          <RichTextEditor
-            name="description"
-            defaultValue={editing?.description ?? ""}
-            placeholder="Briefly describe your product..."
-          />
-        </div>
-
-      </details>
+      <div>
+        <p className="mb-1 text-sm font-medium text-slate-700">Description and product highlights (optional)</p>
+        <RichTextEditor
+          name="description"
+          defaultValue={editing?.description ?? ""}
+          placeholder="Briefly describe your product..."
+        />
+      </div>
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <input
           type="checkbox"
