@@ -4,14 +4,14 @@ import { brandProfiles } from "@/lib/data/brand-profiles";
 import { resizeToWebp } from "@/lib/image";
 import { uploadPublicObject } from "@/lib/storage/r2";
 import { publicStorageUrl } from "@/lib/storage";
-import { stagingSubdomains } from "@/lib/staging";
+import { staging, stagingSubdomains } from "@/lib/staging";
 import { revalidatePath } from "next/cache";
 import {
   getBrandOwner,
   brandedSubdomainsEnabled,
   validatedBrandDomain,
 } from "@/lib/data/brand-profiles";
-import { price, settle, subdomainPurchaseAllowed } from "@/lib/brand-url";
+import { brandPrices, price, settle, subdomainPurchaseAllowed } from "@/lib/brand-url";
 import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
 import { razorpayClient } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +39,7 @@ export async function updateBrand(_: string, form: FormData) {
           source_id: id,
           destination: form.get("pages") || null,
           domain_target: form.get("domains") || null,
+          hostname: form.get("replacement") || null,
         })
         .throwOnError();
       if (operation === "default") target += "/" + id;
@@ -132,24 +133,43 @@ export async function updateBrand(_: string, form: FormData) {
 }
 
 export async function domainAvailable(name: string) {
-  await owner();
+  const uid = await owner();
   const label = name.trim().toLowerCase();
-  if (
-    (!brandedSubdomainsEnabled() && !stagingSubdomains) ||
-    !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(label) ||
-    label.startsWith("xn--") ||
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(label)) return "invalid";
+  if (label.startsWith("xn--") ||
     "api dashboard profile admin login support www webhooks checkout assets mail app cdn auth staging dev"
-      .split(" ")
-      .includes(label)
-  )
-    return false;
-  const { data } = await createAdminClient()
-    .from("brand_urls")
-    .select("name")
-    .eq("name", label)
-    .maybeSingle()
-    .throwOnError();
-  return !data;
+      .split(" ").includes(label)) return "reserved";
+  if (!brandedSubdomainsEnabled() && !stagingSubdomains) return "unavailable";
+  const db = createAdminClient();
+  const [{ data: domain }, { data: holds }] = await Promise.all([
+    db.from("brand_urls").select("name").eq("name", label).maybeSingle().throwOnError(),
+    db.from("brand_orders").select("user_id").eq("activation->>label", label)
+      .is("refunded_at", null).is("activated_at", null).eq("hold_released", false)
+      .gt("created_at", new Date(Date.now() - 3600000).toISOString()).throwOnError(),
+  ]);
+  return domain || holds?.some((hold) => hold.user_id !== uid) ? "unavailable" : "available";
+}
+
+async function gatewayOrder(uid: number, id: string, create?: { paise: number; years: number }) {
+  if (!id.startsWith("brand_")) return id;
+  const gateway = await razorpayClient();
+  const order = create
+    ? await gateway.orders.create({
+        amount: create.paise,
+        currency: "INR",
+        receipt: id,
+        notes: { purpose: "brand_url", user_id: String(uid), years: String(create.years), quantity: "1" },
+      })
+    : (await gateway.orders.all({ receipt: id })).items.find((item) => item.receipt === id);
+  if (!order) return null;
+  const db = createAdminClient();
+  const { data: reserved } = await db.from("brand_orders").select("paise")
+    .match({ order_id: id, user_id: uid }).maybeSingle().throwOnError();
+  if (!reserved || Number(order.amount) !== reserved.paise || order.currency !== "INR")
+    throw Error("Could not match the provider order to the reserved quote.");
+  await db.from("brand_orders").update({ order_id: order.id })
+    .match({ order_id: id, user_id: uid }).throwOnError();
+  return order.id;
 }
 
 export async function checkout(
@@ -164,30 +184,21 @@ export async function checkout(
     requestId?: string;
   },
 ) {
-  if (stagingSubdomains)
-    throw Error("Subdomain checkout is disabled during staging tests.");
-  const quantity = 1;
   const uid = await owner();
   if (
-    process.env.DOMAIN_ROUTING !== "on" ||
-    process.env.VERIFIED_WILDCARD !== "15bzz.com"
+    !stagingSubdomains && (process.env.DOMAIN_ROUTING !== "on" ||
+    process.env.VERIFIED_WILDCARD !== "15bzz.com")
   )
     throw Error("Domain setup pending");
   const renewal = input.renewal === true;
   if (!renewal && !(await subdomainPurchaseAllowed(uid)))
     throw Error("New subdomain orders are unavailable on this plan.");
-  const rates = await price(renewal);
   if (!Number.isInteger(years) || years < 1 || years > 10)
     throw Error("Invalid term");
-  const unit = rates[years - 1];
-  if (
-    !unit ||
-    !Number.isSafeInteger(quantity) ||
-    quantity < 1 ||
-    unit * quantity !== quote ||
-    quote > 2147483647
-  )
-    throw Error("Invalid quote");
+  const pricing = await brandPrices();
+  if (!staging || process.env.BRAND_PAID_CHECKOUT !== "on" ||
+      (renewal ? pricing.renewalPaused : pricing.purchasePaused))
+    throw Error("Paid checkout is currently unavailable.");
   const db = createAdminClient();
   const label = input.label.trim().toLowerCase();
   const brandId = input.brandId || null;
@@ -223,109 +234,98 @@ export async function checkout(
       .throwOnError();
     if (!data) throw Error("Brand unavailable.");
   }
+  const key = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  if (!key?.startsWith("rzp_test_") || !process.env.STAGING_RAZORPAY_KEY_SECRET)
+    throw Error("Razorpay test checkout is unavailable.");
+  const intent = { label, brandId, brandName, renewal, makePrimary: !!input.makePrimary };
   const pending = async () => {
-    const { data, error } = await db
-      .from("brand_orders")
-      .select("order_id,years,paise,activation")
-      .eq("user_id", uid)
-      .eq("activation->>label", label)
-      .is("payment_id", null)
-      .eq("hold_released", false)
-      .maybeSingle();
-    if (error) throw error;
-    if (
-      data &&
-      (data.years !== years ||
-        data.paise !== quote ||
-        data.activation.brandId !== brandId ||
-        data.activation.brandName !== brandName ||
-        Boolean(data.activation.makePrimary) !== !!input.makePrimary ||
-        Boolean(data.activation.renewal) !== renewal)
-    )
-      throw Error(
-        "A checkout for this name is already pending. Check its payment status first.",
-      );
-    return data?.order_id as string | undefined;
+    const { data } = await db.from("brand_orders")
+      .select("order_id,years,paise,activation,payment_id,activated_at,used,quantity")
+      .eq("user_id", uid).eq("activation->>label", label)
+      .is("refunded_at", null).order("created_at", { ascending: false }).throwOnError();
+    return data?.find((order) => Boolean(order.activation.renewal) === renewal &&
+      (order.payment_id ? !order.activated_at && order.used < order.quantity : true));
   };
-  await db
-    .from("brand_orders")
-    .update({ hold_released: true })
-    .eq("activation->>label", label)
-    .is("payment_id", null)
-    .eq("hold_released", false)
-    .lt("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
-    .throwOnError();
-  let id = await pending();
-  if (!id) {
-    if (!renewal && !(await domainAvailable(label)))
-      throw Error("This subdomain is unavailable.");
-    const order = await (
-      await razorpayClient()
-    ).orders.create({
-      amount: quote,
-      currency: "INR",
-      receipt: "brand_" + crypto.randomUUID().replaceAll("-", ""),
-      notes: {
-        purpose: "brand_url",
-        user_id: String(uid),
-        years: String(years),
-        quantity: String(quantity),
-      },
-    });
-    const { error } = await db.from("brand_orders").insert({
-      user_id: uid,
-      order_id: order.id,
-      years,
-      quantity,
-      paise: quote,
-      activation: {
-        label,
-        brandId,
-        brandName,
-        renewal,
-        makePrimary: !!input.makePrimary,
-      },
-    });
-    if (error && error.code !== "23505") throw error;
-    id = error ? await pending() : order.id;
+  const saved = await pending();
+  if (saved?.payment_id) throw Error("Payment already verified. Use the pending order to activate.");
+  let id: string | null;
+  if (saved) {
+    if (saved.years !== years || saved.paise !== quote)
+      throw Error("Resume the existing order at its original quoted price.");
+    id = await gatewayOrder(uid, saved.order_id);
+    if (id) {
+      const result = await checkPayment(id);
+      if (result.paid || result.refunded) throw Error("This payment has already been processed.");
+    }
+  } else {
+    const unit = (await price(renewal))[years - 1];
+    if (!unit || unit !== quote) throw Error("Pricing changed. Reload to review the current price.");
+    if (!renewal && await domainAvailable(label) !== "available") throw Error("This subdomain is unavailable.");
+    await db.from("brand_orders").update({ hold_released: true })
+      .eq("activation->>label", label).is("payment_id", null).eq("hold_released", false)
+      .lt("created_at", new Date(Date.now() - 3600000).toISOString()).throwOnError();
+    const receipt = "brand_" + crypto.randomUUID().replaceAll("-", "");
+    const { data: reserved } = await db.rpc("reserve_brand_checkout", {
+      owner_id: uid, receipt, term: years, amount: unit, intent,
+    }).throwOnError();
+    if (!reserved) throw Error("Checkout is already in progress. Check the pending order.");
+    id = await gatewayOrder(uid, receipt, { paise: unit, years });
   }
-  const key =
-    (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-  if (!key || !id) throw Error("Checkout unavailable");
-  return { key, amount: quote, order_id: id };
+  if (!id) throw Error("Order creation is pending reconciliation. Check payment before retrying.");
+  return { key, amount: saved?.paise ?? quote, order_id: id };
 }
 
 export async function checkPayment(id: string) {
-  if (stagingSubdomains)
-    throw Error("Subdomain checkout is disabled during staging tests.");
   const uid = await owner();
   const db = createAdminClient();
-  const { data } = await db
-    .from("brand_orders")
-    .select("payment_id")
-    .match({ user_id: uid, order_id: id })
-    .maybeSingle()
-    .throwOnError();
-  if (!data) return { paid: false, activated: false };
-  if (!data.payment_id) {
-    const payments = await (await razorpayClient()).orders.fetchPayments(id);
-    for (const payment of payments.items) {
-      if (payment.order_id === id && payment.status === "captured")
-        await settle(payment);
+  const lookup = (order: string) => db.from("brand_orders")
+    .select("payment_id,activation,activated_at,refunded_at,used,quantity")
+    .match({ user_id: uid, order_id: order }).maybeSingle().throwOnError();
+  let { data } = await lookup(id);
+  if (data && !data.payment_id) {
+    const gatewayId = await gatewayOrder(uid, id);
+    if (gatewayId) {
+      const payments = await (await razorpayClient()).orders.fetchPayments(gatewayId);
+      for (const payment of payments.items) {
+        if (payment.order_id === gatewayId) await settle(payment);
+      }
+      ({ data } = await lookup(gatewayId));
+      id = gatewayId;
     }
   }
-  const { data: paid } = await db
-    .from("brand_orders")
-    .select("payment_id,activation")
-    .match({ user_id: uid, order_id: id })
-    .maybeSingle()
-    .throwOnError();
-  if (!paid?.payment_id) return { paid: false, activated: false };
-  if (!paid.activation) return { paid: true, activated: true };
-  const { data: activated } = brandedSubdomainsEnabled()
-    ? await db.rpc("complete_brand_order", { owner_id: uid, purchase_id: id })
-    : { data: false };
-  return { paid: true, activated: activated === true };
+  return {
+    id, paid: Boolean(data?.payment_id && !data.refunded_at),
+    refunded: Boolean(data?.refunded_at),
+    activated: Boolean(data?.activated_at),
+    activationPending: Boolean(data?.activation && !data.activated_at && data.used < data.quantity),
+  };
+}
+
+export async function resumeOrder(id: string) {
+  const uid = await owner();
+  const { data: order } = await createAdminClient().from("brand_orders")
+    .select("order_id,activation,paise,hold_released")
+    .match({ user_id: uid, order_id: id }).maybeSingle().throwOnError();
+  const pricing = await brandPrices();
+  if (!staging || process.env.BRAND_PAID_CHECKOUT !== "on" || !order?.activation ||
+      order.hold_released || (order.activation.renewal ? pricing.renewalPaused : pricing.purchasePaused))
+    throw Error("This checkout is unavailable.");
+  const result = await checkPayment(id);
+  const key = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  if (!key?.startsWith("rzp_test_") || result.paid || result.refunded || result.id.startsWith("brand_"))
+    throw Error("This order is already paid or pending reconciliation.");
+  return { key, amount: order.paise, order_id: result.id };
+}
+
+export async function activateOrder(id: string) {
+  const uid = await owner();
+  if (!brandedSubdomainsEnabled()) return "Domain routing is currently unavailable.";
+  const { data, error } = await createAdminClient().rpc("complete_brand_order", { owner_id: uid, purchase_id: id });
+  if (error?.code === "23505" || error?.code === "23514")
+    return "The reserved hostname is unavailable. Your verified credit is still available.";
+  if (error || data !== true) return "Activation could not complete. Check your payment and available credits.";
+  revalidatePath("/dashboard/brands-domains", "layout");
+  return "";
 }
 
 export async function claim(
@@ -361,6 +361,8 @@ export async function manageDomain(form: FormData) {
   const uid = await owner();
   const label = String(form.get("label") || "");
   const operation = String(form.get("operation") || "");
+  if (operation === "disconnect" && form.get("confirmDisconnect") !== "on")
+    throw Error("Confirm domain disconnection.");
   const targetBrand = String(form.get("targetBrand") || "") || null;
   const homepage = String(form.get("homepage") || "") || null;
   const db = createAdminClient();
@@ -435,4 +437,32 @@ export async function activateTestDomain(
     return "Could not activate the test subdomain. Check the selected brand and your limits.";
   revalidatePath("/dashboard/brands-domains", "layout");
   return "";
+}
+
+export async function saveDomain(_previous: string, form: FormData) {
+  try {
+    await manageDomain(form);
+    return "Changes saved.";
+  } catch {
+    return "Could not save this change. Check the domain, brand, and selected page.";
+  }
+}
+
+export async function paymentReceipt(order: string) {
+  const uid = await owner();
+  const { data } = await createAdminClient().from("brand_orders")
+    .select("order_id,payment_id,paise,years,quantity,created_at,refunded_at,activation")
+    .match({ user_id: uid, order_id: order }).not("payment_id", "is", null)
+    .maybeSingle().throwOnError();
+  if (!data) throw Error("Receipt unavailable");
+  return [
+    "BuzzinBeats payment receipt",
+    "Order: " + data.order_id,
+    "Payment reference: " + data.payment_id,
+    "Order date: " + data.created_at,
+    "Amount: INR " + (data.paise / 100).toFixed(2),
+    "Validity per credit: " + data.years + " year(s)",
+    "Credits: " + data.quantity,
+    "Payment status: " + (data.refunded_at ? "Refund recorded" : "Verified"),
+  ].join("\n");
 }

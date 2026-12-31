@@ -111,6 +111,8 @@ async function BrandPrice() {
       .from("brand_url_price")
       .update({
         fees: Array.from({ length: 10 }, (_, i) => fee(String(i + 1))),
+        purchase_paused: form.has("purchasePaused"),
+        renewal_paused: form.has("renewalPaused"),
         renewal_fees: Array.from({ length: 10 }, (_, i) => fee("renew-" + (i + 1))),
       })
       .eq("singleton", true);
@@ -125,17 +127,37 @@ async function BrandPrice() {
       className="mb-6 space-y-3 rounded-xl border bg-white p-5"
     >
       <h2 className="font-semibold">15bzz.com · Price per subdomain</h2>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {amount.purchase.map((value, index) => <div className="flex flex-wrap gap-3" key={index}>
-          <label className="text-sm">{index + 1} {index ? "years" : "year"} purchase (₹)
-            <input className="block w-28 rounded border p-2" name={String(index + 1)}
-              type="number" min="1" max="100000" defaultValue={value ? value / 100 : ""} />
-          </label>
-          <label className="text-sm">Renewal (₹)
-            <input className="block w-28 rounded border p-2" name={"renew-" + (index + 1)}
-              type="number" min="1" max="100000" defaultValue={amount.renewal[index] ? amount.renewal[index]! / 100 : ""} />
-          </label>
-        </div>)}
+      <div className="flex flex-wrap gap-4 text-sm">
+        <label><input type="checkbox" name="purchasePaused" defaultChecked={amount.purchasePaused} /> Pause new purchases</label>
+        <label><input type="checkbox" name="renewalPaused" defaultChecked={amount.renewalPaused} /> Pause new renewals</label>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead><tr>
+            {["Validity", "Purchase price (₹)", "Renewal price (₹)", "Effective discount", "Term availability"].map((heading) =>
+              <th className="p-2" key={heading} scope="col">{heading}</th>)}
+          </tr></thead>
+          <tbody>
+            {Array.from({ length: 10 }, (_, index) => {
+              const purchase = amount.purchase[index];
+              const renewal = amount.renewal[index] ?? purchase;
+              const purchaseBaseline = (amount.purchase[0] ?? 0) * (index + 1);
+              const renewalBaseline = (amount.renewal[0] ?? amount.purchase[0] ?? 0) * (index + 1);
+              const discount = (price: number | null, baseline: number) =>
+                price && baseline > price ? Math.round(100 * (baseline - price) / baseline) + "%" : "—";
+              return <tr className="border-t" key={index}>
+                <th className="whitespace-nowrap p-2" scope="row">{index + 1} {index ? "years" : "year"}</th>
+                <td className="p-2"><input aria-label={`Purchase price for term ${index + 1}`} className="w-24 rounded border p-2" name={String(index + 1)}
+                  type="number" min="1" max="100000" defaultValue={purchase ? purchase / 100 : ""} /></td>
+                <td className="p-2"><input aria-label={`Renewal price for term ${index + 1}`} className="w-24 rounded border p-2" name={"renew-" + (index + 1)}
+                  type="number" min="1" max="100000" placeholder={purchase ? String(purchase / 100) : undefined}
+                  defaultValue={amount.renewal[index] ? amount.renewal[index]! / 100 : ""} /></td>
+                <td className="p-2">Purchase {discount(purchase, purchaseBaseline)} · Renewal {discount(renewal, renewalBaseline)}</td>
+                <td className="p-2">Purchase {purchase ? "configured" : "unavailable"} · Renewal {renewal ? "configured" : "unavailable"}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
       </div>
       <button className="rounded bg-indigo-700 px-4 py-2 text-white">
         Save prices

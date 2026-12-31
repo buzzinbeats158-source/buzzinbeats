@@ -1,15 +1,17 @@
 "use client";
 import { useActionState, useRef, useState, type ReactNode } from "react";
-import { FiGlobe, FiMousePointer } from "react-icons/fi";
-import { updateBrand } from "./actions";
+import { FiGlobe } from "react-icons/fi";
+import { paymentReceipt, saveDomain, updateBrand } from "./actions";
 export function Modal({
   title,
   children,
   style,
+  subtitle,
 }: {
   title: string;
   children: ReactNode;
   style?: string;
+  subtitle?: string;
 }) {
   const domain = title === "Get New Domain" || title === "Renew Domain";
   const [opened, open] = useState(false);
@@ -43,18 +45,6 @@ export function Modal({
               <h2 className="text-xl font-extrabold tracking-tight sm:text-3xl">
                 {title}
               </h2>
-              <p className="mt-1 text-slate-700 sm:text-base">
-                {title === "Renew Domain"
-                  ? "Extend your subdomain’s validity."
-                  : "Activate a premium subdomain for your brand."}
-              </p>
-            </div>
-            <div
-              aria-hidden="true"
-              className="relative ml-auto hidden h-16 w-32 -rotate-6 skew-x-[-14deg] rounded-xl border-2 border-white bg-linear-to-br from-white to-orange-200 px-4 pt-5 text-xl font-black italic text-orange-700 shadow-lg shadow-orange-300 before:absolute before:inset-x-0 before:top-0 before:h-3 before:rounded-t-xl before:bg-linear-to-r before:from-orange-400 before:to-orange-700 md:block"
-            >
-              www.
-              <FiMousePointer className="absolute -right-3 -bottom-4 size-11 fill-orange-700 text-white drop-shadow-md" />
             </div>
             <button
               aria-label="Close"
@@ -66,10 +56,18 @@ export function Modal({
           </header>
         ) : (
           <header className="mb-5 flex items-center justify-between">
-            <h2 className="text-xl font-bold">{title}</h2>
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold">{title}</h2>
+              {subtitle && (
+                <p className="flex min-w-0 items-start gap-2 wrap-anywhere">
+                  <FiGlobe className="mt-0.5 shrink-0" aria-hidden />
+                  <span className="min-w-0">{subtitle}</span>
+                </p>
+              )}
+            </div>
             <button
               aria-label="Close"
-              className="size-9 rounded-full border text-lg"
+              className="size-9 shrink-0 rounded-full border text-lg"
               onClick={() => ref.current?.close()}
             >
               ×
@@ -170,5 +168,82 @@ export function Identity({
               : "Save"}
       </button>
     </form>
+  );
+}
+
+export function CopyUrl({ url }: { url: string }) {
+  const [feedback, setFeedback] = useState("");
+  return (
+    <span>
+      <button
+        type="button"
+        className="font-semibold underline"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setFeedback("Copied");
+          } catch {
+            setFeedback("Copy failed");
+          }
+        }}
+      >
+        Copy URL
+      </button>
+      <span className="ml-2" role="status">
+        {feedback}
+      </span>
+    </span>
+  );
+}
+
+export function DomainForm({
+  children,
+  hostname,
+}: {
+  children: ReactNode;
+  hostname: string;
+}) {
+  const [message, submit, pending] = useActionState(saveDomain, "");
+  return (
+    <form action={submit} className="grid gap-3">
+      <input type="hidden" name="label" value={hostname} />
+      <fieldset
+        disabled={pending}
+        className="flex flex-wrap items-center gap-3"
+      >
+        {children}
+      </fieldset>
+      {message && <p role="status">{message}</p>}
+    </form>
+  );
+}
+
+export function ReceiptButton({ order }: { order: string }) {
+  const [message, setMessage] = useState("");
+  return (
+    <div>
+      <button
+        type="button"
+        className="font-semibold underline"
+        onClick={async () => {
+          try {
+            const receipt = await paymentReceipt(order);
+            const href = URL.createObjectURL(
+              new Blob([receipt], { type: "text/plain" }),
+            );
+            const link = document.createElement("a");
+            link.href = href;
+            link.download = "buzzinbeats-payment-receipt.txt";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(href), 1000);
+          } catch {
+            setMessage("Receipt unavailable.");
+          }
+        }}
+      >
+        Download receipt
+      </button>
+      <span role="status">{message}</span>
+    </div>
   );
 }

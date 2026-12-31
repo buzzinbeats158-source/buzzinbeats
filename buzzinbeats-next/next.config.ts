@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const staging =
-  process.env.VERCEL_GIT_COMMIT_REF === "staging" ||
+  ["staging", "staging-brands-domains"].includes(process.env.VERCEL_GIT_COMMIT_REF ?? "") ||
   process.env.BB_ENV === "staging";
 const ref = process.env.STAGING_SUPABASE_REF || "";
 const ready =

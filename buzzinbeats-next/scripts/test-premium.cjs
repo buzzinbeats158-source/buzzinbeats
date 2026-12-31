@@ -416,6 +416,7 @@ test("brand migration preserves root addresses and rejects partial or cross-owne
     await assert.rejects(db.query("select assign_brand_pages(1,array[5]::bigint[],$1,'new-domain')", [brand]), /Pages per domain/);
     assert.equal((await db.query("select count(*)::int as existing from brand_page_addresses where domain_name='new-domain'")).rows[0].existing, 4);
 
+    await db.exec(fs.readFileSync("supabase/migrations/20261230180000_staging_test_subdomains.sql", "utf8"));
     // Upgrade a populated database. Old duplicates must remain independently editable.
     await db.exec("update brand_plan_limits set max_brands=5 where plan='free'");
     await db.exec("insert into brand_profiles(user_id,branding) values(1,jsonb_build_object('name',' NEW BRAND '))");
@@ -433,9 +434,121 @@ test("brand migration preserves root addresses and rejects partial or cross-owne
     assert.equal((await db.query("select id from resolve_paid_brand_path('new-domain','second')")).rows[0].id,2);
     assert.equal((await db.query("select brand_id from brand_urls where name='new-domain'")).rows[0].brand_id,null);
     await db.exec("rollback");
+    await db.exec(fs.readFileSync("supabase/migrations/20261231010000_brand_order_recovery.sql", "utf8"));
+    await db.exec("update brand_plan_limits set max_paid_domains=10 where plan='free'");
+    const reserve = (owner, receipt, label, renewal = false) => db.query(
+      "select reserve_brand_checkout($1,$2,1,12000,$3) as reserved",
+      [owner, receipt, { label, renewal, brandId: null, brandName: "" }],
+    );
+    assert.equal((await reserve(1, "brand_test", "new-checkout")).rows[0].reserved, true);
+    assert.equal((await reserve(2, "brand_other", "new-checkout")).rows[0].reserved, false);
+    await db.exec("update brand_orders set payment_id='pay_test' where order_id='brand_test'");
+    assert.equal((await db.query("select complete_brand_order(2,'brand_test') as activated")).rows[0].activated, false);
+    for (let attempt = 0; attempt < 2; attempt++)
+      assert.equal((await db.query("select complete_brand_order(1,'brand_test') as activated")).rows[0].activated, true);
+    assert.equal((await db.query("select used from brand_orders where order_id='brand_test'")).rows[0].used, 1);
+    await db.exec("select manage_brand_domain(1,'new-checkout','disconnect',null,null)");
+    await db.exec("select manage_brand_domain(1,'new-checkout','reconnect',null,null)");
+    await db.exec("update brand_urls set expires_at='2096-02-29 12:00:00Z' where name='new-checkout'");
+    assert.equal((await reserve(1, "brand_renewal", "new-checkout", true)).rows[0].reserved, true);
+    await db.exec("update brand_orders set payment_id='pay_renewal' where order_id='brand_renewal'");
+    await db.exec("select complete_brand_order(1,'brand_renewal'); select complete_brand_order(1,'brand_renewal');");
+    assert.equal((await db.query("select expires_at from brand_urls where name='new-checkout'")).rows[0].expires_at.toISOString(), "2097-02-28T12:00:00.000Z");
+    assert.equal((await reserve(1, "brand_refund", "refund-test")).rows[0].reserved, true);
+    await db.exec("update brand_orders set payment_id='pay_refund',refunded_at=now() where order_id='brand_refund'");
+    assert.equal((await db.query("select complete_brand_order(1,'brand_refund') as activated")).rows[0].activated, false);
+    await assert.rejects(db.query("select activate_brand_domain(1,'brand_refund','refund-test',null,'')"), /No paid credit/);
+    await db.exec(`create or replace function public.new_page_origin() returns text
+      language sql stable set search_path='' as $$select 'https://staging.buzzingbeats.com'::text$$`);
+    const freeId = "f1234567-1234-1234-1234-123456789abc";
+    for (let attempt = 0; attempt < 2; attempt++)
+      await db.query("select activate_test_domain_once(1,'free-staging',null,'',1,false,$1,false)", [freeId]);
+    assert.equal((await db.query("select user_id from brand_urls where name='free-staging'")).rows[0].user_id, 1);
+    assert.equal((await db.query("select count(*)::int as orders from brand_orders where order_id like 'staging-test-%'")).rows[0].orders, 0);
+    const { captureBrandExpiryReminders } = await import("./brand-expiry-reminders.mjs");
+    const captured = [];
+    const pool = { connect: async () => ({ query: db.query.bind(db), release() {} }) };
+    const previousEnv = process.env.BB_ENV;
+    process.env.BB_ENV = "staging";
+    try {
+      await db.exec("update brand_urls set expires_at=now()+interval '7 days' where name='new-checkout'");
+      const sandbox = {
+        origin: "https://staging.example.test",
+        recipient: "fixture@example.test",
+        capture: async (_client, message) => captured.push(message),
+      };
+      const count = await captureBrandExpiryReminders(pool, sandbox);
+      assert.ok(count > 0);
+      assert.equal(await captureBrandExpiryReminders(pool, sandbox), 0);
+      assert.ok(captured.some((message) => message.subject.includes("new-checkout.15bzz.com") &&
+        message.to[0].email === sandbox.recipient && message.htmlContent.includes("Renew domain")));
+    } finally {
+      if (previousEnv === undefined) delete process.env.BB_ENV;
+      else process.env.BB_ENV = previousEnv;
+    }
+    const defaults = await db.query("select id,is_default from brand_profiles where user_id=1 and status='active' order by is_default desc");
+    const [oldDefault, replacement] = defaults.rows;
+    await assert.rejects(db.query("select manage_identity(1,'archive',$1)", [oldDefault.id]), /replacement default/);
+    await db.query("select manage_identity(1,'archive',$1,hostname=>$2)", [oldDefault.id, replacement.id]);
+    assert.equal((await db.query("select is_default from brand_profiles where id=$1", [replacement.id])).rows[0].is_default, true);
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select assign_brand_pages(1,array[1]::bigint[],$1,null)", [brand]), /permission denied/);
   } finally {
     await db.close();
   }
+});
+
+test("brand settlement only consumes exact captured gateway records and preserves refunds", async () => {
+  const vm = require("node:vm");
+  const ts = require("typescript");
+  const fs = require("node:fs");
+  const orders = [{ order_id: "order_brand", paise: 12000, payment_id: null, refunded_at: null }];
+  const client = {
+    from(table) {
+      assert.equal(table, "brand_orders");
+      const queries = [];
+      let update;
+      const query = {
+        update(fields) { update = fields; return query; },
+        eq(key, value) { queries.push((row) => row[key] === value); return query; },
+        is(key, value) { return query.eq(key, value); },
+        throwOnError() { return query; },
+        then(resolve) {
+          const row = orders.find((item) => queries.every((match) => match(item)));
+          if (row) Object.assign(row, update);
+          resolve({ error: null });
+        },
+      };
+      return query;
+    },
+  };
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/brand-url.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, {
+    exports,
+    require(name) {
+      return {
+        "server-only": {},
+        "@/lib/supabase/admin": { createAdminClient: () => client },
+        react: { cache: (fn) => fn },
+      }[name];
+    },
+  });
+  const gateway = { id: "pay_brand", order_id: "order_brand", amount: 12000, currency: "INR", status: "captured" };
+  for (const invalid of [
+    { status: "failed" }, { status: "authorized" }, { amount: 100 }, { amount: "12.25" },
+    { currency: "USD" }, { order_id: "unknown" }, { id: "" },
+  ]) {
+    await exports.settle({ ...gateway, ...invalid });
+    assert.equal(orders[0].payment_id, null);
+  }
+  await exports.settle(gateway);
+  await exports.settle({ ...gateway, id: "pay_duplicate" });
+  assert.equal(orders[0].payment_id, "pay_brand");
+  await exports.settle({ ...gateway, amount_refunded: 100 });
+  assert.ok(orders[0].refunded_at);
+  const refundedAt = orders[0].refunded_at;
+  await exports.settle(gateway);
+  assert.equal(orders[0].refunded_at, refundedAt);
 });

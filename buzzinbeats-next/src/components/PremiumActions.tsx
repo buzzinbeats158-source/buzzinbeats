@@ -82,7 +82,7 @@ export function Action({
       {action === "buy" && (
         <Script src="https://checkout.razorpay.com/v1/checkout.js" />
       )}
-      {action === "connect" && code === "custom" && (
+      {action === "connect" && code === "custom" && !host && (
         <input
           aria-label="Domain name"
           name="host"
