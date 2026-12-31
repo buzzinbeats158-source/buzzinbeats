@@ -5,6 +5,7 @@ import { activeSubscription, customerFeatures, requireFeature } from "@/lib/data
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 function slugify(title: string) {
@@ -61,14 +62,34 @@ export async function createPageAction(formData: FormData) {
     const subscription = await activeSubscription(user.id);
     startingId = (await startingTemplate(user.id, subscription?.plan === "pro")).selected?.id;
   }
-  const { data: page, error } = await supabase.rpc("create_workspace_page", {
+  const brandId = String(formData.get("brand") || "");
+  const brandDomain = String(formData.get("brandDomain") || "");
+  const newAssignment = mode !== "store" && (brandId || formData.has("brandDomain"));
+  let validatedDomain;
+  if (brandDomain && newAssignment) {
+    const { validatedBrandDomain } = await import("./brand-profiles");
+    validatedDomain = await validatedBrandDomain(user.id, brandId, brandDomain);
+  }
+  if (newAssignment) await requireFeature("branding");
+  const creationClient = newAssignment
+    ? createAdminClient()
+    : supabase;
+  const { data: page, error } = await creationClient.rpc(newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
     p_mode: mode,
     p_url: destination,
     p_remember: formData.has("remember"),
     p_title: title,
     p_slug: baseSlug,
     p_description: description,
+    ...(newAssignment ? {
+      p_owner_id: user.id,
+      p_page_limit: Number.isFinite(limit) ? limit : null,
+      p_brand: brandId || null,
+      p_domain: validatedDomain ?? null,
+      p_follow_primary: brandDomain === "primary",
+    } : {}),
   });
+  if (error?.code === "23505" && error.message?.startsWith("Branded path")) throw Error("This domain path is reserved. Choose another domain or use the standard address.");
   if (error?.code === "23505") throw new Error("This address is reserved. Choose another slug.");
   if (error) throw new Error(error.message);
   if (mode === "links") {

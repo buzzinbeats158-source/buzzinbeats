@@ -103,3 +103,25 @@ test("mail and database-backed live payment settings cannot escape staging", asy
   });
   assert.equal((await gateway.getGatewayConfig()).keyId, "rzp_test_demo");
 });
+
+
+test("feature deployment can use staging isolation before resolving branded routes", async () => {
+  const stage = load("next.config.ts", {
+    VERCEL_GIT_COMMIT_REF: "feature/brands-and-domains", BB_ENV: "staging",
+    STAGING_SUPABASE_REF: "abcdefghijklmnopqrst",
+    STAGING_RAZORPAY_KEY_ID: "rzp_live_wrong",
+    STAGING_DOMAIN_ROUTING: "on",
+    STAGING_SUPABASE_ANON_KEY: "fixture-publishable-key",
+  }).default;
+  assert.equal(stage.env.NEXT_PUBLIC_BB_STAGING, "yes");
+  assert.equal(stage.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, "");
+  assert.equal(stage.env.DOMAIN_ROUTING, "on");
+  let resolved = false;
+  const { proxy } = load("src/proxy.ts", {}, {
+    "@/lib/staging": { staging: true, stagingGate: () => new Response(null, { status: 401 }) },
+    "@/lib/premium/routing": { creatorRoute: () => { resolved = true; } },
+  });
+  const response = await proxy({ nextUrl: { pathname: "/mobiles" } });
+  assert.equal(response.status, 401);
+  assert.equal(resolved, false);
+});

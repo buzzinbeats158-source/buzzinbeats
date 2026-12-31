@@ -139,12 +139,12 @@ export default function Editor({
       >
         <header className="col-span-full flex flex-wrap items-center gap-4 py-2">
           <div className="mr-auto">
-            <h1 className="text-2xl font-extrabold">Public Branding</h1>
+            <h1 className="text-2xl font-extrabold">Edit Branding</h1>
             <p className="text-slate-600">Manage your brand identity across your landing pages.</p>
           </div>
           <label className="flex cursor-pointer items-center gap-3 font-semibold">
             <span className={b.enabled ? "rounded-full bg-green-100 px-3 py-1 text-green-800" : "text-slate-500"}>{b.enabled ? "Branding active" : "Branding off"}</span>
-            <input aria-label="Enable Public Branding" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-violet-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
+            <input aria-label="Enable brand profile" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-violet-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
           </label>
           <div className="flex flex-wrap gap-3 items-center text-xs">
             <span role="status" aria-live="polite">
@@ -492,7 +492,7 @@ export default function Editor({
             })}
           />
         ) : (
-          <p>Public Branding is off</p>
+          <p>Brand profile is off</p>
         )}
         </div>
       </aside>

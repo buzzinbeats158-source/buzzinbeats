@@ -105,7 +105,7 @@ test("a renamed account keeps its old link and newly downloaded QR destination",
   const disposition = response.options.headers["Content-Disposition"];
   assert.ok(disposition.startsWith('attachment; filename="3B001 - Summer Deals '));
   assert.equal(decodeURIComponent(disposition.split("filename*=UTF-8''")[1]),"3B001 - Summer Deals दिल्ली.svg");
-  assert.equal(qrDestination, "https://buzzinbeats.com/Old%20Name/menu");
+  assert.equal(qrDestination, "https://buzzinbeats.com/api/public-qr/10");
 });
 
 test("new addresses resolve independently, even when another account takes the old name", async () => {
@@ -203,4 +203,14 @@ test("changing the creation domain preserves existing page links", () => {
   assert.equal(urls.publicPageUrl(newPage), "https://new.example/artist/two");
   assert.equal(urls.publicPageUrl(oldPage), "https://old.example/artist/one");
   assert.throws(() => urls.publicPageUrl({ ...oldPage, public_origin: null }), /permanent address/);
+});
+
+
+test("stable QR URLs use the saved platform origin and page ID", () => {
+  const page = fixture().pages[0];
+  const before = urls.permanentQrUrl(page);
+  page.brand_id = "changed";
+  page.preferred_domain = "expiring.15bzz.com";
+  assert.equal(urls.permanentQrUrl(page), before);
+  assert.equal(before, "https://buzzinbeats.com/api/public-qr/10");
 });

@@ -133,6 +133,15 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
       { user_id: 1, code: "custom", state: "Connected", host: "brand.test" },
       { user_id: 1, code: "short", state: "Connected", host: "pat.short.test" },
     ],
+    brand_urls: [{ name: "my-brand", user_id: 1, page_id: 1, disconnected_at: null, expires_at: "2099-01-01" }],
+    brand_domain_paths: [
+      { domain_name: "my-brand", path: "", page_id: 1 },
+      { domain_name: "my-brand", path: "first", page_id: 1 },
+      { domain_name: "my-brand", path: "second", page_id: 2 },
+      { domain_name: "my-brand", path: "other", page_id: 4 },
+    ],
+    brand_domain_homepages: [],
+    creator_domain_paths: [],
     premium_addons: [
       { code: "custom", fallback: true },
       { code: "short", zone: "short.test", fallback: true },
@@ -171,6 +180,7 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
         results = results.filter((x) => x[k] === v);
         return this;
       },
+      gt(k, v) { results = results.filter(x => x[k] > v); return this; },
       is(k, v) {
         return this.eq(k, v);
       },
@@ -187,8 +197,25 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
   }
   const { creatorRoute } = compile("src/lib/premium/routing.ts", {
     "next/server": require("next/server"),
-    "@/lib/supabase/admin": { createAdminClient: () => ({ from }) },
+    "@/lib/supabase/admin": {
+      createAdminClient: () => ({
+        from,
+        rpc(name, { label, branded_path }) {
+          assert.equal(name, "resolve_paid_brand_path");
+          const domain = rows.brand_urls.find(row => row.name === label && row.expires_at > new Date().toISOString());
+          const path = rows.brand_domain_paths.find(row => row.domain_name === label && row.path === branded_path);
+          const page = domain && path && rows.pages.find(row => row.id === path.page_id && row.user_id === domain.user_id);
+          return { maybeSingle: () => ({ data: page }) };
+        },
+      }),
+    },
     "@/lib/public-page-url": compile("src/lib/public-page-url.ts", {}),
+    "@/lib/data/brand-profiles": { brandedSubdomainsEnabled: () => true },
+    "./public-destination": {
+      canRoutePage: async () => true,
+      eligiblePremiumHost: async () => usable,
+      directDestination: async () => "https://external.test/destination",
+    },
     "./service": {
       mainHosts: ["main.test"],
       origin: "https://main.test",
@@ -208,7 +235,7 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
     });
   assert.equal(await open("/dashboard", "main.test"), null);
   for (const host of ["brand.test", "pat.short.test"]) {
-    for (const slug of ["first", "second"]) {
+    for (const slug of ["first"]) {
       const result = await open("/" + slug, host);
       assert.equal(
         result.headers.get("x-middleware-rewrite"),
@@ -224,11 +251,20 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
     ])
       assert.equal((await open(path, host)).status, 404);
   }
+  for (const path of ["/", "/first"]) {
+    const result = await open(path, "my-brand.15bzz.com");
+    assert.match(result.headers.get("x-middleware-rewrite"), /\/api\/creator-view\/Old%20Name\/first$/);
+  }
+  assert.equal((await open("/second", "my-brand.15bzz.com")).headers.get("location"),
+    "https://external.test/destination");
+  assert.equal((await open("/other", "my-brand.15bzz.com")).status, 404);
+  rows.brand_urls[0].expires_at = "2001-01-01";
+  assert.equal((await open("/first", "my-brand.15bzz.com")).status, 404);
   assert.equal((await open("/first", "unknown.test")).status, 404);
   assert.equal((await open("/first", "brand.test", "POST")).status, 404);
   assert.equal(
-    (await open("/redirect-link/track/10")).headers.get("location"),
-    "https://main.test/redirect-link/track/10",
+    (await open("/redirect-link/track/10")).headers.get("x-middleware-next"),
+    "1",
   );
   usable = false;
   assert.equal(
@@ -237,4 +273,152 @@ test("host isolation, active pages, redirects and expiry fallback", async () => 
   );
   rows.creator_domains[0].state = "Suspended";
   assert.equal((await open("/first")).status, 404);
+});
+
+test("brand migration preserves root addresses and rejects partial or cross-owner assignments", async () => {
+  const fs = require("node:fs");
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create table users (
+        id bigint primary key, auth_user_id uuid, name text, email text, password text, is_blocked boolean, public_branding_enabled boolean, services_text text,
+        brand_settings jsonb, business_title text, category text, bio text, banner_path text,
+        logo_enabled boolean, header_branding_enabled boolean, logo_path text, profile_photo_path text, contact_email text,
+        contact_phone_code text, contact_phone text, contact_whatsapp text
+      );
+      create table pages (
+        id bigint generated by default as identity (start with 100) primary key,
+        user_id bigint references users, workspace text, status text default 'active',
+        title text, views bigint default 0, qr_color text,
+        slug text, public_username text, public_origin text, is_published boolean,
+        deleted_at timestamptz, content_layout jsonb
+      );
+      create table user_social_media (
+        id bigint, user_id bigint, platform text, label text, url text, icon text,
+        is_enabled boolean, sort_order integer
+      );
+      create table user_landing_sections(user_id bigint,section_key text,is_enabled boolean);
+      create table subscriptions(id bigint, user_id bigint, plan text, status text, started_at date, expires_at date);
+      create table creator_domains(host text primary key, user_id bigint, state text, code text, activated_at timestamptz);
+      create function premium_access(bigint) returns table(code text, usable boolean, capacity integer)
+        language sql as $$select 'custom'::text, true, 10$$;
+      create table page_domain_choices(page_id bigint primary key, host text);
+      create function current_app_user_id() returns bigint language sql as $$
+        select id from public.users where auth_user_id = nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+      $$;
+      create function create_page(p_user_id bigint,p_title text,p_slug text,p_description text) returns pages
+        language plpgsql as $$
+      declare created public.pages;
+      begin
+        if p_user_id is distinct from public.current_app_user_id() then
+          raise exception 'create_page: not authorized for user %',p_user_id;
+        end if;
+        insert into public.pages(user_id,title,slug,workspace,is_published)
+          values(p_user_id,p_title,p_slug,'links',false) returning * into created;
+        return created;
+      end $$;
+      create function create_workspace_page(text,text,text,text,text,boolean) returns pages
+        language sql as 'select * from public.create_page(public.current_app_user_id(),$1,$2,$3)';
+      create table page_addresses(public_username text,slug text,primary key(public_username,slug));
+      create function reserve_page_address() returns trigger language plpgsql as $$
+      begin
+        insert into public.page_addresses values(new.public_username,new.slug);
+        return new;
+      end $$;
+      insert into users(id,name,public_branding_enabled,brand_settings) values
+        (1,'Existing brand',true,'{}'), (2,'Other account',false,null);
+      update users set auth_user_id=gen_random_uuid();
+      insert into pages(id,user_id,workspace,status,slug,public_username,public_origin,is_published)
+      values (1,1,'links','active','first','owner','https://main.test',true),
+             (2,1,'direct','active','second','owner','https://main.test',true),
+             (3,2,'links','active','first','other','https://main.test',true),
+             (4,1,'links','active','first','historical','https://main.test',true),
+             (5,1,'links','active','fifth','owner','https://main.test',true);
+    `);
+    for (const file of ["20261230000100_brand_urls", "20261230000200_brand_terms"]) {
+      await db.exec(fs.readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
+    }
+    await db.exec(`
+      insert into brand_urls values ('legacy',1,1,now()+interval '1 year');
+      insert into brand_orders(order_id,user_id,years,quantity,paise,payment_id)
+        values ('paid',1,3,2,100,'payment'), ('unpaid',1,3,1,200,null);
+    `);
+    // Use the installed address-trigger bodies and the staging reservation
+    // behavior without changing the existing fixture addresses.
+    const initialAddresses = fs.readFileSync("supabase/migrations/0007_permanent_page_urls.sql", "utf8");
+    await db.exec(initialAddresses.slice(initialAddresses.indexOf("create function public.lock_page_public_address"), initialAddresses.indexOf("comment on column")));
+    const origins = fs.readFileSync("supabase/migrations/20261229000000_permanent_page_origins.sql", "utf8");
+    await db.exec(origins.slice(origins.indexOf("create function"), origins.indexOf("alter table")) +
+      origins.slice(origins.indexOf("create function public.lock_page_origin")));
+    await db.exec(fs.readFileSync("supabase/migrations/20261228060000_url_safe_page_usernames.sql", "utf8"));
+    await db.exec(`
+      insert into page_addresses select public_username,slug from pages;
+      create trigger reserve_page_address after insert on pages for each row execute function reserve_page_address();
+    `);
+    const migration = fs.readFileSync("supabase/migrations/20261230165701_brands_and_domains.sql", "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    for (const name of ["brand_terms", "permanent_page_urls", "page_publication"]) {
+      await db.exec(fs.readFileSync("supabase/tests/" + name + ".sql", "utf8"));
+    }
+    assert.equal((await db.query("select id from resolve_paid_brand_path('legacy','')")).rows[0].id, 1);
+    const brand = (await db.query("select id from brand_profiles where user_id=1")).rows[0].id;
+    await assert.rejects(db.query("select activate_brand_domain(1,'unpaid','unpaid',null,'New')"), /No paid credit/);
+    assert.equal((await db.query("select count(*)::int as brands from brand_profiles")).rows[0].brands, 1);
+    await db.query("select activate_brand_domain(1,'paid','new-domain',$1,null)", [brand]);
+    await assert.rejects(db.query("select activate_brand_domain(1,'paid','new-domain',null,'Duplicate')"), /duplicate/);
+    assert.equal((await db.query("select used from brand_orders where order_id='paid'")).rows[0].used, 1);
+    await db.query("select activate_brand_domain(1,'paid','second-domain',null,'New brand')");
+    assert.equal((await db.query("select count(*)::int as brands from brand_profiles where user_id=1")).rows[0].brands, 2);
+    await db.query("select assign_brand_pages(1,array[1,2]::bigint[],$1,'new-domain')", [brand]);
+    assert.equal((await db.query("select count(*)::int as pages from brand_page_addresses where domain_name='new-domain'")).rows[0].pages, 2);
+    assert.equal((await db.query("select id from resolve_paid_brand_path('new-domain','second')")).rows[0].id, 2);
+    await db.exec("begin; update brand_urls set expires_at=now()-interval '1 second' where name='new-domain'");
+    assert.equal((await db.query("select id from resolve_paid_brand_path('new-domain','second')")).rows.length, 0);
+    await db.exec("rollback");
+    await assert.rejects(db.query("select assign_brand_pages(1,array[5,4]::bigint[],$1,'new-domain')", [brand]), /reserved/);
+    assert.equal((await db.query("select count(*)::int as pages from brand_page_addresses where page_id in (4,5)")).rows[0].pages, 0);
+    await assert.rejects(db.query("select assign_brand_pages(1,array[3]::bigint[],$1,'new-domain')", [brand]), /unavailable/);
+    await db.query("select assign_brand_pages(1,array[4]::bigint[],$1,'new-domain',false,'alternate')", [brand]);
+    assert.equal((await db.query("select slug from pages where id=4")).rows[0].slug, "first");
+    await db.query("select assign_brand_pages(1,array[2]::bigint[],$1,null,true)", [brand]);
+    await db.exec("insert into creator_domains(host,user_id,state,code) values ('premium.test',1,'Connected','custom')");
+    await db.query("select manage_creator_brand(1,'premium.test','transfer',$1,null)", [brand]);
+    await db.query("select manage_creator_brand(1,'premium.test','primary',null,null)");
+    assert.equal((await db.query("select host from page_domain_choices where page_id=2")).rows[0].host, "premium.test");
+    assert.equal((await db.query("select page_id from brand_domain_paths where domain_name='new-domain' and path='second'")).rows[0].page_id, 2);
+    await db.query("select manage_brand_domain(1,'new-domain','primary',null,null)");
+    assert.equal((await db.query("select host from page_domain_choices where page_id=2")).rows[0].host, "standard");
+    assert.equal((await db.query("select page_id from creator_domain_paths where host='premium.test' and path='second'")).rows[0].page_id, 2);
+
+    await db.query(`insert into brand_orders (order_id,user_id,years,quantity,paise,activation)
+      values ('named',1,1,1,300,jsonb_build_object('label','named-checkout','brandId',$1::uuid,'brandName',''))`, [brand]);
+    assert.equal((await db.query("select complete_brand_order(1,'named') as result")).rows[0].result, false);
+    await db.exec("update brand_orders set payment_id='named-payment' where order_id='named'");
+    const completions = await Promise.all([
+      db.query("select complete_brand_order(1,'named') as result"),
+      db.query("select complete_brand_order(1,'named') as result"),
+    ]);
+    assert(completions.every(result => result.rows[0].result));
+    assert.equal((await db.query("select used from brand_orders where order_id='named'")).rows[0].used, 1);
+
+    await assert.rejects(db.query(`select create_branded_workspace_page(
+      1,20,'Conflicting draft','alternate',null,'links','',false,$1,'new-domain',false)`, [brand]), /reserved/);
+    assert.equal((await db.query("select count(*)::int as pages from pages where title='Conflicting draft'")).rows[0].pages, 0);
+    const draft = (await db.query(`select * from create_branded_workspace_page(
+      1,20,'Assigned draft','new-draft',null,'links','',false,$1,'new-domain',false)`, [brand])).rows[0];
+    assert.equal(draft.brand_id, brand);
+    assert.equal(draft.is_published, false);
+
+    await db.exec("insert into brand_plan_limits (plan,max_brands,max_paid_domains,max_pages_per_domain) values ('free',2,5,1)");
+    await assert.rejects(db.query("insert into brand_profiles(user_id,branding) values (1,'{}')"), /Brand limit/);
+    await assert.rejects(db.query("select assign_brand_pages(1,array[5]::bigint[],$1,'new-domain')", [brand]), /Pages per domain/);
+    assert.equal((await db.query("select count(*)::int as existing from brand_page_addresses where domain_name='new-domain'")).rows[0].existing, 4);
+
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("select assign_brand_pages(1,array[1]::bigint[],$1,null)", [brand]), /permission denied/);
+  } finally {
+    await db.close();
+  }
 });

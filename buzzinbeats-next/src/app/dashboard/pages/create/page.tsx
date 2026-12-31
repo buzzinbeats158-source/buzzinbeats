@@ -1,4 +1,5 @@
 "use client";
+import type { AssignmentBrand, AssignmentDomain } from "@/components/BrandAssignment";
 import { qrFilename } from "@/lib/qr-filename";
 
 import Image from "next/image";
@@ -6,7 +7,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { publicStorageUrl } from "@/lib/storage";
-import { publicPageUrl } from "@/lib/public-page-url";
+import { brandedHostname, permanentQrUrl, publicPageUrl } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
 
 type PageRecord = {
@@ -57,6 +58,17 @@ export default function CreatePageScreen() {
   const [hosts,setHosts]=useState<{host:string,preferred:boolean}[]>([]);
   const [choice,setChoice]=useState("");
   useEffect(()=>{fetch("/api/premium").then(res=>res.ok?res.json():[]).then(setHosts).catch(()=>{})},[]);
+  const [brandOptions, setBrandOptions] = useState<{ brands: AssignmentBrand[]; domains: AssignmentDomain[] }>({ brands: [], domains: [] });
+  const [brandId, setBrandId] = useState("");
+  const [brandDomain, setBrandDomain] = useState("");
+  useEffect(() => {
+    if (editId) return;
+    fetch("/api/pages?brand-options").then(async response => {
+      if (response.ok) setBrandOptions(await response.json());
+    }).catch(() => {});
+  }, [editId]);
+  const eligibleDomains = brandOptions.domains.filter(domain => domain.brand_id === brandId);
+  const brandPreview = brandDomain === "primary" ? eligibleDomains.find(domain => domain.is_primary)?.name : brandDomain;
   const selected=choice==="standard"?"":choice||hosts.find(h=>h.preferred)?.host;
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(!!editId);
@@ -149,7 +161,7 @@ export default function CreatePageScreen() {
     const controller = new AbortController();
     if (previewTimeout.current) clearTimeout(previewTimeout.current);
     previewTimeout.current = setTimeout(() => {
-      const fullUrl = publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin });
+      const fullUrl = page ? permanentQrUrl(page) : publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin });
       fetch("/api/pages/qr-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -166,7 +178,7 @@ export default function CreatePageScreen() {
       controller.abort();
       if (previewTimeout.current) clearTimeout(previewTimeout.current);
     };
-  }, [slug, qrColor, origin, urlUsername, previewOpen]);
+  }, [slug, qrColor, origin, urlUsername, previewOpen, page]);
 
   async function handleSave() {
     if (reserved.current || saving) return;
@@ -199,7 +211,12 @@ export default function CreatePageScreen() {
     formData.set("title", title);
     formData.set("description", description);
     formData.set("slug", slug);
-    if(choice&&mode!=="store") formData.set("domain",choice);
+    if (!editId && mode !== "store") {
+      if (brandId) {
+        formData.set("brand", brandId);
+        formData.set("brandDomain", brandDomain);
+      } else if (choice) formData.set("domain", choice);
+    }
 
     const url = isEditMode ? `/api/pages/${page!.id}` : "/api/pages";
     const method = isEditMode ? "PUT" : "POST";
@@ -397,14 +414,32 @@ export default function CreatePageScreen() {
               }}
             />
           </label>
-          {mode!=="store"&&!editId&&hosts.length>0&&<label className="block text-sm">Public address
+          {mode !== "store" && !editId && brandOptions.brands.length > 0 && <div className="my-3 flex flex-wrap gap-3">
+            <label>Select Brand
+              <select className="ml-2 rounded-lg border p-2" value={brandId} onChange={event => {
+                setBrandId(event.target.value);
+                setBrandDomain(event.target.value ? "primary" : "");
+              }}>
+                <option value="">Unassigned</option>
+                {brandOptions.brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name}</option>)}
+              </select>
+            </label>
+            {brandId && <label>Select Public Domain
+              <select className="ml-2 rounded-lg border p-2" value={brandDomain} onChange={event => setBrandDomain(event.target.value)}>
+                <option value="primary">Follow brand’s primary domain</option>
+                <option value="">Standard Buzzing Beat address</option>
+                {eligibleDomains.map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
+              </select>
+            </label>}
+          </div>}
+          {mode!=="store"&&!editId&&!brandId&&hosts.length>0&&<label className="block text-sm">Public address
             <select className="ml-2 rounded-lg border p-2" value={choice} onChange={e=>setChoice(e.target.value)}>
               <option value="">Follow primary address</option><option value="standard">Standard domain</option>
               {hosts.map(h=><option key={h.host}>{h.host}</option>)}
             </select></label>}
-          <p className="break-all text-primary">{mode!=="store"&&!editId&&selected?selected+"/"+(slug||"..."):previewUrl}</p>
+          <p className="break-all text-primary">{mode!=="store"&&!editId&&(brandId ? brandPreview : selected) ? (brandId ? brandPreview ? brandedHostname(brandPreview) : "" : selected) + "/" + (slug || "...") : previewUrl}</p>
           <p className="text-xs text-slate-600">
-            The standard address stays valid when your primary domain changes.
+            {editId ? "Your permanent QR destination stays valid when your sharing address changes." : "The QR preview is provisional. Your download uses a permanent QR destination after the page is created."}
           </p>
           <p className="mt-1 text-sm text-slate-600" aria-live="polite">
             {available === "?"

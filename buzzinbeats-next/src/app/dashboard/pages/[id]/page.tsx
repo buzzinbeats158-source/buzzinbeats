@@ -1,3 +1,4 @@
+import { assignedBrand } from "@/lib/data/brand-profiles";
 import ProductForm from "@/components/ProductForm";
 import LinkHealth from "@/components/LinkHealth";
 import {publishingDomain} from "@/components/PublishingDomain";
@@ -36,7 +37,7 @@ import { listingUrl } from "@/lib/listing-url";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import {landingBrand,pageBrand, readBrand, templateBrand} from "@/lib/brand"
+import {landingBrand,pageBrand,publicBrand, readBrand, templateBrand} from "@/lib/brand"
 
 async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
   const results = await Promise.all(
@@ -168,13 +169,24 @@ export default async function PageDetailsPage({
   ]);
   const {showProfile: allowed, showSocial, showContacts} = landingPermissions(planConfig, entitlement?.plan, account.bypass_subscription);
   const visibleSocial = showSocial ? profile.socialLinks : [];
-  const eligibleBrand = pageBrand(account, visibleSocial, allowed, page.public_username);
+  const inheritedBrand = await assignedBrand(page);
+  if (inheritedBrand && !showSocial) inheritedBrand.social = [];
+  const eligibleBrand = inheritedBrand ? publicBrand(inheritedBrand, allowed, page.public_username)
+    : pageBrand(account, visibleSocial, allowed, page.public_username);
   const brand = page.workspace === "links" ? landingBrand(eligibleBrand) : eligibleBrand;
-  const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
+  const { logo, cover, name, category, tagline, bio } = inheritedBrand ?? readBrand(account, profile.socialLinks);
   if (!showContacts) {
     for (const key of ["phone","email","whatsapp","website","maps"] as const) delete brand[key];
   }
-  const chrome=builderChrome({owner:account,...profile,socialLinks:visibleSocial,showProfile:allowed,showContacts});
+  const brandingOwner = inheritedBrand ? {
+    ...account, ...inheritedBrand.legacy,
+    services_text: inheritedBrand.enabled ? inheritedBrand.services ?? null : null,
+  } : account;
+  const brandSections = inheritedBrand?.legacy?.sections ?? profile.landingSections;
+  const modernBranding = inheritedBrand ? !inheritedBrand.legacy : !!account.brand_settings;
+  const chrome = builderChrome({ owner: brandingOwner, landingSections: brandSections,
+    socialLinks: brand.social, showProfile: allowed, showContacts,
+  });
 
 
   const standardUrl = publicPageUrl(page);
@@ -512,8 +524,8 @@ export default async function PageDetailsPage({
           publicUrl={publicUrl}
         />
       </>}
-      previewHeader={account.brand_settings?null:chrome.header}
-      previewSections={account.brand_settings?chrome.services:chrome.sections}
+      previewHeader={modernBranding ? null : chrome.header}
+      previewSections={modernBranding ? chrome.services : chrome.sections}
       previewServices={chrome.services}
       previewFooter={chrome.footer}
       publicAccess={publicAccess}
@@ -524,10 +536,10 @@ export default async function PageDetailsPage({
       pageId={pageId}
       pageNumber={page.page_number}
       library={page.workspace === "links" ? savedProducts(library ?? [], products ?? []) : library ?? []}
-      brand={brand} templateProfile={templateBrand(brand,account,profile.landingSections,allowed)}
+      brand={brand} templateProfile={modernBranding ? brand : templateBrand(brand,brandingOwner,brandSections,allowed)}
       savedProfile={{ logo, cover, name, category, tagline, bio }}
       profileAllowed={allowed}
-      modern={!!account.brand_settings}
+      modern={modernBranding}
 
       templateOptions={templateOptions} pro={pro}
       matchesPublication={!added.length && !!page.content_layout?.design &&

@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Script from "next/script";
-import { checkout, checkPayment, claim } from "./actions";
+import { checkout, checkPayment, claim, domainAvailable } from "./actions";
 
 type Props = {
   now: number;
   prices: (number | null)[];
+  renewalPrices: (number | null)[];
   orders: {
     order_id: string;
     quantity: number;
@@ -13,24 +14,31 @@ type Props = {
     years: number;
     paid: boolean;
     paise: number;
+    label: string | null;
+    activationPending: boolean;
   }[];
   names: { name: string; expires_at: string }[];
-  pages: { id: number; title: string; slug: string }[];
+  brands: { id: string; name: string }[];
 };
 const button =
   "rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-50";
 const field = "rounded-lg border bg-white p-2";
-export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
+export default function BrandUrl({ prices, orders, names, brands, now, renewalPrices }: Props) {
+  const [renewal, setRenewal] = useState("");
+  const renewalRequest = useRef<{ key: string; token: string } | null>(null);
   const [years, setYears] = useState(prices.findIndex(Boolean) + 1);
-  const [quantity, setQuantity] = useState("1");
+  const [label, setLabel] = useState("");
+  const [brandName, setBrandName] = useState("");
+  const [brandId, setBrandId] = useState(brands[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const credits = orders.filter((o) => o.paid && o.used < o.quantity);
   const [selected, setSelected] = useState(credits[0]?.order_id ?? "");
   const credit = credits.find((o) => o.order_id === selected);
-  const unit = prices[years - 1];
-  const total = (unit ?? 0) * Number(quantity);
+  const rates = renewal ? renewalPrices : prices;
+  const unit = rates[years - 1];
+  const total = unit ?? 0;
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setMessage("");
@@ -45,39 +53,33 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
     }
   }
   async function verify(id: string) {
-    if (await checkPayment(id)) location.reload();
-    else
-      setMessage("Payment pending. If charged, wait a minute and check again.");
+    const result = await checkPayment(id);
+    if (result.activated) location.reload();
+    else setMessage(result.paid
+      ? "Payment verified. Activation did not finish. Reload to retry or use the paid credit for another name."
+      : "Payment pending. If charged, wait a minute and check again.");
   }
   async function pay() {
-    const order = await checkout(years, Number(quantity), total);
+    const order = await checkout(years, total, renewal ? {
+      label: renewal, brandId: "", brandName: "", renewal: true,
+    } : { label, brandId, brandName: brandId ? "" : brandName });
     new window.Razorpay({
       ...order,
       currency: "INR",
       name: "BuzzinBeats",
-      description: quantity + " subdomain(s) · " + years + " year(s) each",
+      description: (renewal || label) + ".15bzz.com · " + years + " year(s)",
       handler: () => void run(() => verify(order.order_id)),
       modal: { ondismiss: () => location.reload() },
     }).open();
   }
-  function apply(label: string, page: number | null) {
-    if (
-      !credit ||
-      !confirm(
-        (page === null ? "Renew " : "Permanently link ") +
-          label +
-          ".15bzz.com" +
-          (page === null
-            ? ""
-            : " to /" + pages.find((p) => Number(p.id) === page)?.slug) +
-          " using one " +
-          credit.years +
-          "-year credit?",
-      )
-    )
-      return;
+  function apply(label: string, brand: { id: string; name: string } | null) {
+    if (!credit || !confirm(
+      `${brand ? "Activate" : "Renew"} ${label}.15bzz.com using one ${credit.years}-year credit?`,
+    )) return;
+    const key = credit.order_id + ":" + label;
+    if (!brand && renewalRequest.current?.key !== key) renewalRequest.current = { key, token: crypto.randomUUID() };
     void run(async () => {
-      const error = await claim(credit.order_id, label, page);
+      const error = await claim(credit.order_id, label, brand, renewalRequest.current?.token);
       if (error) setMessage(error);
       else location.reload();
     });
@@ -87,10 +89,9 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
       <h2 className="text-lg font-bold">Premium subdomains</h2>
       <p>
         Buy one credit per subdomain. Each term starts when you choose an
-        available name and a published page. Both choices are permanent. Renew
-        manually to keep the address active.
+        available name and a brand. Renew to keep the address active.
       </p>
-      {unit ? (
+      {(rates.some(Boolean) || renewalPrices.some(Boolean) && names.length > 0) ? (
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -103,17 +104,26 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
             onReady={() => setReady(true)}
             onError={() => setMessage("Checkout unavailable. Please reload.")}
           />
-          <label>
-            Quantity
-            <input
-              className={field + " block w-24"}
-              type="number"
-              min="1"
-              required
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-            />
+          {names.length > 0 && <label>
+            Domain purchase
+            <select className={field + " block"} value={renewal} onChange={event => {
+              setRenewal(event.target.value);
+              setYears((event.target.value ? renewalPrices : prices).findIndex(Boolean) + 1);
+            }}>
+              <option value="">Get new subdomain</option>
+              {names.map(domain => <option key={domain.name} value={domain.name}>Renew {domain.name}.15bzz.com</option>)}
+            </select>
+          </label>}
+          {!renewal && prices.some(Boolean) && <>          <label>
+            Subdomain
+            <input required className={field + " block"} value={label} onChange={event => setLabel(event.target.value)}
+              pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,61}[A-Za-z0-9]" placeholder="your-brand" />
           </label>
+          <button type="button" className="underline" disabled={busy || !label}
+            onClick={() => void run(async () => setMessage(await domainAvailable(label) ? "Name available." : "Name unavailable."))}>
+            Check availability
+          </button>
+          </>}
           <label>
             Term per subdomain
             <select
@@ -121,7 +131,7 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
               value={years}
               onChange={(e) => setYears(Number(e.target.value))}
             >
-              {prices.map((fee, index) =>
+              {rates.map((fee, index) =>
                 fee === null ? null : (
                   <option key={index} value={index + 1}>
                     {index + 1} {index === 0 ? "year" : "years"} · ₹{fee / 100}{" "}
@@ -131,6 +141,16 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
               )}
             </select>
           </label>
+          {!renewal && prices.some(Boolean) && <><label>
+            Brand
+            <select value={brandId} onChange={event => setBrandId(event.target.value)} className={field + " block"}>
+              {brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+              <option value="">Create New Brand</option>
+            </select>
+          </label>
+          {!brandId && <label>New brand name
+            <input className={field + " block"} value={brandName} onChange={event => setBrandName(event.target.value)} required maxLength={150} />
+          </label>}</>}
           <button
             className={button}
             disabled={busy || !ready || total <= 0 || total > 2147483647}
@@ -145,16 +165,16 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
         <p>New purchases are currently unavailable.</p>
       )}
       {orders
-        .filter((o) => !o.paid)
+        .filter((o) => !o.paid || o.activationPending)
         .map((o) => (
           <div key={o.order_id}>
-            Pending · {o.quantity} × {o.years} year(s) · ₹{o.paise / 100}{" "}
+            {o.paid ? "Paid · activation pending" : "Payment pending"}{o.label && " · " + o.label + ".15bzz.com"} · {o.quantity} × {o.years} year(s) · ₹{o.paise / 100}{" "}
             <button
               className="underline"
               disabled={busy}
               onClick={() => void run(() => verify(o.order_id))}
             >
-              Check payment
+              {o.paid ? "Retry activation" : "Check payment"}
             </button>
           </div>
         ))}
@@ -174,7 +194,7 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
               ))}
             </select>
           </label>
-          {pages.length ? (
+
             <form
               className="flex flex-wrap gap-2"
               onSubmit={(e) => {
@@ -182,7 +202,7 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
                 const f = new FormData(e.currentTarget);
                 apply(
                   String(f.get("label")).toLowerCase(),
-                  Number(f.get("page")),
+                  { id: brandId, name: String(f.get("brandName") || "") },
                 );
               }}
             >
@@ -197,20 +217,20 @@ export default function BrandUrl({ prices, orders, names, pages, now }: Props) {
                 />
                 .15bzz.com
               </label>
-              <select aria-label="Published page" className={field} name="page">
-                {pages.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} /{p.slug}
-                  </option>
-                ))}
+              <button type="button" className="underline" disabled={busy} onClick={event => {
+                const label = new FormData(event.currentTarget.form!).get("label");
+                void run(async () => setMessage(await domainAvailable(String(label)) ? "Name available." : "Name unavailable."));
+              }}>Check availability</button>
+              <select aria-label="Brand" className={field} value={brandId} onChange={event => setBrandId(event.target.value)}>
+                {brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                <option value="">Create New Brand</option>
               </select>
+              {!brandId && <input name="brandName" aria-label="New brand name" placeholder="Brand name" required maxLength={150} className={field} />}
               <button className={button} disabled={busy}>
                 Activate
               </button>
             </form>
-          ) : (
-            <p>Publish a page to activate a new name.</p>
-          )}
+
         </>
       )}
       <p role="status">{message}</p>

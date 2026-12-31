@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { RoutedPage } from "@/lib/premium/public-destination";
 import { detectDeviceType } from "@/lib/analytics";
 
 /**
@@ -12,7 +13,7 @@ import { detectDeviceType } from "@/lib/analytics";
  * Resolves the immutable page address before loading the owner, so profile
  * renames cannot break shared links or make them resolve to another owner.
  */
-export async function loadPublicPage(username: string, slug: string) {
+export async function loadPublicPage(username: string, slug: string, beforeView?: (page: RoutedPage) => Promise<void>) {
   const supabase = createAdminClient();
 
   const { data: page } = await supabase
@@ -34,6 +35,8 @@ export async function loadPublicPage(username: string, slug: string) {
   const hasAccess = owner.bypass_subscription === true || (await hasActiveSubscription(owner.id));
   const free = !hasAccess && ["links","direct"].includes(page.workspace) && await freePageAllowed(owner.id,page.id);
   if (!hasAccess && !free) return { kind: "subscription_required" as const, owner };
+
+  if (beforeView) await beforeView(page);
 
   // Fire-and-forget view tracking, matching the Laravel controller's
   // synchronous increment + analytics_events insert on every page load.

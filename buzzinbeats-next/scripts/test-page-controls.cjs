@@ -18,7 +18,7 @@ function loadModule(file, dependencies) {
     exports, Date, URL, Promise, Response, process:{env:{}},
     require(name) {
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
-      if (name === "react" || name === "react/jsx-runtime") return require(name);
+      if (name === "react" || name === "react/jsx-runtime" || name === "react-dom") return require(name);
       throw new Error(`Unexpected dependency: ${name}`);
     },
   }, { filename });
@@ -50,6 +50,7 @@ function fixture(user = { id: 1 }) {
     },
   };
   const dependencies = {
+    "@/lib/data/brand-profiles": {},
     "@/lib/data/modules": {canUseModule: async key => key === "links"},
     "./templates": {startingTemplate:async()=>({selected:{id:"signature"}})},
     "@/lib/data/features": {customerFeatures:async()=>({layouts:true}),requireFeature: async()=>{},activeSubscription:async()=>null},
@@ -59,6 +60,7 @@ function fixture(user = { id: 1 }) {
     "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
     "@/lib/data/current-user": { getCurrentUser: async () => user },
     "@/lib/supabase/server": { createClient: async () => db },
+    "@/lib/supabase/admin": { createAdminClient: () => db },
   };
   return { row, db, dependencies, invalidated };
 }
@@ -175,6 +177,7 @@ test("publication is available in both views, and QR actions are available from 
   const dependencies = {
     "next/navigation":navigation,
     "next/image":{default:({alt})=>React.createElement("img",{alt})},
+    "./BrandAssignment": { default: () => null },
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "@/lib/public-page-url": urls,
     "@/components/PagePublicationButton": publication,
@@ -190,7 +193,7 @@ test("publication is available in both views, and QR actions are available from 
     assert.ok(table.includes('aria-checked="'+isPublished+'" aria-label="Publish Rank Pulse"'));
     assert.match(header, /Page Settings/);
     assert.match(header,/Download QR/);
-    assert.doesNotMatch(table, /Delete Page/);
+    assert.match(table, /id="actions-86"[\s\S]*Delete Page/);
     assert.ok(table.includes('href="https://buzzinbeats.com/growpro/rank-pulse"'));
   }
 });
@@ -202,4 +205,19 @@ test("saved product imports are unique by title and destinations, not row ID",()
   const other={id:3,title:"25",link:"https://example.com/c"};
   assert.deepEqual(savedProducts([a,copy,other],[]),[a,other]);
   assert.deepEqual(savedProducts([a,copy,other],[copy]),[other]);
+});
+
+
+test("brand and primary-domain selection are sent to the atomic creation RPC", async () => {
+  const f = fixture();
+  let request;
+  f.db.rpc = async (name, args) => {
+    request = { name, args };
+    return { data: f.row };
+  };
+  const actions = loadModule("src/lib/data/pages.ts", f.dependencies);
+  await actions.createPageAction(new Map([["title", "Example"], ["slug", "example"], ["brand", "brand-id"]]));
+  assert.equal(request.name, "create_branded_workspace_page");
+  assert.equal(request.args.p_brand, "brand-id");
+  assert.equal(request.args.p_domain, null);
 });

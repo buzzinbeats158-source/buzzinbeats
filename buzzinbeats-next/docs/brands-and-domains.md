@@ -1,0 +1,71 @@
+# Brands & Domains rollout
+
+The dashboard remains at `/profile/branding`. Apply
+`20261230165701_brands_and_domains.sql` after the permanent-address, premium,
+master-link, subdomain, and term migrations. Keep the application and schema
+versions together during rollout. The migration uses one transaction and
+skips a repeat application after that transaction commits.
+
+The migration copies public branding into independent default profiles.
+It attaches eligible Link Management pages without changing their template
+preferences and captures the switches used by the older section-based
+renderer. Store pages and account profile settings stay outside the migration. Legacy paid subdomain roots and existing premium
+choices remain usable. Premium hosts retain their previous routing until
+their owner associates them with a brand.
+
+Run this report with a staging database role authorized to inspect accounts.
+It lists legacy roots without a matching owned page, brands with multiple
+active subdomains and no primary, and premium hosts awaiting association.
+
+```sql
+select user_id, hostname, reason
+from public.brand_migration_review
+order by user_id, hostname;
+```
+
+## Addresses and payment recovery
+
+The original address comes from `public_origin`, `public_username`, and
+`slug`. Downloads encode `/api/public-qr/[id]` on that saved platform origin.
+QR previews for unsaved pages are provisional. The preferred sharing address
+can change independently. Path reservations stay attached to their original
+page after reassignment. Deleting a page keeps the reservation, which prevents
+a later page from inheriting an existing address.
+
+The existing Razorpay order and credit records still hold the payment and
+balance. A named checkout holds the name for one hour. Verify payment from
+the checkout or from the pending order in Brands & Domains. Activation and
+credit consumption commit together. A capture that arrives after the name
+becomes unavailable remains a paid credit. Retry activation or apply the
+credit to another available domain. An old Razorpay checkout can still
+settle after its reservation expires.
+
+Brand limits live under Premium Add-ons in Subscription Settings. Empty
+limits retain unrestricted capacity for the new controls. Lowering a limit
+applies to new writes. Existing domains continue to use the existing
+premium entitlement checks and expiration rules. Separate renewal pricing
+falls back to the configured purchase price for the same term.
+
+## Validation and rollback
+
+Use `BB_ENV=staging` for a feature deployment. Staging domain routing is
+disabled by default. For isolated routing tests, set
+`STAGING_DOMAIN_ROUTING=on` with the verified staging Supabase configuration,
+Razorpay test keys, and authorized test ingress. Retain the staging access
+gate. Route tests can supply the test hostname directly to an isolated local
+ingress without changing public DNS.
+
+Run the five focused regression scripts and the transaction-wrapped SQL
+checks before rollout. Measure cold and warm requests for the original URL,
+branded URL, and QR resolver on the authorized staging ingress. Record the
+response status and redirect destination alongside timings. The route
+resolver reads current publication and domain authorization on each request.
+
+If rollout stops before customers write new assignments, roll back the
+application release and leave the additive schema and existing address
+triggers in place. Once customers use new addresses, retain the new resolver
+while pausing branding and new checkout writes through the feature and
+pricing settings. Rolling the resolver back further would make newly issued
+paths unavailable. Export the new tables and reconcile those paths before
+any future schema removal. Keep the QR entry point available during a
+rollback.

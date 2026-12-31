@@ -9,6 +9,8 @@ declare
   ref text;
   label text;
   expiry timestamptz;
+  selected_brand uuid;
+  renewal_request uuid := gen_random_uuid();
 begin
   select user_id,id into strict owner_id,target_id from public.pages
     where is_published and status='active' and deleted_at is null limit 1;
@@ -36,5 +38,18 @@ begin
       raise exception 'Renewal failed for % years',term;
     end if;
   end loop;
+  label := 'brand-only-' || gen_random_uuid();
+  ref := 'order-' || label;
+  insert into public.brand_profiles(user_id, branding)
+    values(owner_id, '{"name":"Test brand","enabled":true,"social":[],"hidden":[]}') returning id into selected_brand;
+  insert into public.brand_orders(order_id,user_id,years,quantity,paise,payment_id)
+    values(ref,owner_id,1,2,200,'payment-'||label);
+  perform public.activate_brand_domain(owner_id,ref,label,selected_brand,null);
+  if not exists (select from public.brand_urls where name=label and page_id is null and brand_id=selected_brand)
+  then raise exception 'Page-free activation failed'; end if;
+  perform public.renew_brand_domain(owner_id,ref,label,renewal_request);
+  perform public.renew_brand_domain(owner_id,ref,label,renewal_request);
+  if not exists (select from public.brand_orders where order_id=ref and used=2)
+    then raise exception 'Renewal retry consumed a second credit'; end if;
 end $$;
 rollback;

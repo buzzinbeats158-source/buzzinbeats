@@ -18,8 +18,8 @@ create function premium_access(bigint) returns setof addon_fixture language sql 
 create function next_serial_number(text,bigint) returns int language sql as $$select 1$$;
 create table users(id bigint,name text,email text);
 insert into users values(1,'Ada','test@example.org');
-create table pages(id bigint primary key,user_id bigint,title text,deleted_at timestamp,content_layout jsonb,slug text,qr text,is_published boolean);
-insert into pages select n,1,'Page '||n,null,'{}','slug'||n,'qr'||n,true from generate_series(1,4)n;
+create table pages(id bigint primary key,user_id bigint,title text,deleted_at timestamp,content_layout jsonb,slug text,qr text,is_published boolean,brand_id text);
+insert into pages select n,1,'Page '||n,null,'{}','slug'||n,'qr'||n,true,'brand-'||n from generate_series(1,4)n;
 insert into pages(id,user_id)values(5,2);
 create table products(id bigserial primary key,page_id bigint,user_id bigint,title text,link text,image_path text,description text,starting_price numeric,currency_code text,currency_symbol text,serial_number int,action_text text,store_platform text,show_price boolean,primary_country_id bigint,primary_country_name text,health_status text,last_checked_at timestamp,last_http_code integer,created_at timestamp,updated_at timestamp,clicks integer default 0);
 insert into products(page_id,user_id,title,link,clicks) values(1,1,'A','["https://example.org"]',11),(1,1,'A','["https://example.org"]',4),(5,2,'A','["https://example.org"]',0);
@@ -62,6 +62,7 @@ for (const r of await query("select * from pages where user_id=1")) {
   assert.equal(r.content_layout.draft, "secret");
   assert.equal(r.slug, "slug" + r.id);
   assert.equal(r.qr, "qr" + r.id);
+  assert.equal(r.brand_id, "brand-" + r.id);
   assert(r.is_published);
 }
 assert.equal(

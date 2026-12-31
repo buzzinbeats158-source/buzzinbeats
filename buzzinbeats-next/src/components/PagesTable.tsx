@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import BrandAssignment, { type AssignmentBrand, type AssignmentDomain } from "./BrandAssignment";
 import { useSyncExternalStore, useState } from "react";
-import { publicPageUrl } from "@/lib/public-page-url";
+import { brandedHostname, publicPageUrl } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
 import PagePublicationButton from "@/components/PagePublicationButton";
 
@@ -31,6 +32,10 @@ type PageRow = {
   page_id: string | null;
   serial_number: number | null;
   title: string;
+  canAssignBrand?: boolean;
+  brandName?: string;
+  preferredDomain?: string;
+  preferredUrl?: string;
   description: string | null;
   slug: string;
   public_origin: string; public_username: string;
@@ -71,6 +76,8 @@ export default function PagesTable({
   monitor,
   showProducts,
   pages,
+  brands,
+  domains,
   planLimit,
   initialActiveCount,
   activateAll,
@@ -79,11 +86,39 @@ export default function PagesTable({
   monitor: boolean;
   showProducts: boolean;
   pages: PageRow[];
+  brands?: AssignmentBrand[];
+  domains?: AssignmentDomain[];
   planLimit: number;
   initialActiveCount: number;
   activateAll: () => Promise<void>;
   deactivateAll: () => Promise<void>;
 }) {
+  const [checked, setChecked] = useState<number[]>([]);
+  const [assignment, setAssignment] = useState<{
+    ids: number[]; brand: string; domain: string | null;
+    pages: { title: string; url: string; conflict: boolean }[];
+  } | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  async function bulkAssignment(selection: { ids: number[]; brand: string; domain: string | null }, preview: boolean) {
+    setAssigning(true);
+    setError(null);
+    if (preview) setAssignment(null);
+    try {
+      const response = await fetch("/api/pages", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...selection, preview }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      if (preview) setAssignment({ ...selection, pages: result.pages });
+      else window.location.reload();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Assignment failed.");
+    } finally {
+      setAssigning(false);
+    }
+  }
+
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState("");
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
@@ -110,7 +145,11 @@ export default function PagesTable({
     { key: "clicks", label: "Clicks", value: (p: PageRow) => p.clicks },
     ...(monitor ? [{ key: "links", label: "Link Health", value: (p: PageRow) => p.issues.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
     { key: "status", label: "Status", value: publicationLabel },
-    { key: "url", label: "Page URL", value: publicPageUrl },
+    ...(brands ? [
+      { key: "brand", label: "Brand", value: (p: PageRow) => p.brandName ?? "Unassigned" },
+      { key: "domain", label: "Preferred public domain", value: (p: PageRow) => p.preferredDomain ? brandedHostname(p.preferredDomain) : "Standard" },
+    ] : []),
+    { key: "url", label: "Page URL", value: (p: PageRow) => p.preferredUrl ?? publicPageUrl(p) },
     ...optionalActions.map(key => ({ key, label: actionLabels[key], value: () => "" })),
   ];
   const visible = columns.filter(c => !hidden.includes(c.key));
@@ -253,10 +292,30 @@ export default function PagesTable({
           </div>
         </div>
 
+        {brands && brands.length > 0 && checked.length > 0 && <div className="space-y-3 border-t p-4 text-sm">
+          <form className="flex flex-wrap items-end gap-3" onChange={() => setAssignment(null)} onSubmit={event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void bulkAssignment({ ids: checked, brand: String(form.get("brand") || ""), domain: String(form.get("brandDomain") || "") || null }, true);
+          }}>
+            <BrandAssignment brands={brands} domains={domains ?? []} slug="" />
+            <button disabled={assigning} className="rounded-lg border px-3 py-2">Preview Bulk Assignment ({checked.length})</button>
+          </form>
+          {assignment && <div className="space-y-2">
+            <ul>{assignment.pages.map((page, index) => <li key={index} className="break-all">
+              {page.title} · {page.url}{page.conflict && <strong className="text-red-700"> · Path unavailable</strong>}
+            </li>)}</ul>
+            <button disabled={assigning || assignment.pages.some(page => page.conflict)}
+              onClick={() => void bulkAssignment(assignment, false)} className="rounded-lg bg-primary px-3 py-2 font-bold text-white disabled:opacity-50">
+              Bulk Assign Brand &amp; Domain
+            </button>
+          </div>}
+        </div>}
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="bg-gray-50/50 text-xs font-bold uppercase tracking-wider text-gray-500">
+                {!!brands?.length && <th className="px-4" scope="col">Select</th>}
                 {visible.map(c => (
                   <th key={c.key} className="px-4 py-4" aria-sort={selected !== c ? "none" : sort.direction === 1 ? "ascending" : "descending"}>
                     {c.key in actionLabels ? c.label : <button className="whitespace-nowrap uppercase hover:text-primary" onClick={() =>
@@ -275,7 +334,7 @@ export default function PagesTable({
                   preview: `${editor}?preview=1`,
                   edit: editor,
                   qr: `/api/pages/${page.id}/qr-code`,
-                  view: publicPageUrl(page),
+                  view: page.preferredUrl ?? publicPageUrl(page),
                 };
                 const url = hrefs.view;
                 function renderAction(key: ActionKey) {
@@ -293,9 +352,17 @@ export default function PagesTable({
                 }
                 return (
                   <tr key={page.id} className="group transition-colors hover:bg-orange-50/30">
+                    {!!brands?.length && <td className="px-4">
+                      {page.canAssignBrand && <input aria-label={`Select ${page.title}`} type="checkbox" checked={checked.includes(page.id)} onChange={event => {
+                        setAssignment(null);
+                        setChecked(event.target.checked ? [...checked, page.id] : checked.filter(id => id !== page.id));
+                      }} />}
+                    </td>}
                     {visible.map(({key}) => (
                       <td key={key} className="px-4 py-4 text-sm text-slate-700">
                         {key === "number" && (page.page_id ?? `P${page.serial_number ?? page.id}`)}
+                        {key === "brand" && (page.brandName ?? "Unassigned")}
+                        {key === "domain" && (page.preferredDomain ? brandedHostname(page.preferredDomain) : "Standard")}
                         {key === "title" && <a className="font-bold hover:text-primary" href={`/dashboard/pages/${page.id}`}>{page.title}</a>}
                         {key === "content" && <span className="text-xs">{[
                           showProducts && page.productsCount && "Products",
@@ -360,7 +427,7 @@ export default function PagesTable({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={visible.length + 1} className="px-6 py-10 text-center text-gray-500">
+                  <td colSpan={visible.length + (brands?.length ? 2 : 1)} className="px-6 py-10 text-center text-gray-500">
                     {pages.length === 0 ? "No pages found. Create one to get started!" : issuesOnly && !q ? "No pages with link issues." : "No pages match your search."}
                   </td>
                 </tr>

@@ -8,7 +8,7 @@ import DashboardSidebar from "@/components/DashboardSidebar";
 
 const TABS = [
   { href: "/profile/account", label: "Account Info" },
-  { href: "/profile/branding", label: "Public Branding" },
+  { href: "/profile/branding", label: "Brands & Domains" },
   { href: "/profile/subscription", label: "Subscription" },
   { href: "/profile/security", label: "Security" },
 ];

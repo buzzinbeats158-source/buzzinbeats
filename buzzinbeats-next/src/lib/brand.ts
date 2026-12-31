@@ -53,10 +53,31 @@ export type Brand = Partial<
     | "shape"
     | "favicon"
     | "photo"
+    | "services"
     | "username",
     string
   >
-> & { social: Link[]; hidden: Key[]; enabled: boolean; revision?: string };
+> & {
+  social: Link[];
+  hidden: Key[];
+  enabled: boolean;
+  revision?: string;
+  legacy?: {
+    name: string;
+    business_title: string | null;
+    bio: string | null;
+    logo_enabled: boolean | null;
+    logo_path: string | null;
+    profile_photo_path: string | null;
+    header_branding_enabled: boolean | null;
+    public_branding_enabled: boolean | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+    contact_phone_code: string | null;
+    contact_whatsapp: string | null;
+    sections: { section_key: string }[];
+  } | null;
+};
 const hosts: Record<string, string> = {
   instagram: "instagram.com/",
   facebook: "facebook.com/",
@@ -271,7 +292,14 @@ export function pageBrand(
   allowed: boolean,
   username: string,
 ) {
-  const b = eligible({ ...readBrand(u, links), username });
+  const source = readBrand(u, links);
+  if (source.enabled && !source.hidden.includes("logo")) source.photo = publicStorageUrl(u.profile_photo_path) ?? undefined;
+  return publicBrand(source, allowed, username);
+}
+
+export function publicBrand(source: Brand, allowed: boolean, username: string) {
+  const b = eligible({ ...source, username });
+  if (allowed && b.enabled && !b.hidden.includes("logo")) b.photo = source.photo;
   if (!allowed)
     for (const k of [
       "logo",
@@ -283,8 +311,6 @@ export function pageBrand(
       "username",
     ] as const)
       delete b[k];
-  if (allowed && b.enabled && !b.hidden.includes("logo"))
-    b.photo = publicStorageUrl(u.profile_photo_path) ?? undefined;
   return b;
 }
 

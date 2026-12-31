@@ -7,7 +7,7 @@ export async function GET() {
   if (process.env.DOMAIN_ROUTING !== "on") return Response.json([]);
   const ctx = await account();
   return Response.json(
-    activeHosts(ctx).map(({ host, preferred }) => ({ host, preferred })),
+    activeHosts(ctx).filter(domain => !domain.brand_id).map(({ host, preferred }) => ({ host, preferred })),
   );
 }
 export async function POST(req: Request) {

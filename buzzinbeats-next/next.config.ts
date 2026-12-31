@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
           NEXT_PUBLIC_R2_PUBLIC_URL: process.env.STAGING_R2_PUBLIC_URL || "",
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
           BROADCAST_ENABLED: "false",
-          DOMAIN_ROUTING: "off",
+          DOMAIN_ROUTING: ready && process.env.STAGING_DOMAIN_ROUTING === "on" ? "on" : "off",
         },
         async headers() {
           return [

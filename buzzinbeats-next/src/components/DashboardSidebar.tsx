@@ -105,7 +105,7 @@ export default function DashboardSidebar({
       <div className="flex flex-col gap-0.5 px-2">
         {[
           ["/profile/account", "account_circle", "Account Info"],
-          ["/profile/branding", "palette", "Public Branding"],
+          ["/profile/branding", "palette", "Brands & Domains"],
           ["/profile/subscription", "credit_card", "Subscription & Billing"],
           ["/profile/security", "shield", "Security"],
           ["/support", "help", "Support"],

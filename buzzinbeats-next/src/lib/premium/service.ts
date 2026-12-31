@@ -12,7 +12,8 @@ export const mainHosts = [
   ...(
     process.env.PLATFORM_HOSTS ||
     "buzzinbeats.com,www.buzzinbeats.com,localhost,127.0.0.1"
-  ).split(","),
+  ).split(",").map(host => host.trim().toLowerCase()),
+  ...[process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].filter(Boolean),
 ];
 export function valid(host: string) {
   return (
@@ -53,6 +54,7 @@ export type Domain = {
   state: string;
   challenge: string;
   preferred: boolean;
+  brand_id?: string | null;
   activated_at: string | null;
 };
 export type Access = {

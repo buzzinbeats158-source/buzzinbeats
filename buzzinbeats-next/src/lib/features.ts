@@ -9,7 +9,7 @@ export const features = {
   store: ["Store", "Manage store connections."],
   health: ["Link Health", "Review broken product links."],
   layouts: ["Page Templates", "Choose a template for a landing page."],
-  branding: ["Public Branding", "Customize public profile branding."],
+  branding: ["Brands & Domains", "Manage public brand profiles and domains."],
   settings: ["Settings", "Manage affiliate settings and page recovery."],
   amazon: ["Amazon Import", "Import products by ASIN and configure the affiliate ID."],
 } as const;

@@ -1,10 +1,48 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { publicPagePath } from "@/lib/public-page-url";
-import { mainHosts, origin, ready, rights, type Addon } from "./service";
+import { mainHosts, type Addon } from "./service";
+
+import { canRoutePage, eligiblePremiumHost, directDestination, type RoutedPage } from "./public-destination";
+import { brandedSubdomainsEnabled } from "@/lib/data/brand-profiles";
+
+function publicHeaders(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  headers.delete("authorization");
+  headers.delete("forwarded");
+  headers.delete("x-forwarded-host");
+  return headers;
+}
+
+function renderPage(request: NextRequest, page: RoutedPage) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/api/creator-view" + publicPagePath(page);
+  return NextResponse.rewrite(url, {
+    request: { headers: publicHeaders(request) },
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
+function trackOnHost(request: NextRequest) {
+  return NextResponse.next({
+    request: { headers: publicHeaders(request) },
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
+async function respondWithPage(request: NextRequest, page: RoutedPage, missing: () => NextResponse) {
+  if (page.workspace !== "direct") return renderPage(request, page);
+  if (!await canRoutePage(page)) return missing();
+  const url = await directDestination(page, request.headers.get("user-agent"), request.method !== "HEAD");
+  return url ? NextResponse.redirect(url, { status: 307, headers: { "Cache-Control": "no-store" } }) : missing();
+}
+
+const pageFields = "id,user_id,public_username,public_origin,slug,workspace";
 
 export async function creatorRoute(request: NextRequest) {
-  const host = request.headers.get("host")?.split(":")[0].toLowerCase();
+  const authority = request.headers.get("host")?.toLowerCase() ?? "";
+  const host = /^([a-z0-9.-]+)(?::[0-9]+)?$/.exec(authority)?.[1];
   if (host && mainHosts.includes(host)) return null;
   const missing = () => new NextResponse(null, { status: 404 });
   if (
@@ -17,8 +55,41 @@ export async function creatorRoute(request: NextRequest) {
   const tracking = /^\/(redirect-link|product)\/track\/(\d+)(?:\/\d+)?$/.exec(
     path,
   );
+  if (tracking && (tracking[1] === "product") !== (path.split("/").length === 5)) return missing();
   if (!tracking && !/^\/([^/]+\/?)?$/.test(path)) return missing();
   const db = createAdminClient();
+  const label = host.match(/^([a-z0-9-]+)[.]15bzz[.]com$/)?.[1];
+  if (label) {
+    if (!brandedSubdomainsEnabled()) return missing();
+    if (!tracking) {
+      let brandedPath: string;
+      try {
+        brandedPath = decodeURIComponent(path.split("/")[1] ?? "");
+      } catch {
+        return missing();
+      }
+      const { data: page, error } = await db.rpc("resolve_paid_brand_path", {
+        label, branded_path: brandedPath,
+      }).maybeSingle<RoutedPage>();
+      if (error) return new NextResponse(null, { status: 503 });
+      return page ? respondWithPage(request, page, missing) : missing();
+    }
+    const { data: domain } = await db.from("brand_urls").select("page_id,user_id")
+      .eq("name", label).is("disconnected_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
+    if (!domain) return missing();
+    const { data: item } = await db.from(tracking[1] === "product" ? "products" : "redirect_links")
+      .select("page_id").eq("id", tracking[2]).eq("user_id", domain.user_id).maybeSingle();
+    if (!item?.page_id) return missing();
+    if (item.page_id !== domain.page_id) {
+      const { data: mapping } = await db.from("brand_domain_paths").select("page_id")
+        .eq("domain_name", label).eq("page_id", item.page_id).limit(1).maybeSingle();
+      if (!mapping) return missing();
+    }
+    const { data: page } = await db.from("pages").select(pageFields)
+      .eq("id", item.page_id).eq("user_id", domain.user_id).eq("status", "active")
+      .eq("is_published", true).is("deleted_at", null).maybeSingle();
+    return page && await canRoutePage(page) ? trackOnHost(request) : missing();
+  }
   const { data: d } = await db
     .from("creator_domains")
     .select("*")
@@ -31,29 +102,11 @@ export async function creatorRoute(request: NextRequest) {
     .select("*")
     .eq("code", d.code)
     .single();
-  if (
-    !a ||
-    !ready(a as Addon) ||
-    (d.code === "short" && !host.endsWith("." + a.zone))
-  )
-    return missing();
-  const access = (await rights(d.user_id)).find((x) => x.code === d.code);
-  const { data: hosts } = await db
-    .from("creator_domains")
-    .select("host")
-    .eq("user_id", d.user_id)
-    .eq("code", d.code)
-    .eq("state", "Connected")
-    .order("activated_at")
-    .order("host")
-    .limit(access?.capacity || 1);
-  const usable =
-    access?.usable &&
-    access.capacity > 0 &&
-    hosts?.some((x) => x.host === host);
+  if (!a) return missing();
+  const usable = await eligiblePremiumHost(d.user_id, host, a as Addon);
   let pages = db
     .from("pages")
-    .select("public_username,public_origin,slug")
+    .select(pageFields)
     .eq("user_id", d.user_id)
     .in("workspace", ["links", "direct"])
     .eq("status", "active")
@@ -68,30 +121,37 @@ export async function creatorRoute(request: NextRequest) {
       .eq("user_id", d.user_id)
       .maybeSingle();
     if (!item?.page_id) return missing();
+    if (d.brand_id) {
+      const { data: mapping } = await db.from("creator_domain_paths").select("page_id")
+        .eq("host", host).eq("page_id", item.page_id).limit(1).maybeSingle();
+      if (!mapping && item.page_id !== d.homepage_id) return missing();
+    }
     const { data: published } = await pages
       .eq("id", item.page_id)
       .maybeSingle();
-    return published ? NextResponse.redirect(origin + path, 307) : missing();
+    return published && await canRoutePage(published) ? trackOnHost(request) : missing();
   }
   if (path !== "/") {
+    let slug: string;
     try {
-      pages = pages.eq("slug", decodeURIComponent(path.split("/")[1]));
+      slug = decodeURIComponent(path.split("/")[1]);
     } catch {
       return missing();
     }
-  } else pages = pages.order("id").limit(1);
+    const { data: mapping } = await db.from("creator_domain_paths").select("page_id")
+      .eq("host", host).eq("path", slug).maybeSingle();
+    if ((d.brand_id || mapping) && !mapping?.page_id) return missing();
+    pages = mapping ? pages.eq("id", mapping.page_id) : pages.eq("slug", slug);
+  } else if (d.homepage_id) {
+    pages = pages.eq("id", d.homepage_id);
+  } else {
+    if (d.keep_legacy_homepage === false) return missing();
+    pages = pages.order("id").limit(1);
+  }
   const { data: page } = await pages.maybeSingle();
   if (!page) return missing();
   const saved = publicPagePath(page);
   if (!usable)
     return a.fallback ? NextResponse.redirect(page.public_origin + saved, 307) : missing();
-  const url = request.nextUrl.clone();
-  url.pathname = "/api/creator-view" + saved;
-  const headers = new Headers(request.headers);
-  headers.delete("cookie");
-  headers.delete("authorization");
-  return NextResponse.rewrite(url, {
-    request: { headers },
-    headers: { "Cache-Control": "private, no-store" },
-  });
+  return respondWithPage(request, page, missing);
 }

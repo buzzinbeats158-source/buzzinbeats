@@ -12,7 +12,7 @@ import { readFeatures } from "@/lib/data/features";
 export default async function AdminSubscriptionSettingsPage({searchParams}:{searchParams:Promise<{tab?:string,q?:string,state?:string}>}) {
   await requireAdmin();
   const {tab,q,state}=await searchParams;
-  return <><Tabs tab={tab}/>{tab==="addons"?<PremiumAdmin q={q} state={state}/>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><BrandPrice/><FreePlan/><Plans/></>}</>
+  return <><Tabs tab={tab}/>{tab==="addons"?<><BrandPrice/><BrandLimits/><PremiumAdmin q={q} state={state}/></>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><FreePlan/><Plans/></>}</>
 }
 
 async function Plans() {
@@ -90,11 +90,11 @@ async function Plans() {
   return <PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} />;
 }
 
-import { price } from "@/lib/brand-url";
+import { brandPrices } from "@/lib/brand-url";
 import { revalidatePath } from "next/cache";
 
 async function BrandPrice() {
-  const amount = await price().catch(() => undefined);
+  const amount = await brandPrices().catch(() => undefined);
   if (amount === undefined)
     return <p>Brand URL pricing unavailable. Check the database migration.</p>;
   async function save(form: FormData) {
@@ -111,6 +111,7 @@ async function BrandPrice() {
       .from("brand_url_price")
       .update({
         fees: Array.from({ length: 10 }, (_, i) => fee(String(i + 1))),
+        renewal_fees: Array.from({ length: 10 }, (_, i) => fee("renew-" + (i + 1))),
       })
       .eq("singleton", true);
     if (error) throw error;
@@ -124,26 +125,93 @@ async function BrandPrice() {
       className="mb-6 space-y-3 rounded-xl border bg-white p-5"
     >
       <h2 className="font-semibold">15bzz.com · Price per subdomain</h2>
-      {amount.map((value, index) => (
-        <label key={index} className="block">
-          {index + 1} {index === 0 ? "year" : "years"} (₹ total)
-          <input
-            className="mx-3 rounded border p-2"
-            name={String(index + 1)}
-            type="number"
-            min="1"
-            max="100000"
-            defaultValue={(value ?? 0) / 100 || ""}
-          />
-        </label>
-      ))}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {amount.purchase.map((value, index) => <div className="flex flex-wrap gap-3" key={index}>
+          <label className="text-sm">{index + 1} {index ? "years" : "year"} purchase (₹)
+            <input className="block w-28 rounded border p-2" name={String(index + 1)}
+              type="number" min="1" max="100000" defaultValue={value ? value / 100 : ""} />
+          </label>
+          <label className="text-sm">Renewal (₹)
+            <input className="block w-28 rounded border p-2" name={"renew-" + (index + 1)}
+              type="number" min="1" max="100000" defaultValue={amount.renewal[index] ? amount.renewal[index]! / 100 : ""} />
+          </label>
+        </div>)}
+      </div>
       <button className="rounded bg-indigo-700 px-4 py-2 text-white">
         Save prices
       </button>
       <p>
-        Leave a term blank to pause new orders. Existing orders retain their
-        original price.
+        Leave a purchase term blank to pause new orders for that term. Blank renewal prices use the matching purchase price. Existing orders retain their original price.
       </p>
     </form>
   );
+}
+
+
+function ownerName(relation: { name: string } | { name: string }[] | null, id: number) {
+  return (Array.isArray(relation) ? relation[0]?.name : relation?.name) || id;
+}
+
+async function BrandLimits() {
+  const db = createAdminClient();
+  const [{ data: plans }, { data: limits }, { data: brands }, { data: domains }] = await Promise.all([
+    db.from("subscription_plans").select("slug,name").order("sort_order").throwOnError(),
+    db.from("brand_plan_limits").select("*").throwOnError(),
+    db.from("brand_profiles").select("id,user_id,branding,status, users(name), pages(count), creator_domains(host,state)").is("pages.deleted_at", null).order("created_at", { ascending: false }).limit(100).throwOnError(),
+    db.from("brand_urls").select("name,brand_id,expires_at,disconnected_at").not("brand_id", "is", null).throwOnError(),
+  ]);
+  const planRows = [{ slug: "free", name: "Free" }, ...(plans ?? []).filter(plan => plan.slug !== "free")];
+  async function save(form: FormData) {
+    "use server";
+    await requireAdmin();
+    const fields = ["max_brands", "extra_brands", "max_paid_domains", "max_pages_per_domain"];
+    const rows = planRows.map(({ slug }) => {
+      const values = fields.map(field => {
+        const value = String(form.get(slug + "." + field) || "");
+        if (!value) return [field, null];
+        if (!/^\d+$/.test(value) || Number(value) > 2147483647) throw Error("Invalid brand limit.");
+        return [field, Number(value)];
+      });
+      return { plan: slug, ...Object.fromEntries(values), allow_subdomain_purchase: form.has(slug + ".allow_subdomain_purchase") };
+    });
+    await createAdminClient().from("brand_plan_limits").upsert(rows).throwOnError();
+    revalidatePath("/manage-56buzzinbeats-qr-master-admin-page/subscription-settings");
+  }
+  const fields = {
+    max_brands: "Brands",
+    extra_brands: "Additional brand allowance",
+    max_paid_domains: "Paid domains",
+    max_pages_per_domain: "Pages per domain",
+  };
+  return <section className="mb-6 space-y-4 rounded-xl border bg-white p-5">
+    <h2 className="font-semibold">Brands &amp; Domains</h2>
+    <form action={save} className="space-y-3">
+      <p className="text-sm">Leave limits blank to keep current capacity unrestricted.</p>
+      {planRows.map(plan => {
+        const limit = limits?.find(row => row.plan === plan.slug);
+        return <fieldset className="flex flex-wrap gap-3 border-t pt-3" key={plan.slug}>
+          <legend className="font-semibold">{plan.name}</legend>
+          {Object.entries(fields).map(([field, label]) => <label key={field} className="text-sm">
+            {label}<input type="number" min="0" max="2147483647" name={plan.slug + "." + field}
+              className="block w-28 rounded border p-1" defaultValue={limit?.[field] ?? ""} />
+          </label>)}
+          <label className="self-end text-sm"><input type="checkbox" name={plan.slug + ".allow_subdomain_purchase"}
+            defaultChecked={limit?.allow_subdomain_purchase ?? true} /> New subdomain purchases</label>
+        </fieldset>;
+      })}
+      <button className="rounded bg-indigo-700 px-4 py-2 text-white">Save brand limits</button>
+    </form>
+    <details>
+      <summary className="cursor-pointer font-semibold">Recent brands</summary>
+      <ul className="space-y-2 py-2 text-sm">
+        {brands?.map(brand => <li key={brand.id}>
+          {brand.branding.name} · {ownerName(brand.users, brand.user_id)} · {brand.status} · {brand.pages?.[0]?.count ?? 0} connected pages
+          <ul>{domains?.filter(domain => domain.brand_id === brand.id).map(domain =>
+            <li key={domain.name}>{domain.name}.15bzz.com · {domain.disconnected_at ? "Disconnected" : domain.expires_at.slice(0, 10)}</li>)}
+            {brand.creator_domains?.map(domain => <li key={domain.host}>{domain.host} · {domain.state}</li>)}
+          </ul>
+        </li>)}
+      </ul>
+    </details>
+  </section>;
 }
