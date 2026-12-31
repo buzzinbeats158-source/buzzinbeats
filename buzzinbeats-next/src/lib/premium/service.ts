@@ -9,6 +9,7 @@ export const origin = new URL(
 ).origin;
 export const mainHosts = [
   new URL(origin).hostname,
+  "buzzin-stage.vercel.app",
   ...(
     process.env.PLATFORM_HOSTS ||
     "buzzinbeats.com,www.buzzinbeats.com,localhost,127.0.0.1"
