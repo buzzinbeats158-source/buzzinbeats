@@ -133,7 +133,7 @@ import { rights } from "@/lib/premium/service";
 import AssignSelection from "@/components/AssignSelection";
 const root = "/dashboard/brands-domains";
 const card =
-  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900";
+  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 const button =
   "rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:border-primary";
 export default async function Dashboard({
@@ -329,7 +329,7 @@ export default async function Dashboard({
           <details className="relative">
             <summary
               aria-label={"Manage " + item.name}
-              className="cursor-pointer list-none rounded-lg px-2 py-1 hover:bg-orange-100"
+              className="cursor-pointer list-none rounded-lg px-2 py-1 hover:bg-orange-100 dark:hover:bg-slate-700"
             >
               •••
             </summary>
@@ -353,7 +353,7 @@ export default async function Dashboard({
                   </Identity>
                 </Modal>
               )}
-              <Modal title="Delete Brand" style="text-left text-red-600">
+              <Modal title="Delete Brand" style="text-left text-red-600 dark:text-red-400">
                 <Identity operation="archive" names={names} item={item}>
                   <strong>
                     {item.name} · {isDefault ? "Default brand" : "Not default"}{" "}
@@ -464,7 +464,7 @@ export default async function Dashboard({
     (p) => !query.type || query.type === p.workspace,
   );
   return (
-    <div className="mx-auto max-w-6xl space-y-5 dark:text-slate-100">
+    <div className="mx-auto max-w-6xl space-y-5 text-slate-900">
       <header className="flex flex-wrap items-center justify-between gap-4">
         {current ? (
           <nav>
