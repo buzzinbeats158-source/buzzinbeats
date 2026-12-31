@@ -1,3 +1,5 @@
+import countryToCurrency from "country-to-currency";
+import { headers } from "next/headers";
 import { assignedBrand } from "@/lib/data/brand-profiles";
 import ProductForm from "@/components/ProductForm";
 import LinkHealth from "@/components/LinkHealth";
@@ -134,7 +136,7 @@ export default async function PageDetailsPage({
       ? supabase
           .from("products")
           .select(
-            "id,master_id,title,description,starting_price,show_price,primary_country_id,image_path,health_status,link,action_text,store_platform",
+            "id,master_id,title,description,starting_price,show_price,primary_country_id,primary_country_name,currency_code,currency_symbol,image_path,health_status,link,action_text,store_platform",
           )
           .eq("user_id", user.id)
           .neq("page_id", pageId)
@@ -167,6 +169,22 @@ export default async function PageDetailsPage({
       .eq("user_id", user!.id)
       .eq("is_active", true),
   ]);
+  const countryCode = ((await headers()).get("x-vercel-ip-country") ?? "").toUpperCase();
+  const regionalCurrency = countryToCurrency[countryCode as keyof typeof countryToCurrency];
+  const region = regionalCurrency ? countryCode : "IN";
+  const country = countries?.find((entry) => entry.code === region);
+  const currencyCode = country?.currency_code ?? regionalCurrency ?? "INR";
+  const defaultCountry = {
+    id: country?.id ?? null,
+    code: region,
+    name: country?.name ?? new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? region,
+    currency_code: currencyCode,
+    currency_symbol: country?.currency_symbol ?? new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: currencyCode,
+      currencyDisplay: "narrowSymbol",
+    }).formatToParts(0).find((part) => part.type === "currency")?.value ?? currencyCode,
+  };
   const {showProfile: allowed, showSocial, showContacts} = landingPermissions(planConfig, entitlement?.plan, account.bypass_subscription);
   const visibleSocial = showSocial ? profile.socialLinks : [];
   const inheritedBrand = await assignedBrand(page);
@@ -501,7 +519,7 @@ export default async function PageDetailsPage({
       <Link href={`/dashboard/pages/${pageId}`} className="font-bold text-primary">← {page.title}</Link>
       <h1 className="text-2xl font-bold">Edit product</h1>
       {flags.health && <LinkHealth status={editing.health_status} />}
-      <ProductForm pageId={pageId} countries={countries ?? []}
+      <ProductForm pageId={pageId} countries={countries ?? []} defaultCountry={defaultCountry}
         userStores={flags.store ? (userStores ?? []) : []}
         defaultShowPrice={user.show_price_pref ?? true} editing={editing}
         createAction={createProduct} updateAction={updateProduct} />
@@ -548,7 +566,7 @@ export default async function PageDetailsPage({
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}
 
-      countries={countries ?? []}
+      countries={countries ?? []} defaultCountry={defaultCountry}
       userStores={flags.store ? (userStores ?? []) : []}
       defaultShowPrice={user!.show_price_pref ?? true}
       products={flags.products ? normalizedProducts : []}

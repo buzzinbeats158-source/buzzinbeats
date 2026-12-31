@@ -19,6 +19,7 @@
     "@tiptap/pm": "^3.30.6",
     "@tiptap/react": "^3.30.6",
     "@tiptap/starter-kit": "^3.30.6",
+    "country-to-currency": "3.0.2",
     "cropperjs": "^1.6.2",
     "dotenv": "^17.4.2",
     "emoji-picker-react": "^4.19.1",
