@@ -42,6 +42,24 @@ export async function POST(request: NextRequest) {
       }
       return NextResponse.json({status:"ok"});
     }
+    const refund = payload.payload?.refund?.entity;
+    const brandLookup = db.from("brand_orders").select("order_id");
+    const { data: brandOrder } = await (data?.order_id
+      ? brandLookup.eq("order_id", data.order_id)
+      : brandLookup.eq("payment_id", paymentId)).maybeSingle().throwOnError();
+    if (brandOrder || refund?.status === "processed") {
+      const payment = await (await razorpayClient()).payments.fetch(paymentId);
+      if (payment.id === paymentId && (!brandOrder || payment.order_id === brandOrder.order_id)) {
+        const { settle } = await import("@/lib/brand-url");
+        await settle({
+          ...payment,
+          amount_refunded: refund?.status === "processed" && refund.payment_id === payment.id
+            ? Math.max(Number(payment.amount_refunded || 0), Number(refund.amount || 0))
+            : payment.amount_refunded,
+        });
+      }
+      if (brandOrder) return NextResponse.json({ status: "ok" });
+    }
     const {data:related,error}=await createAdminClient().from("digital_product_sales").select("id")
       .eq("razorpay_payment_id",paymentId).eq("status","paid").maybeSingle();
     if (error) return NextResponse.json({error:"Retry refund reconciliation."},{status:503});

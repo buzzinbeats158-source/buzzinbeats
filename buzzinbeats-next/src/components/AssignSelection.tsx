@@ -9,11 +9,13 @@ export default function AssignSelection({
   brands,
   domains,
   brandId,
+  domain,
 }: {
   items: { id: number; title: string }[];
   brands: AssignmentBrand[];
   domains: AssignmentDomain[];
   brandId?: string;
+  domain?: string;
 }) {
   const [expectedDomain, expect] = useState<string>();
   const [ids, set] = useState<number[]>([]);
@@ -21,6 +23,9 @@ export default function AssignSelection({
     useState<{ title: string; url: string; conflict: boolean }[]>();
   const [busy, wait] = useState(false),
     [message, say] = useState("");
+  const [search, setSearch] = useState("");
+  const visible = items.filter((item) => item.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const allVisibleSelected = visible.length > 0 && visible.every((item) => ids.includes(item.id));
   if (!items.length) return null;
   return (
     <details className="rounded-xl border p-4 text-sm">
@@ -70,18 +75,20 @@ export default function AssignSelection({
         }}
       >
         <fieldset disabled={busy} className="grid gap-3">
+          <input type="search" aria-label="Search pages" placeholder="Search pages"
+            className="rounded-lg border p-2" value={search} onChange={(event) => setSearch(event.target.value)} />
           <label>
             <input
               type="checkbox"
-              checked={ids.length === items.length}
+              checked={allVisibleSelected}
               onChange={(e) =>
-                set(e.target.checked ? items.map((i) => i.id) : [])
+                set(e.target.checked ? [...new Set([...ids, ...visible.map((item) => item.id)])] : ids.filter((id) => !visible.some((item) => item.id === id)))
               }
             />{" "}
-            Select all ({items.length})
+            Select visible ({visible.length})
           </label>
           <div className="grid max-h-56 gap-2 overflow-auto">
-            {items.map((i) => (
+            {visible.map((i) => (
               <label key={i.id}>
                 <input
                   type="checkbox"
@@ -102,6 +109,7 @@ export default function AssignSelection({
             brands={brands}
             domains={domains}
             brandId={brandId}
+            domain={domains.some((item) => item.name === domain && item.brand_id === brandId) ? domain : undefined}
             slug=""
           />
           {review && (

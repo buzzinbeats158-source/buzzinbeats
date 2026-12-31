@@ -1,9 +1,13 @@
+export const buzzinBeatsSender = { name: "BuzzinBeats", email: "verify@buzzinbeats.com" };
+
 const esc = (v) =>
   String(v)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+export { esc as escapeEmailHtml };
+
 export function message(rows, origin) {
   return (
     "<p>Hello " +
@@ -41,7 +45,7 @@ export async function deliver(db, send = fetch) {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        sender: { name: "BuzzinBeats", email: "verify@buzzinbeats.com" },
+        sender: buzzinBeatsSender,
         to: [{ email: group[0].email }],
         subject: "Product link health update",
         htmlContent: message(group, process.env.LINK_APP_ORIGIN),

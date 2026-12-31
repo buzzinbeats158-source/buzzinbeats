@@ -4,9 +4,11 @@ import { cache } from "react";
 
 export const brandPrices = cache(async () => {
   const { data, error } = await createAdminClient().from("brand_url_price")
-    .select("fees,renewal_fees").single();
+    .select("fees,renewal_fees,purchase_paused,renewal_paused").single();
   if (error) throw error;
   return {
+    purchasePaused: data.purchase_paused !== false,
+    renewalPaused: data.renewal_paused !== false,
     purchase: data.fees as (number | null)[],
     renewal: (data.renewal_fees ?? []) as (number | null)[],
   };
@@ -14,7 +16,9 @@ export const brandPrices = cache(async () => {
 
 export async function price(renewal = false) {
   const rates = await brandPrices();
-  return renewal ? rates.purchase.map((fee, index) => rates.renewal[index] ?? fee) : rates.purchase;
+  return Array.from({ length: 10 }, (_, index) =>
+    (renewal ? rates.renewal[index] : null) ?? rates.purchase[index] ?? null,
+  );
 }
 export async function purchase(uid: number): Promise<{
   orders: {
@@ -26,6 +30,10 @@ export async function purchase(uid: number): Promise<{
     paise: number;
     label: string | null;
     activationPending: boolean;
+    refunded: boolean;
+    renewal: boolean;
+    created_at: string;
+    activated_at: string | null;
   }[];
   names: { name: string; expires_at: string; brand_id: string | null; is_primary: boolean; disconnected_at: string | null }[];
 }> {
@@ -33,7 +41,7 @@ export async function purchase(uid: number): Promise<{
   const [orders, names] = await Promise.all([
     db
       .from("brand_orders")
-      .select("order_id,years,quantity,used,payment_id,paise,activation,activated_at")
+      .select("order_id,years,quantity,used,payment_id,paise,activation,activated_at,created_at,refunded_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false }),
     db
@@ -44,11 +52,14 @@ export async function purchase(uid: number): Promise<{
   ]);
   if (orders.error || names.error) throw Error("Could not load domains");
   return {
-    orders: orders.data.map(({ payment_id, activation, activated_at, ...o }) => ({
+    orders: orders.data.map(({ payment_id, activation, activated_at, refunded_at, ...o }) => ({
       ...o,
-      paid: !!payment_id,
+      paid: !!payment_id && !refunded_at,
+      refunded: !!refunded_at,
+      renewal: activation?.renewal === true,
+      activated_at,
       label: activation?.label ?? null,
-      activationPending: !!activation && !activated_at && o.used === 0,
+      activationPending: !!activation && !activated_at && !refunded_at && o.used < o.quantity,
     })),
     names: names.data,
   };
@@ -60,20 +71,23 @@ export async function settle(payment: {
   amount: number | string;
   currency: string;
   status: string;
+  amount_refunded?: number | string;
 }) {
-  if (
-    !payment.order_id ||
-    payment.status !== "captured" ||
-    payment.currency !== "INR"
-  )
-    return;
-  const { error } = await createAdminClient()
-    .from("brand_orders")
-    .update({ payment_id: payment.id })
-    .eq("order_id", payment.order_id)
-    .eq("paise", Number(payment.amount))
-    .is("payment_id", null);
+  const refunded = payment.status === "refunded" || Number(payment.amount_refunded ?? 0) > 0;
+  if (!payment.id || !payment.order_id ||
+    (!refunded && payment.status !== "captured") ||
+    payment.currency !== "INR" || !Number.isSafeInteger(Number(payment.amount))) return;
+
+  const db = createAdminClient();
+  const { error } = await db.from("brand_orders")
+    .update(refunded ? { payment_id: payment.id, refunded_at: new Date().toISOString() } : { payment_id: payment.id })
+    .eq("order_id", payment.order_id).eq("paise", Number(payment.amount)).is("payment_id", null);
   if (error && error.code !== "PGRST205") throw error;
+  if (refunded && !error) {
+    await db.from("brand_orders").update({ refunded_at: new Date().toISOString() })
+      .eq("order_id", payment.order_id).eq("paise", Number(payment.amount))
+      .eq("payment_id", payment.id).is("refunded_at", null).throwOnError();
+  }
 }
 
 export async function subdomainPurchaseAllowed(uid: number) {

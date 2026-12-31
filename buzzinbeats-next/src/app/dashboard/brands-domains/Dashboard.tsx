@@ -1,12 +1,15 @@
-import { stagingSubdomains } from "@/lib/staging";
+import { staging, stagingSubdomains } from "@/lib/staging";
 import { Premium } from "@/components/Premium";
+import { Action as PremiumAction } from "@/components/PremiumActions";
+import { eligiblePremiumHost } from "@/lib/premium/public-destination";
 import { resizeToWebp } from "@/lib/image";
 import { uploadPublicObject } from "@/lib/storage/r2";
 import { publicStorageUrl } from "@/lib/storage";
 import { requireFeature } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import Link from "next/link";
-import { manageDomain } from "./actions";
+import CardList from "./CardList";
+import { FiGlobe } from "react-icons/fi";
 import {
   getBrandOwner,
   brandProfiles,
@@ -117,11 +120,22 @@ async function save(id: string, input: Brand, images: FormData) {
   }
 }
 import BrandUrl from "./BrandUrl";
-import { price, purchase, subdomainPurchaseAllowed } from "@/lib/brand-url";
+import {
+  brandPrices,
+  price,
+  purchase,
+  subdomainPurchaseAllowed,
+} from "@/lib/brand-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { dashboardRows } from "@/lib/data/dashboard-rows";
-import { Modal, Identity } from "./Controls";
+import {
+  CopyUrl,
+  DomainForm,
+  Modal,
+  Identity,
+  ReceiptButton,
+} from "./Controls";
 import { notFound } from "next/navigation";
 import { brandDomainOptions } from "@/lib/data/brand-profiles";
 import {
@@ -129,7 +143,7 @@ import {
   publicPageUrl,
   paidSubdomainUrl,
 } from "@/lib/public-page-url";
-import { rights } from "@/lib/premium/service";
+import { rights, target } from "@/lib/premium/service";
 import AssignSelection from "@/components/AssignSelection";
 const root = "/dashboard/brands-domains";
 const card =
@@ -161,6 +175,8 @@ export default async function Dashboard({
     eligible,
     access,
     choices,
+    { data: paidHomepages },
+    pricing,
   ] = await Promise.all([
     brandProfiles(user.id),
     purchase(user.id),
@@ -199,7 +215,9 @@ export default async function Dashboard({
     subdomainPurchaseAllowed(user.id),
     db
       .from("creator_domains")
-      .select("host,state,brand_id,brand_primary,homepage_id,code,activated_at")
+      .select(
+        "host,state,brand_id,brand_primary,homepage_id,original_root,code,challenge,activated_at,premium_addons(*)",
+      )
       .eq("user_id", user.id)
       .throwOnError(),
     dashboardRows((from, to) =>
@@ -223,6 +241,12 @@ export default async function Dashboard({
         .order("page_id")
         .range(from, to),
     ),
+    db
+      .from("brand_domain_homepages")
+      .select("domain_name,page_id")
+      .eq("user_id", user.id)
+      .throwOnError(),
+    brandPrices(),
   ]);
   const current = profiles.find((profile) => profile.id === selected);
   if (selected && !current) notFound();
@@ -251,34 +275,57 @@ export default async function Dashboard({
           ? "Active"
           : "Expired",
       type: "Premium subdomain",
-      homepage: null,
-      paid: true,
+      homepage: paidHomepages?.find(
+        (homepage) => homepage.domain_name === d.name,
+      )?.page_id,
+      paid: true as const,
       paths: mappings?.filter((m) => m.domain_name === d.name) || [],
       connected:
         assignments
           ?.filter((a) => a.domain_name === d.name)
           .map((a) => a.page_id) || [],
     })),
-    ...(premiumDomains || []).map((d) => {
-      const entitlement = access.find((r) => r.code === d.code);
-      return {
-        key: d.host,
-        brand: d.brand_id,
-        primary: d.brand_primary,
-        expiry: entitlement?.paid_until || entitlement?.granted_until,
-        activated: d.activated_at,
-        status:
-          d.state === "Connected" && eligible.some((e) => e.name === d.host)
+    ...(await Promise.all(
+      (premiumDomains || []).map(async (d) => {
+        const entitlement = access.find((r) => r.code === d.code);
+        const addon = Array.isArray(d.premium_addons)
+          ? d.premium_addons[0]
+          : d.premium_addons;
+        const usable =
+          d.state === "Connected" &&
+          addon &&
+          (eligible.some((domain) => domain.name === d.host) ||
+            (await eligiblePremiumHost(user.id, d.host, addon)));
+        return {
+          key: d.host,
+          brand: d.brand_id,
+          primary: d.brand_primary,
+          expiry: entitlement?.paid_until || entitlement?.granted_until,
+          activated: d.activated_at,
+          status: usable
             ? "Active"
-            : d.state,
-        type: d.code === "custom" ? "Custom domain" : "Premium address",
-        homepage: d.homepage_id,
-        paid: false,
-        paths: premiumPaths?.filter((m) => m.host === d.host) || [],
-        connected:
-          choices?.filter((c) => c.host === d.host).map((c) => c.page_id) || [],
-      };
-    }),
+            : d.state === "Disconnected"
+              ? "Disconnected"
+              : entitlement &&
+                  !entitlement.usable &&
+                  (entitlement.paid_until || entitlement.granted_until)
+                ? "Expired"
+                : "Connection Verification Required",
+          type: d.code === "custom" ? "Custom domain" : "Premium address",
+          homepage: d.homepage_id,
+          rootOverridden: Boolean(d.original_root),
+          paid: false as const,
+          code: d.code,
+          connection: d.state,
+          challenge: d.challenge,
+          entitled: Boolean(entitlement?.usable),
+          paths: premiumPaths?.filter((m) => m.host === d.host) || [],
+          connected:
+            choices?.filter((c) => c.host === d.host).map((c) => c.page_id) ||
+            [],
+        };
+      }),
+    )),
   ];
   const scoped = domains.filter((d) => !selected || d.brand === selected);
   const connected = all.filter((p) =>
@@ -291,6 +338,7 @@ export default async function Dashboard({
     const linked = all.filter((p) => p.brand_id === id);
     const owned = domains.filter((d) => d.brand === id);
     const primary = owned.find((d) => d.primary && d.status === "Active");
+    const logo = brand.logo || brand.photo;
     const alternatives = names
       .filter((n) => n.id !== id)
       .map((n) => (
@@ -305,12 +353,10 @@ export default async function Dashboard({
           <span
             className="grid size-12 shrink-0 place-items-center rounded-xl bg-orange-100 bg-contain bg-center bg-no-repeat font-bold text-orange-900"
             style={
-              brand.logo
-                ? { backgroundImage: 'url("' + encodeURI(brand.logo) + '")' }
-                : {}
+              logo ? { backgroundImage: 'url("' + encodeURI(logo) + '")' } : {}
             }
           >
-            {!brand.logo &&
+            {!logo &&
               item.name
                 .split(/\s+/)
                 .slice(0, 2)
@@ -353,37 +399,68 @@ export default async function Dashboard({
                   </Identity>
                 </Modal>
               )}
-              <Modal title="Delete Brand" style="text-left text-red-600 dark:text-red-400">
-                <Identity operation="archive" names={names} item={item}>
-                  <strong>
-                    {item.name} · {isDefault ? "Default brand" : "Not default"}{" "}
-                    · {linked.length} pages · {owned.length} domains
-                  </strong>
-                  <p>
-                    The profile will be archived. Pages use their new brand or
-                    lose brand-specific content. Public addresses, QR codes,
-                    domain ownership and billing remain intact.
-                  </p>
-                  {!!linked.length && (
-                    <label>
-                      Pages{" "}
-                      <select name="pages">
-                        <option value="">Keep without a brand</option>
-                        {alternatives}
-                      </select>
-                    </label>
-                  )}
-                  {!!owned.length && (
-                    <label>
-                      Domains{" "}
-                      <select name="domains">
-                        <option value="">Keep unassigned</option>
-                        {alternatives}
-                      </select>
-                    </label>
-                  )}
-                </Identity>
-              </Modal>
+              {(!isDefault || alternatives.length > 0) && (
+                <Modal
+                  title="Delete Brand"
+                  style="text-left text-red-600 dark:text-red-400"
+                >
+                  <Identity operation="archive" names={names} item={item}>
+                    <strong>
+                      {item.name} ·{" "}
+                      {isDefault ? "Default brand" : "Not default"} ·{" "}
+                      {linked.length} pages · {owned.length} domains
+                    </strong>
+                    <p>
+                      The profile will be archived. Pages use their new brand or
+                      lose brand-specific content. Public addresses, QR codes,
+                      domain ownership and billing remain intact.
+                    </p>
+                    {isDefault && (
+                      <label>
+                        Replacement default{" "}
+                        <select required name="replacement">
+                          <option value="">Select a brand</option>
+                          {alternatives}
+                        </select>
+                      </label>
+                    )}
+                    {!!linked.length && (
+                      <ul className="max-h-24 overflow-auto">
+                        {linked.map((page) => (
+                          <li key={page.id}>{page.title}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {!!owned.length && (
+                      <ul className="max-h-24 overflow-auto">
+                        {owned.map((domain) => (
+                          <li className="wrap-anywhere" key={domain.key}>
+                            {brandedHostname(domain.key)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {!!linked.length && (
+                      <label>
+                        Pages{" "}
+                        <select name="pages">
+                          <option value="">Keep without a brand</option>
+                          {alternatives}
+                        </select>
+                      </label>
+                    )}
+                    {!!owned.length && (
+                      <label>
+                        Domains{" "}
+                        <select name="domains">
+                          <option value="">Keep unassigned</option>
+                          {alternatives}
+                        </select>
+                      </label>
+                    )}
+                  </Identity>
+                </Modal>
+              )}
             </div>
           </details>
         </div>
@@ -404,7 +481,9 @@ export default async function Dashboard({
             <p className="text-sm">
               {linked.filter((p) => p.workspace === "links").length} Landing
               Pages · {linked.filter((p) => p.workspace === "direct").length}{" "}
-              Direct Links
+              Direct Links ·{" "}
+              {owned.filter((domain) => domain.status === "Active").length}{" "}
+              active domains
             </p>
             {current ? (
               <div className="flex flex-wrap gap-3 text-primary">
@@ -422,21 +501,14 @@ export default async function Dashboard({
       </article>
     );
   }
-  const visible = profiles.filter((p) =>
-    (p.brand.name || "Brand")
-      .toLowerCase()
-      .includes(query.q?.trim().toLowerCase() || ""),
-  );
-  if (query.sort === "name")
-    visible.sort((a, b) =>
-      (a.brand.name || "").localeCompare(b.brand.name || ""),
-    );
-  if (query.sort === "recent") visible.reverse();
   const filtered = scoped.filter(
     (d) =>
       !query.filter ||
       query.filter === "All domains" ||
       query.filter === d.status ||
+      (query.filter === "Expired" &&
+        d.expiry &&
+        Date.parse(d.expiry) <= timestamp) ||
       (query.filter === "Unassigned" && !d.brand) ||
       (query.filter === "Expiring soon" &&
         d.expiry &&
@@ -447,7 +519,17 @@ export default async function Dashboard({
     <BrandUrl
       initial={selected}
       renew={renew}
-      testMode={stagingSubdomains}
+      testMode={stagingSubdomains && process.env.BRAND_PAID_CHECKOUT !== "on"}
+      purchaseCheckout={
+        staging &&
+        process.env.BRAND_PAID_CHECKOUT === "on" &&
+        !pricing.purchasePaused
+      }
+      renewalCheckout={
+        staging &&
+        process.env.BRAND_PAID_CHECKOUT === "on" &&
+        !pricing.renewalPaused
+      }
       now={timestamp}
       {...purchases}
       prices={brandedSubdomainsEnabled() && canPurchase ? prices : []}
@@ -476,9 +558,6 @@ export default async function Dashboard({
         ) : (
           <div>
             <h1 className="text-2xl font-extrabold">Brands &amp; Domains</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Manage your brand identities and public addresses.
-            </p>
           </div>
         )}
         <div className="flex flex-wrap gap-2">
@@ -497,19 +576,23 @@ export default async function Dashboard({
       </header>
       {current && summary(current)}
       {(!current || tab === "Overview") && (
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {!current && (
-            <span>
-              <b>{profiles.length}</b> Total brands
-            </span>
-          )}
-          <span>
-            <b>{active.length}</b> Active domains
-          </span>
-          <span>
-            <b>{connected.length}</b> Connected pages
-          </span>
-        </div>
+        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {[
+            ...(!current
+              ? [{ label: "Total brands", count: profiles.length }]
+              : []),
+            { label: "Active domains", count: active.length },
+            { label: "Connected pages", count: connected.length },
+          ].map(({ label, count }) => (
+            <div
+              className={card + " flex items-center justify-between gap-2 py-3"}
+              key={label}
+            >
+              <dt className="text-sm">{label}</dt>
+              <dd className="text-xl font-bold">{count}</dd>
+            </div>
+          ))}
+        </dl>
       )}
       <nav className="flex gap-5 overflow-auto border-b border-slate-200">
         {tabs.map((t) => (
@@ -527,40 +610,17 @@ export default async function Dashboard({
         ))}
       </nav>
       {tab === "My Brands" && (
-        <>
-          {profiles.length > 1 && (
-            <form className="flex flex-wrap gap-2 text-sm">
-              <input
-                name="q"
-                aria-label="Search brands"
-                className={button}
-                defaultValue={query.q}
-                placeholder="Search brands"
-              />
-              <select
-                name="sort"
-                aria-label="Sort brands"
-                defaultValue={query.sort}
-                className={button}
-              >
-                <option>Oldest first</option>
-                <option value="recent">Newest first</option>
-                <option value="name">Name A–Z</option>
-              </select>
-              <button className={button}>Apply</button>
-            </form>
-          )}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visible.map(summary)}
-          </div>
-          {!visible.length && (
-            <p>
-              {profiles.length
-                ? "No matching brands."
-                : "Create your first brand. A domain is optional."}
-            </p>
-          )}
-        </>
+        <CardList
+          kind="brands"
+          initialSearch={query.q}
+          initialSort={query.sort}
+          empty="Create your first brand. A domain is optional."
+          cards={profiles.map((profile) => ({
+            label: profile.brand.name || "Brand",
+            pages: all.filter((page) => page.brand_id === profile.id).length,
+            card: summary(profile),
+          }))}
+        />
       )}
       {current && tab === "Overview" && (
         <section className={card}>
@@ -644,6 +704,8 @@ export default async function Dashboard({
               "Active",
               "Expiring soon",
               "Expired",
+              "Disconnected",
+              "Pending Activation",
               "Unassigned",
             ].map((f) => (
               <Link
@@ -667,138 +729,569 @@ export default async function Dashboard({
               Assign an existing domain
             </Link>
           )}
-          {!filtered.length && <p>No domains in this view.</p>}
-          {filtered.map((d) => (
-            <article key={d.key} className={card + " space-y-2 text-sm"}>
-              <h2 className="break-all text-lg font-bold">
-                {brandedHostname(d.key)}
-              </h2>
-              <p>
-                {d.type} · {d.status} ·{" "}
-                {d.brand
-                  ? names.find((n) => n.id === d.brand)?.name +
-                    " · " +
-                    (d.primary ? "Primary" : "Secondary")
-                  : "Unassigned"}{" "}
-                · {d.connected.length} pages
-              </p>
-              <p>
-                {d.activated && "Activated " + d.activated.slice(0, 10) + " · "}
-                {d.expiry && "Expires " + d.expiry.slice(0, 10)}
-              </p>
-              <div className="flex flex-wrap gap-4">
-                <Modal title="Manage Domain">
-                  <p className="mb-4">
-                    {brandedHostname(d.key)} · Changing the primary affects
-                    future pages only. Existing paths remain reserved.
-                  </p>
-                  <form className="grid gap-4" action={manageDomain}>
-                    <input type="hidden" name="label" value={d.key} />
-                    {d.brand && d.status === "Active" && !d.primary && (
-                      <button
-                        className={button}
-                        name="operation"
-                        value="primary"
-                      >
-                        Set as Primary
-                      </button>
-                    )}
-                    {d.paid && (
-                      <button
-                        className={button}
-                        name="operation"
-                        value={
-                          d.status === "Disconnected"
-                            ? "reconnect"
-                            : "disconnect"
-                        }
-                      >
-                        {d.status === "Disconnected"
-                          ? "Reconnect"
-                          : "Disconnect"}
-                      </button>
-                    )}
-                    <label>
-                      Homepage{" "}
-                      <select name="homepage" defaultValue={d.homepage || ""}>
-                        <option value="">Use original root assignment</option>
-                        {all
-                          .filter(
-                            (p) =>
-                              p.is_published &&
-                              p.status === "active" &&
-                              p.brand_id === d.brand &&
-                              (d.paid
-                                ? d.connected.includes(p.id)
-                                : d.paths.some((m) => m.page_id === p.id)),
-                          )
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <button
-                      className={button}
-                      name="operation"
-                      value="homepage"
+          <CardList
+            key={query.filter}
+            kind="domains"
+            initialSearch={query.q}
+            empty="No domains in this view."
+            cards={[
+              ...filtered.map((d) => {
+                const hostname = brandedHostname(d.key);
+                const active = d.status === "Active";
+                const remaining = d.expiry
+                  ? Math.max(
+                      0,
+                      Math.ceil((Date.parse(d.expiry) - timestamp) / 86400000),
+                    )
+                  : null;
+                const state =
+                  active && remaining !== null && remaining <= 30
+                    ? "Expiring Soon"
+                    : d.status;
+                const url = active
+                  ? d.paid
+                    ? paidSubdomainUrl(d.key, "", stagingSubdomains)
+                    : "https://" + hostname
+                  : null;
+                const brand = names.find((name) => name.id === d.brand)?.name;
+                const logs = purchases.orders.filter(
+                  (order) => order.label === d.key,
+                );
+                const reserved = d.paths.filter((path) =>
+                  d.paid
+                    ? !assignments?.some(
+                        (address) =>
+                          address.domain_name === d.key &&
+                          address.page_id === path.page_id &&
+                          address.path === path.path,
+                      )
+                    : !choices?.some(
+                        (address) =>
+                          address.host === d.key &&
+                          address.page_id === path.page_id &&
+                          (address.branded_path ||
+                            all.find((page) => page.id === path.page_id)
+                              ?.slug) === path.path,
+                      ),
+                );
+                const assigned = all.filter((page) =>
+                  d.connected.includes(page.id),
+                );
+                const canRenew =
+                  d.paid &&
+                  (stagingSubdomains ||
+                    renewalPrices.some(Boolean) ||
+                    logs.some((order) => order.paid));
+                return {
+                  label: hostname,
+                  card: (
+                    <article
+                      key={d.key}
+                      className={card + " min-w-0 space-y-4 text-sm"}
                     >
-                      Save homepage
-                    </button>
-                    {d.brand && (
-                      <button
-                        className={button}
-                        name="operation"
-                        value="unassign"
-                      >
-                        Unassign Domain
-                      </button>
-                    )}
-                  </form>
-                  <form
-                    action={manageDomain}
-                    className="my-4 flex flex-wrap gap-2"
-                  >
-                    <input type="hidden" name="label" value={d.key} />
-                    <select
-                      required
-                      aria-label="Target brand"
-                      name="targetBrand"
-                    >
-                      <option value="">Select brand</option>
-                      {names
-                        .filter((n) => n.id !== d.brand)
-                        .map((n) => (
-                          <option key={n.id} value={n.id}>
-                            {n.name}
-                          </option>
-                        ))}
-                    </select>
-                    <button
-                      name="operation"
-                      className={button}
-                      value="transfer"
-                    >
-                      {d.brand ? "Change Assigned Brand" : "Assign to Brand"}
-                    </button>
-                  </form>
-                  {d.paths.map((m) => (
-                    <p key={m.path}>
-                      /{m.path} ·{" "}
-                      {all.find((p) => p.id === m.page_id)?.title || "Reserved"}
-                    </p>
-                  ))}
-                </Modal>
-                {d.paid &&
-                (stagingSubdomains || renewalPrices.some(Boolean)) ? (
-                  <Modal title="Renew Domain">{purchaseForm(d.key)}</Modal>
-                ) : (
-                  !d.paid && <a href="#premium">Manage subscription</a>
-                )}
-              </div>
-            </article>
-          ))}
+                      <header className="flex items-start gap-3">
+                        <FiGlobe
+                          className="mt-1 size-5 shrink-0 text-primary"
+                          aria-hidden
+                        />
+                        <div className="min-w-0 flex-1">
+                          <h2 className="text-base font-bold wrap-anywhere">
+                            {hostname}
+                          </h2>
+                          <p>
+                            {d.type} · <strong>{state}</strong>
+                          </p>
+                        </div>
+                        {url && (
+                          <details className="relative">
+                            <summary
+                              aria-label={`Actions for ${hostname}`}
+                              className="cursor-pointer list-none px-2"
+                            >
+                              •••
+                            </summary>
+                            <div
+                              className={
+                                card + " absolute right-0 z-10 grid w-40 gap-2"
+                              }
+                            >
+                              <CopyUrl url={url} />
+                              <a href={url} target="_blank" rel="noreferrer">
+                                Open Domain
+                              </a>
+                            </div>
+                          </details>
+                        )}
+                      </header>
+                      <dl className="grid grid-cols-2 gap-2 wrap-anywhere">
+                        <div>
+                          <dt className="text-slate-500">Assigned brand</dt>
+                          <dd>{brand || "Unassigned"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Role</dt>
+                          <dd>
+                            {brand
+                              ? d.primary
+                                ? "Primary"
+                                : "Secondary"
+                              : "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Connected pages</dt>
+                          <dd>{assigned.length}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Expiry</dt>
+                          <dd>{d.expiry?.slice(0, 10) || "—"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Renewal</dt>
+                          <dd>{d.paid ? "Manual" : "Subscription"}</dd>
+                        </div>
+                        {remaining !== null && (
+                          <div>
+                            <dt className="text-slate-500">
+                              Remaining validity
+                            </dt>
+                            <dd>{remaining} days</dd>
+                          </div>
+                        )}
+                      </dl>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Modal
+                          title="Manage Domain"
+                          style={button}
+                          subtitle={hostname}
+                        >
+                          <div className="space-y-3">
+                            <p>
+                              {state} ·{" "}
+                              {d.expiry?.slice(0, 10) || "Expiry unavailable"} ·{" "}
+                              {assigned.length} pages · {brand || "Unassigned"}
+                            </p>
+                            <details open className="rounded-xl border p-3">
+                              <summary className="mb-2 cursor-pointer font-bold">
+                                Brand Assignment
+                              </summary>
+                              <DomainForm hostname={d.key}>
+                                <select
+                                  name="targetBrand"
+                                  aria-label="Target brand"
+                                  defaultValue=""
+                                >
+                                  <option value="">Select brand</option>
+                                  {names
+                                    .filter((name) => name.id !== d.brand)
+                                    .map((name) => (
+                                      <option key={name.id} value={name.id}>
+                                        {name.name}
+                                      </option>
+                                    ))}
+                                </select>
+                                <button
+                                  className={button}
+                                  name="operation"
+                                  value="transfer"
+                                >
+                                  {brand ? "Change brand" : "Assign brand"}
+                                </button>
+                                {active && brand && !d.primary && (
+                                  <button
+                                    className={button}
+                                    name="operation"
+                                    value="primary"
+                                  >
+                                    Set as Primary Domain
+                                  </button>
+                                )}
+                                {brand && (
+                                  <button
+                                    className={button}
+                                    name="operation"
+                                    value="unassign"
+                                  >
+                                    Unassign Domain
+                                  </button>
+                                )}
+                              </DomainForm>
+                            </details>
+                            <details className="rounded-xl border p-3">
+                              <summary className="mb-2 cursor-pointer font-bold">
+                                Homepage &amp; Routing
+                              </summary>
+                              <DomainForm hostname={d.key}>
+                                {d.homepage && (
+                                  <p className="basis-full">
+                                    Current homepage ·{" "}
+                                    {all.find((page) => page.id === d.homepage)
+                                      ?.title || "Unavailable page"}
+                                  </p>
+                                )}
+                                <select
+                                  className="max-w-full"
+                                  aria-label="Homepage"
+                                  name="homepage"
+                                  defaultValue={
+                                    d.paid || d.rootOverridden
+                                      ? d.homepage || ""
+                                      : ""
+                                  }
+                                >
+                                  <option value="">
+                                    Use original root assignment
+                                  </option>
+                                  {d.homepage &&
+                                    !assigned.some(
+                                      (page) =>
+                                        page.id === d.homepage &&
+                                        page.is_published &&
+                                        page.status === "active" &&
+                                        page.brand_id === d.brand,
+                                    ) && (
+                                      <option value={d.homepage} disabled>
+                                        Saved homepage unavailable
+                                      </option>
+                                    )}
+                                  {assigned
+                                    .filter(
+                                      (page) =>
+                                        page.is_published &&
+                                        page.status === "active" &&
+                                        page.brand_id === d.brand,
+                                    )
+                                    .map((page) => (
+                                      <option key={page.id} value={page.id}>
+                                        {page.title} ·{" "}
+                                        {page.workspace === "direct"
+                                          ? "Direct Link"
+                                          : "Landing Page"}
+                                      </option>
+                                    ))}
+                                </select>
+                                <button
+                                  className={button}
+                                  name="operation"
+                                  value="homepage"
+                                >
+                                  Save homepage
+                                </button>
+                                {url && (
+                                  <a
+                                    className="underline"
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Open Homepage
+                                  </a>
+                                )}
+                              </DomainForm>
+                            </details>
+                            <details className="space-y-2 rounded-xl border p-3">
+                              <summary className="cursor-pointer font-bold">
+                                Connected Pages
+                              </summary>
+                              {!assigned.length && (
+                                <p>No pages currently use this domain.</p>
+                              )}
+                              {assigned.map((page) => {
+                                const path = d.paid
+                                  ? assignments?.find(
+                                      (item) => item.page_id === page.id,
+                                    )?.path
+                                  : choices?.find(
+                                      (item) => item.page_id === page.id,
+                                    )?.branded_path;
+                                const address = d.paid
+                                  ? paidSubdomainUrl(
+                                      d.key,
+                                      path ?? page.slug,
+                                      stagingSubdomains,
+                                    )
+                                  : `https://${hostname}/${encodeURIComponent(path ?? page.slug)}`;
+                                return (
+                                  <div
+                                    className="space-y-1 border-b py-2 wrap-anywhere"
+                                    key={page.id}
+                                  >
+                                    <p className="font-bold">{page.title}</p>
+                                    <p>
+                                      {page.workspace === "direct"
+                                        ? "Direct Link"
+                                        : "Landing Page"}{" "}
+                                      ·{" "}
+                                      {page.is_published
+                                        ? page.status
+                                        : "Draft"}
+                                    </p>
+                                    <p>{address}</p>
+                                    <div className="flex flex-wrap gap-3">
+                                      {active &&
+                                        page.is_published &&
+                                        page.status === "active" && (
+                                          <>
+                                            <CopyUrl url={address} />
+                                            <a
+                                              className="underline"
+                                              href={address}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                            >
+                                              Open page
+                                            </a>
+                                          </>
+                                        )}
+                                      <Link
+                                        className="underline"
+                                        href={"/dashboard/pages/" + page.id}
+                                      >
+                                        Manage assignment
+                                      </Link>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                              <AssignSelection
+                                items={all.map((page) => ({
+                                  id: page.id,
+                                  title: page.title,
+                                }))}
+                                brands={names}
+                                domains={eligible}
+                                brandId={d.brand || undefined}
+                                domain={d.key}
+                              />
+                              {!!reserved.length && (
+                                <details>
+                                  <summary className="cursor-pointer">
+                                    Historical reserved paths ({reserved.length}
+                                    )
+                                  </summary>
+                                  {reserved.map((path) => (
+                                    <p
+                                      className="wrap-anywhere"
+                                      key={path.path}
+                                    >
+                                      /{path.path} ·{" "}
+                                      {all.find(
+                                        (page) => page.id === path.page_id,
+                                      )?.title || "Reserved"}
+                                    </p>
+                                  ))}
+                                </details>
+                              )}
+                            </details>
+                            <details className="space-y-2 rounded-xl border p-3">
+                              <summary className="cursor-pointer font-bold">
+                                Validity &amp; Renewal
+                              </summary>
+                              <p>
+                                {remaining === null
+                                  ? "Expiry unavailable"
+                                  : `${remaining} days remaining`}{" "}
+                                ·{" "}
+                                {d.paid
+                                  ? "Manual renewal"
+                                  : "Subscription entitlement"}
+                              </p>
+                              {canRenew && (
+                                <Modal title="Renew Domain">
+                                  {purchaseForm(d.key)}
+                                </Modal>
+                              )}
+                              {d.paid && (
+                                <p>
+                                  {purchases.orders.reduce(
+                                    (total, order) =>
+                                      total +
+                                      (order.paid
+                                        ? order.quantity - order.used
+                                        : 0),
+                                    0,
+                                  )}{" "}
+                                  verified paid credits available
+                                </p>
+                              )}
+                              {logs.map((order) => (
+                                <div
+                                  className="border-t py-2 wrap-anywhere"
+                                  key={order.order_id}
+                                >
+                                  <p>
+                                    {order.created_at.slice(0, 10)} · ₹
+                                    {(order.paise / 100).toLocaleString(
+                                      "en-IN",
+                                    )}{" "}
+                                    · {order.years} year(s)
+                                  </p>
+                                  <p>
+                                    {order.order_id} ·{" "}
+                                    {order.refunded
+                                      ? "Refund recorded"
+                                      : order.paid
+                                        ? "Verified"
+                                        : "Pending payment"}{" "}
+                                    ·{" "}
+                                    {order.activated_at
+                                      ? "Activated"
+                                      : order.activationPending
+                                        ? "Pending activation"
+                                        : "Credit"}
+                                  </p>
+                                  {(order.paid || order.refunded) && (
+                                    <ReceiptButton order={order.order_id} />
+                                  )}
+                                </div>
+                              ))}
+                            </details>
+                            <details className="space-y-2 rounded-xl border p-3">
+                              <summary className="cursor-pointer font-bold">
+                                Advanced Settings
+                              </summary>
+                              <p>Connection status · {state}</p>
+                              {!d.paid && (
+                                <>
+                                  {d.code === "custom" &&
+                                    target &&
+                                    d.connection !== "Disconnected" && (
+                                      <p className="wrap-anywhere">
+                                        A · {hostname} → {target}
+                                        <br />
+                                        TXT · _buzzinbeats.{hostname} →{" "}
+                                        {d.challenge}
+                                      </p>
+                                    )}
+                                  {d.entitled &&
+                                    d.connection === "Disconnected" && (
+                                      <PremiumAction
+                                        code={d.code}
+                                        action="connect"
+                                        host={hostname}
+                                        label="Reconnect Domain"
+                                      />
+                                    )}
+                                  {d.entitled &&
+                                    !["Disconnected", "Suspended"].includes(
+                                      d.connection,
+                                    ) &&
+                                    (d.code === "custom" || !active) && (
+                                      <PremiumAction
+                                        code={d.code}
+                                        action="verify"
+                                        host={hostname}
+                                        label="Verify Connection"
+                                      />
+                                    )}
+                                  {!["Disconnected", "Suspended"].includes(
+                                    d.connection,
+                                  ) && (
+                                    <>
+                                      <p>
+                                        {assigned.length} assigned pages ·{" "}
+                                        {reserved.length} historical
+                                        reservations. Direct branded links may
+                                        stop opening until routing is restored.
+                                      </p>
+                                      <PremiumAction
+                                        code={d.code}
+                                        action="disconnect"
+                                        host={hostname}
+                                        label="Disconnect Domain"
+                                      />
+                                    </>
+                                  )}
+                                </>
+                              )}
+                              {d.paid && d.status !== "Disconnected" && (
+                                <DomainForm hostname={d.key}>
+                                  <p className="basis-full">
+                                    {assigned.length} assigned pages ·{" "}
+                                    {reserved.length} historical reservations.
+                                    Direct branded links, including printed QR
+                                    codes that encode this hostname, may stop
+                                    opening until routing is restored.
+                                  </p>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      name="confirmDisconnect"
+                                      required
+                                    />{" "}
+                                    Confirm disconnection
+                                  </label>
+                                  <button
+                                    className={button + " text-red-700"}
+                                    name="operation"
+                                    value="disconnect"
+                                  >
+                                    Disconnect Domain
+                                  </button>
+                                </DomainForm>
+                              )}
+                            </details>
+                          </div>
+                        </Modal>
+                        {canRenew && (
+                          <Modal title="Renew Domain">
+                            {purchaseForm(d.key)}
+                          </Modal>
+                        )}
+                        {d.paid &&
+                          d.status === "Disconnected" &&
+                          !!remaining && (
+                            <DomainForm hostname={d.key}>
+                              <button
+                                className={button}
+                                name="operation"
+                                value="reconnect"
+                              >
+                                Reconnect Domain
+                              </button>
+                            </DomainForm>
+                          )}
+                      </div>
+                    </article>
+                  ),
+                };
+              }),
+              ...(!current &&
+              (!query.filter ||
+                ["All domains", "Pending Activation"].includes(query.filter))
+                ? purchases.orders
+                    .filter(
+                      (order) =>
+                        order.label &&
+                        !order.renewal &&
+                        !order.refunded &&
+                        (order.activationPending || !order.paid) &&
+                        (query.filter !== "Pending Activation" || order.paid),
+                    )
+                    .map((order) => ({
+                      label: brandedHostname(order.label!),
+                      card: (
+                        <article
+                          className={card + " space-y-2 wrap-anywhere"}
+                          key={order.order_id}
+                        >
+                          <h2 className="font-bold">
+                            {brandedHostname(order.label!)}
+                          </h2>
+                          <p>
+                            {order.paid
+                              ? "Pending Activation"
+                              : "Pending Payment"}
+                          </p>
+                          <Modal title="Get New Domain" style={button}>
+                            {purchaseForm()}
+                          </Modal>
+                        </article>
+                      ),
+                    }))
+                : []),
+            ]}
+          />
           {!stagingSubdomains && (
             <div id="premium">
               <Premium branding />

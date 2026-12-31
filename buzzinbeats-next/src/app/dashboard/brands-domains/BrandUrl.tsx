@@ -1,23 +1,17 @@
 "use client";
-import {
-  FiCheckCircle,
-  FiGlobe,
-  FiLayers,
-  FiLink,
-  FiSearch,
-  FiCalendar,
-  FiCreditCard,
-  FiZap,
-} from "react-icons/fi";
+import { FiGlobe, FiCalendar, FiCreditCard } from "react-icons/fi";
 import { useId, useRef, useState } from "react";
 import { paidSubdomainUrl } from "@/lib/public-page-url";
 import Script from "next/script";
+import { useRouter } from "next/navigation";
 import {
   checkout,
   checkPayment,
   claim,
   domainAvailable,
   activateTestDomain,
+  activateOrder,
+  resumeOrder,
 } from "./actions";
 
 type Props = {
@@ -25,6 +19,8 @@ type Props = {
   renew?: string;
   now: number;
   testMode: boolean;
+  purchaseCheckout: boolean;
+  renewalCheckout: boolean;
   prices: (number | null)[];
   renewalPrices: (number | null)[];
   orders: {
@@ -33,6 +29,8 @@ type Props = {
     used: number;
     years: number;
     paid: boolean;
+    refunded: boolean;
+    renewal: boolean;
     paise: number;
     label: string | null;
     activationPending: boolean;
@@ -54,10 +52,15 @@ export default function BrandUrl({
   now,
   renewalPrices: renewalTerms,
   testMode,
+  purchaseCheckout,
+  renewalCheckout,
 }: Props) {
-  const prices = testMode ? purchaseTerms.map(() => 1) : purchaseTerms;
-  const renewalPrices = testMode ? renewalTerms.map(() => 1) : renewalTerms;
-  const [renewal, setRenewal] = useState(renew || "");
+  const router = useRouter();
+  const prices = testMode ? (Array(10).fill(1) as number[]) : purchaseTerms;
+  const renewalPrices = testMode
+    ? (Array(10).fill(1) as number[])
+    : renewalTerms;
+  const renewal = renew || "";
   const renewalRequest = useRef<{ key: string; token: string } | null>(null);
   const [years, setYears] = useState(
     (renew ? renewalPrices : prices).findIndex(Boolean) + 1,
@@ -76,7 +79,9 @@ export default function BrandUrl({
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
-  const credits = orders.filter((o) => o.paid && o.used < o.quantity);
+  const credits = orders.filter(
+    (o) => o.paid && !o.renewal && o.used < o.quantity,
+  );
   const [selected, setSelected] = useState(credits[0]?.order_id ?? "");
   const credit = credits.find((o) => o.order_id === selected);
   const rates = renewal ? renewalPrices : prices;
@@ -84,6 +89,30 @@ export default function BrandUrl({
   const total = unit ?? 0;
   const inputId = useId();
   const [available, setAvailable] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [pendingId, setPendingId] = useState("");
+  const [canResume, setCanResume] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const [processing, setProcessing] = useState("");
+  const checkoutEnabled = renewal ? renewalCheckout : purchaseCheckout;
+  const currentExpiry = names.find(
+    (domain) => domain.name === renewal,
+  )?.expires_at;
+  const expiry = new Date(
+    Math.max(now, currentExpiry ? Date.parse(currentExpiry) : now),
+  );
+  const month = expiry.getUTCMonth();
+  expiry.setUTCFullYear(expiry.getUTCFullYear() + years);
+  if (expiry.getUTCMonth() !== month) expiry.setUTCDate(0);
+  const matchingOrder = orders.find(
+    (order) =>
+      order.label === (renewal || label.trim().toLowerCase()) &&
+      order.renewal === Boolean(renewal) &&
+      !order.refunded &&
+      (!order.paid || order.activationPending),
+  );
+
   const address = renewal || label || "your-brand";
   const money = (fee: number) =>
     testMode ? "Free" : "₹" + (fee / 100).toLocaleString("en-IN");
@@ -95,7 +124,6 @@ export default function BrandUrl({
   }
   const discount = savings(years, total);
   async function run(action: () => Promise<void>) {
-    setAvailable(null);
     setBusy(true);
     setMessage("");
     try {
@@ -111,21 +139,37 @@ export default function BrandUrl({
     }
   }
   async function verify(id: string) {
-    const result = await checkPayment(id);
-    if (result.activated) location.reload();
-    else
-      setMessage(
-        result.paid
-          ? "Payment verified. Activation did not finish. Reload to retry or use the paid credit for another name."
-          : "Payment pending. If charged, wait a minute and check again.",
+    setProcessing("Verifying Payment");
+    try {
+      const result = await checkPayment(id);
+      setPendingId(result.id);
+      setCanResume(
+        !result.paid && !result.refunded && !result.id.startsWith("brand_"),
       );
-  }
-  async function pay() {
-    if (!testMode && !renew) return;
-    if (!renewal && !(await domainAvailable(label))) {
-      setMessage("Name unavailable.");
-      return;
+      setVerified(result.paid);
+      setActivated(result.activated);
+      if (result.refunded) setMessage("A refund is recorded for this payment.");
+      else if (!result.paid)
+        setMessage("Payment pending. If charged, wait and check again.");
+    } finally {
+      setProcessing("");
     }
+  }
+
+  async function activate(id: string) {
+    setProcessing("Activating Subdomain");
+    try {
+      const error = await activateOrder(id);
+      if (error) setMessage(error);
+      else setActivated(true);
+    } finally {
+      setProcessing("");
+    }
+  }
+
+  async function pay() {
+    if (!testMode && !checkoutEnabled) return;
+    if (!renewal && available !== "available") return;
     if (!token.current) token.current = crypto.randomUUID();
     const input = renewal
       ? {
@@ -145,17 +189,21 @@ export default function BrandUrl({
     if (testMode) {
       const error = await activateTestDomain(years, input);
       if (error) setMessage(error);
-      else location.reload();
+      else setActivated(true);
       return;
     }
-    const order = await checkout(years, total, input);
+    openCheckout(await checkout(years, total, input));
+  }
+
+  function openCheckout(order: Awaited<ReturnType<typeof checkout>>) {
+    setPendingId(order.order_id);
+    setCanResume(false);
     new window.Razorpay({
       ...order,
       currency: "INR",
       name: "BuzzinBeats",
       description: (renewal || label) + ".15bzz.com · " + years + " year(s)",
       handler: () => void run(() => verify(order.order_id)),
-      modal: { ondismiss: () => location.reload() },
     }).open();
   }
   function apply(label: string, brand: { id: string; name: string } | null) {
@@ -182,135 +230,89 @@ export default function BrandUrl({
   }
   return (
     <section className="space-y-5 px-4 pb-6 text-sm text-slate-950 sm:px-6">
-      {!renew && (
-        <>
-          <div className="grid grid-cols-2 rounded-2xl border border-orange-100 bg-slate-50 text-center text-xs font-bold shadow-sm sm:text-lg">
-            <div className="flex items-center justify-center gap-2 rounded-xl bg-orange-100 p-3 text-orange-900 ring-1 ring-primary">
-              <FiLayers className="shrink-0" />
-              Premium Subdomain
-            </div>
-            <button
-              type="button"
-              disabled
-              title="Custom domains are unavailable in this checkout"
-              className="flex cursor-not-allowed items-center justify-center gap-1.5 p-2 text-slate-600"
-            >
-              <FiGlobe className="shrink-0" />
-              Custom Domain{" "}
-              <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-xs text-white">
-                Pro
-              </span>
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-y-2 rounded-xl bg-orange-50 py-3 text-xs font-medium sm:flex sm:justify-evenly sm:divide-x sm:divide-orange-200 sm:text-sm">
-            {[
-              "Quick setup",
-              "Brand your links",
-              "Secure (SSL)",
-              "Flexible validity",
-            ].map((t) => (
-              <span key={t} className="flex items-center gap-2 px-3">
-                <FiCheckCircle className="shrink-0 text-orange-700" />
-                {t}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-      {rates.some(Boolean) ||
-      (renewalPrices.some(Boolean) && names.length > 0) ? (
+      {!renewal || names.some((domain) => domain.name === renewal) ? (
         <form
           className="grid gap-4 sm:grid-cols-3 [&>label]:min-w-0 [&>label]:font-bold"
           onSubmit={(e) => {
             e.preventDefault();
-            if (testMode || renew) void run(pay);
+            if (activated) {
+              e.currentTarget.closest("dialog")?.close();
+              router.push("/dashboard/brands-domains?tab=domains");
+              router.refresh();
+            } else if (verified || matchingOrder?.paid)
+              void run(() => activate(pendingId || matchingOrder!.order_id));
+            else if (pendingId || matchingOrder)
+              void run(() => verify(pendingId || matchingOrder!.order_id));
+            else void run(pay);
           }}
         >
-          {renew && !testMode && (
+          {checkoutEnabled && !testMode && (
             <Script
               src="https://checkout.razorpay.com/v1/checkout.js"
               onReady={() => setReady(true)}
               onError={() => setMessage("Checkout unavailable. Please reload.")}
             />
           )}
-          {names.length > 0 && (
-            <label className="sm:col-span-3">
-              Domain purchase
-              <select
-                className={field}
-                value={renewal}
-                onChange={(event) => {
-                  setAvailable(null);
-                  setRenewal(event.target.value);
-                  setYears(
-                    (event.target.value ? renewalPrices : prices).findIndex(
-                      Boolean,
-                    ) + 1,
-                  );
-                }}
-              >
-                <option value="">Get new subdomain</option>
-                {names.map((domain) => (
-                  <option key={domain.name} value={domain.name}>
-                    Renew {domain.name}.15bzz.com
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {!renewal && prices.some(Boolean) && (
+          {!renewal && (
             <div className="min-w-0 sm:col-span-2">
               <label htmlFor={inputId} className="font-bold">
                 Subdomain <span className="font-normal">(your brand name)</span>{" "}
                 <span className="text-red-700">*</span>
               </label>
               <div className="mt-2 flex min-h-11 items-center gap-2 rounded-xl border border-primary bg-white p-1 pl-3 focus-within:ring-2 focus-within:ring-orange-300">
-                <FiLink className="shrink-0" />
                 <input
                   id={inputId}
-                  required
+                  required={!pendingId && !matchingOrder && !activated}
                   className="min-w-0 flex-1 text-base outline-none"
                   value={label}
                   disabled={busy}
                   onChange={(e) => {
                     setLabel(e.target.value);
+                    setCanResume(false);
+                    setPendingId("");
+                    setVerified(false);
+                    setActivated(false);
                     setAvailable(null);
                     setMessage("");
                   }}
                   pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,61}[A-Za-z0-9]"
                   placeholder="your-brand"
                 />
+                <span className="shrink-0 text-xs sm:text-sm">.15bzz.com</span>
                 <button
                   type="button"
-                  className="flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-100 px-2 py-2 text-xs font-bold text-orange-900 hover:bg-orange-200 disabled:opacity-60 sm:text-sm"
+                  className="shrink-0 rounded-lg bg-orange-100 px-2 py-2 text-xs font-bold text-orange-900 disabled:opacity-60"
                   disabled={busy || !label}
                   onClick={() =>
                     void run(async () => {
-                      setAvailable((await domainAvailable(label)) ? label : "");
+                      setChecking(true);
+                      try {
+                        setAvailable(await domainAvailable(label));
+                      } finally {
+                        setChecking(false);
+                      }
                     })
                   }
                 >
-                  <FiSearch />
-                  Check availability
+                  Check Availability
                 </button>
               </div>
-              {available !== null && (
-                <p
-                  role="status"
-                  className={
-                    "mt-2 rounded-lg px-3 py-2 wrap-anywhere " +
-                    (available
-                      ? "bg-emerald-50 text-emerald-900"
-                      : "bg-red-50 text-red-800")
-                  }
-                >
-                  <b>{label}.15bzz.com</b> is{" "}
-                  {available ? "available" : "unavailable"}
-                </p>
-              )}
+              <p role="status" className="mt-2">
+                {checking
+                  ? "Checking availability"
+                  : available === "available"
+                    ? "Available"
+                    : available === "invalid"
+                      ? "Invalid name"
+                      : available === "reserved"
+                        ? "Reserved"
+                        : available === "unavailable"
+                          ? "Unavailable"
+                          : ""}
+              </p>
             </div>
           )}
-          {!renewal && prices.some(Boolean) && (
+          {!renewal && (
             <>
               <label>
                 Brand <span className="text-red-700">*</span>
@@ -338,7 +340,7 @@ export default function BrandUrl({
                     className={field}
                     value={brandName}
                     onChange={(event) => setBrandName(event.target.value)}
-                    required
+                    required={!pendingId && !matchingOrder && !activated}
                     maxLength={150}
                   />
                 </label>
@@ -359,6 +361,11 @@ export default function BrandUrl({
               </select>
             </label>
           )}
+          {!renewal && !existing && brandId !== "later" && (
+            <p className="sm:col-span-3">
+              The first domain becomes the brand’s primary domain.
+            </p>
+          )}
           {!renewal && duplicate && (
             <p role="alert">
               A brand with this name already exists. Please choose a different
@@ -366,55 +373,40 @@ export default function BrandUrl({
             </p>
           )}
           <div className="grid min-w-0 gap-5 sm:col-span-3 sm:grid-cols-2">
-            <fieldset className="min-w-0">
-              <legend className="mb-2 font-bold">
-                Validity (Tenure) <span className="text-red-700">*</span>
-              </legend>
-              <details
-                open
-                className="rounded-xl border border-orange-200 bg-white shadow-md"
-              >
-                <summary className="cursor-pointer rounded-xl px-3 py-3 font-semibold text-orange-900 ring-1 ring-primary">
-                  <FiCalendar className="mx-2 inline" />
-                  {years
-                    ? years + (years === 1 ? " year" : " years")
-                    : "Unavailable"}
-                </summary>
-                <div className="max-h-80 overflow-y-auto p-1.5">
-                  {rates.map((fee, i) =>
-                    fee ? (
-                      <label
-                        key={i}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 font-medium hover:bg-orange-50 has-checked:bg-primary has-checked:text-black has-focus-visible:ring-2"
-                      >
-                        <input
-                          type="radio"
-                          name="term"
-                          className="sr-only"
-                          checked={years === i + 1}
-                          onChange={() => setYears(i + 1)}
-                        />
-                        {i + 1} {i ? "years" : "year"} – {money(fee)}
-                        {savings(i + 1, fee) > 0 && (
-                          <span className="rounded-full bg-green-100 px-2 text-xs font-bold text-green-900">
-                            Save {savings(i + 1, fee)}%
-                          </span>
-                        )}
-                      </label>
-                    ) : null,
+            <div className="space-y-2">
+              <label className="font-bold">
+                {renewal ? "Extend validity by" : "Validity"}
+                <select
+                  aria-label={renewal ? "Extend validity by" : "Validity"}
+                  className={field}
+                  value={years}
+                  onChange={(event) => setYears(Number(event.target.value))}
+                >
+                  {!years && (
+                    <option value={0} disabled>
+                      Unavailable
+                    </option>
                   )}
-                </div>
-              </details>
-            </fieldset>
-            <div className="min-w-0 space-y-4 sm:pt-5">
-              <p className="flex items-center gap-3 rounded-2xl bg-orange-50 p-3">
-                <FiZap
-                  className="shrink-0 fill-amber-400 text-amber-500"
-                  size={22}
-                />
-                Choose how long to keep your address. Renew manually before it
-                expires.
-              </p>
+                  {Array.from({ length: 10 }, (_, index) => (
+                    <option
+                      key={index}
+                      value={index + 1}
+                      disabled={!rates[index]}
+                    >
+                      {index + 1} {index ? "Years" : "Year"}
+                      {rates[index] ? "" : " · Unavailable"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!renewal && (
+                <p>
+                  Choose a longer validity period to secure your brand address
+                  and avoid frequent renewals.
+                </p>
+              )}
+            </div>
+            <div className="min-w-0 space-y-4">
               <div
                 aria-live="polite"
                 className="rounded-2xl border border-orange-200 bg-orange-50 p-4"
@@ -433,6 +425,29 @@ export default function BrandUrl({
                       : "Unavailable"}
                   </b>
                 </p>
+                {renewal && currentExpiry ? (
+                  <p>
+                    Current expiry {currentExpiry.slice(0, 10)} ·{" "}
+                    {Math.max(
+                      0,
+                      Math.ceil((Date.parse(currentExpiry) - now) / 86400000),
+                    )}{" "}
+                    days remaining
+                  </p>
+                ) : (
+                  <p>
+                    Brand ·{" "}
+                    {brands.find((brand) => brand.id === brandId)?.name ||
+                      brandName.trim() ||
+                      "Assign later"}
+                  </p>
+                )}
+                {!!years && (
+                  <p className="mb-3">
+                    {renewal ? "New expiry" : "Estimated expiry"} ·{" "}
+                    {expiry.toISOString().slice(0, 10)}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2 font-bold">
                   Total{" "}
                   <strong className="text-xl">
@@ -462,29 +477,40 @@ export default function BrandUrl({
                   className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-2 py-2 font-bold text-black shadow-sm enabled:hover:bg-primary-dark disabled:cursor-not-allowed disabled:bg-orange-200 disabled:text-orange-900"
                   disabled={
                     busy ||
-                    (!renewal &&
-                      (duplicate || (!brandId && !brandName.trim()))) ||
-                    (!testMode && (!renew || !ready)) ||
-                    total <= 0 ||
-                    total > 2147483647
+                    (!activated &&
+                      !pendingId &&
+                      !matchingOrder &&
+                      ((!renewal &&
+                        (available !== "available" ||
+                          duplicate ||
+                          (!brandId && !brandName.trim()))) ||
+                        (!testMode && (!checkoutEnabled || !ready)) ||
+                        total <= 0 ||
+                        total > 2147483647))
                   }
                 >
                   <FiCreditCard className="shrink-0" />
-                  {testMode
-                    ? renewal
-                      ? "Renew test subdomain"
-                      : "Activate test subdomain"
-                    : "Proceed to Make Payment"}
+                  {processing ||
+                    (activated
+                      ? "Manage Domain"
+                      : verified || matchingOrder?.paid
+                        ? "Activate Subdomain"
+                        : pendingId || matchingOrder
+                          ? "Check Payment"
+                          : testMode
+                            ? renewal
+                              ? "Renew test subdomain"
+                              : "Activate test subdomain"
+                            : "Proceed to Make Payment")}
                 </button>
               </div>
-              <p className="text-center text-xs text-slate-600">
-                {testMode
-                  ? "Free staging test. No payment required."
-                  : renew
-                    ? "Activation starts after successful payment."
-                    : "Payments are not available yet."}{" "}
-                Existing addresses stay unchanged.
-              </p>
+              {testMode ? (
+                <p>Free staging test. No payment required.</p>
+              ) : (
+                !checkoutEnabled && (
+                  <p>New paid checkout is currently unavailable.</p>
+                )
+              )}
             </div>
           </div>
           {total > 2147483647 && (
@@ -494,24 +520,32 @@ export default function BrandUrl({
       ) : (
         <p>New purchases are currently unavailable.</p>
       )}
-      {!testMode &&
-        orders
-          .filter((o) => !o.paid || o.activationPending)
-          .map((o) => (
-            <div key={o.order_id}>
-              {o.paid ? "Paid · activation pending" : "Payment pending"}
-              {o.label && " · " + o.label + ".15bzz.com"} · {o.quantity} ×{" "}
-              {o.years} year(s) · ₹{o.paise / 100}{" "}
-              <button
-                className="underline"
-                disabled={busy}
-                onClick={() => void run(() => verify(o.order_id))}
-              >
-                {o.paid ? "Retry activation" : "Check payment"}
-              </button>
-            </div>
-          ))}
-      {!testMode && credit && (
+      {orders
+        .filter(
+          (o) =>
+            !o.refunded &&
+            (!o.paid || o.activationPending) &&
+            (!renew || (o.renewal && o.label === renew)),
+        )
+        .map((o) => (
+          <div key={o.order_id}>
+            {o.paid ? "Paid · activation pending" : "Payment pending"}
+            {o.label && " · " + o.label + ".15bzz.com"} · {o.quantity} ×{" "}
+            {o.years} year(s) · ₹{o.paise / 100}{" "}
+            <button
+              className="underline"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  o.paid ? activate(o.order_id) : verify(o.order_id),
+                )
+              }
+            >
+              {o.paid ? "Activate Subdomain" : "Check Payment"}
+            </button>
+          </div>
+        ))}
+      {!renew && credit && (
         <>
           <label className="block">
             Use a credit to activate or renew
@@ -560,7 +594,7 @@ export default function BrandUrl({
                 );
                 void run(async () =>
                   setMessage(
-                    (await domainAvailable(String(label)))
+                    (await domainAvailable(String(label))) === "available"
                       ? "Name available."
                       : "Name unavailable.",
                   ),
@@ -602,35 +636,54 @@ export default function BrandUrl({
           </form>
         </>
       )}
-      <p role="status">{message}</p>
-      {names.map((n) => (
-        <div
-          className="flex flex-wrap items-center gap-3 border-t pt-3"
-          key={n.name}
-        >
-          <a
-            className="break-all font-semibold text-indigo-700 underline"
-            href={paidSubdomainUrl(n.name, "", testMode)}
+      {canResume &&
+        pendingId &&
+        checkoutEnabled &&
+        ready &&
+        !activated &&
+        !verified && (
+          <button
+            type="button"
+            disabled={busy}
+            className={button}
+            onClick={() =>
+              void run(async () => openCheckout(await resumeOrder(pendingId)))
+            }
           >
-            {n.name}.15bzz.com
-          </a>
-          <span>
-            {Date.parse(n.expires_at) <= now ? "Expired" : "Expires"}{" "}
-            {new Date(n.expires_at).toISOString().slice(0, 10)} UTC
-          </span>
-          {testMode ? null : credit ? (
-            <button
-              className={button}
-              disabled={busy}
-              onClick={() => apply(n.name, null)}
+            Resume existing payment
+          </button>
+        )}
+      <p role="status">{message}</p>
+      {names
+        .filter((name) => name.name === renew)
+        .map((n) => (
+          <div
+            className="flex flex-wrap items-center gap-3 border-t pt-3"
+            key={n.name}
+          >
+            <a
+              className="break-all font-semibold text-indigo-700 underline"
+              href={paidSubdomainUrl(n.name, "", testMode)}
             >
-              Renew for {credit.years} year(s)
-            </button>
-          ) : (
-            <span>Buy a credit to renew</span>
-          )}
-        </div>
-      ))}
+              {n.name}.15bzz.com
+            </a>
+            <span>
+              {Date.parse(n.expires_at) <= now ? "Expired" : "Expires"}{" "}
+              {new Date(n.expires_at).toISOString().slice(0, 10)} UTC
+            </span>
+            {credit ? (
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => apply(n.name, null)}
+              >
+                Renew for {credit.years} year(s)
+              </button>
+            ) : (
+              <span>Buy a credit to renew</span>
+            )}
+          </div>
+        ))}
     </section>
   );
 }

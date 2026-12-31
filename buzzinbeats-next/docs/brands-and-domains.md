@@ -94,3 +94,26 @@ use /test-subdomains/{label}/{path}. Expiry can suspend host access. Never
 recycle the hostname. Existing primary-switch and activation RPCs migrate
 followers, and ordinary assignment clears address choices. Pin existing
 addresses before changing primary and keep identity-only writes separate.
+
+## Staging checkout and reminders
+
+Apply `20261231010000_brand_order_recovery.sql` to the isolated staging
+database before deploying the matching application. Re-run the duplicate-brand
+and migration-review queries above. Existing allocated hostnames and
+historical paths remain reserved.
+
+New paid orders require a staging build, `BRAND_PAID_CHECKOUT=on`, Razorpay
+test credentials and the corresponding purchase or renewal pause cleared in
+Premium Add-ons. Keep the flag unset in ordinary staging to exercise free
+test activation. Existing test orders can be checked and activated independently
+of whether new checkout is paused. A checkout reference beginning with
+`brand_` is a reserved request awaiting a provider order. Check Payment uses
+its provider receipt to recover an order if the create request returned an
+ambiguous result. If it remains unresolved, reconcile that receipt with the
+test gateway before releasing or replacing the request.
+
+`scripts/brand-expiry-reminders.mjs` exposes the staging capture job. Supply an
+isolated database pool, staging app origin, a controlled email address and a
+capture adapter that writes to the harness using the provided transaction client.
+Use the same adapter and database when rerunning the job to verify deduplication.
+The job produces Brevo-shaped messages for review and does not call Brevo.
