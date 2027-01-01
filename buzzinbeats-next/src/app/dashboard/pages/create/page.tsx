@@ -662,7 +662,6 @@ export default function CreatePageScreen() {
                 {eligibleDomains.map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
               </select>
             </label>}
-            <label className="w-full text-sm"><input type="checkbox" checked={rememberBrand} onChange={e=>setRememberBrand(e.target.checked)}/> Remember this brand for future pages.</label>
           </div>}
           <p className="break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">{mode!=="store"&&!editId&&brandPreview ? brandedHostname(brandPreview) + "/" + (slug || "...") : previewUrl}</p>
           {!editId && mode!=="store" && brandPreview && brandDomain==="primary" && <p className="text-xs">Using your brand’s primary domain.</p>}

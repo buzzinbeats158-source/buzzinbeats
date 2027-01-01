@@ -26,17 +26,12 @@ const visibilityIcons = {
   address: "location_on", hours: "schedule",
 };
 
-import { useRouter } from "next/navigation";
-import BrandNav, { brandSections, brandTabs } from "./BrandNav";
 export default function Editor({
-  base, section,
   initial,
   previewTemplate,
   otherNames=[],
   save,
 }: {
-  base: string;
-  section: string;
   otherNames?:string[];
   initial: Brand & { uid: number; accountPhoto?: string | null };
   previewTemplate: import("@/lib/templates").Template;
@@ -50,10 +45,6 @@ export default function Editor({
   const [status, notify] = useState(""),
     [busy, loading] = useState(false),
     [query, search] = useState("");
-  const [editingSocialId, setEditingSocialId] = useState<number | null>(null);
-  const [activeSection, setActiveSection] = useState<(typeof brandSections)[number]["id"]>(brandSections.find(item => item.id === section)?.id ?? "profile");
-  const router = useRouter();
-  const panel = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(b) !== JSON.stringify(saved);
   useEffect(() => {
     if (!dirty) return;
@@ -74,18 +65,6 @@ export default function Editor({
       window.removeEventListener("beforeunload", warn);
     };
   }, [dirty]);
-  const sectionIndex = brandSections.findIndex((section) => section.id === activeSection);
-  function moveSection(index: number) {
-    if (index >= brandSections.length) {
-      router.push(base + "?tab=" + brandTabs[index].id);
-      return;
-    }
-    setActiveSection(brandSections[index].id);
-    requestAnimationFrame(() => {
-      panel.current?.focus({ preventScroll: true });
-      panel.current?.scrollIntoView({ block: "start" });
-    });
-  }
   function patch(v: Partial<Brand>) {
     edit({ ...b, ...v });
     notify("");
@@ -107,18 +86,15 @@ export default function Editor({
     const props = {
       className: "w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3 font-normal text-slate-900 transition focus:border-orange-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-100",
       value: String(b[k] ?? ""),
-      maxLength: k === "bio" ? 500 : 200,
+      maxLength: k === "bio" ? 4000 : 200,
       onChange: (e: { target: { value: string } }) =>
         patch({ [k]: e.target.value }),
     };
     return (
       <label className="grid min-w-0 gap-1">
         {title}
-      {type === "textarea" ? (
-        <span className="grid gap-1">
+        {type === "textarea" ? (
           <textarea {...props} />
-          {k === "bio" && <span className="text-right text-xs text-slate-500">{String(b.bio ?? "").length} / 500</span>}
-        </span>
         ) : (
           <input
             {...props}
@@ -131,7 +107,7 @@ export default function Editor({
   }
   function pic(k: "logo" | "cover" | "favicon", label: string) {
     return (
-      <div className="@container min-w-0">
+      <div className="min-w-0">
         <ImageCropField
           key={k + ":" + saved.revision}
           name={k}
@@ -139,26 +115,14 @@ export default function Editor({
           aspectRatio={k === "cover" ? 3 : 1}
           outputWidth={k === "cover" ? 1200 : k === "logo" ? 480 : 96}
           shape={k === "logo" ? "circle" : "square"}
-          sizeClassName={k === "cover" ? "w-full aspect-[3/1]" : k === "logo" ? "size-32" : "size-12"}
-          applyButtonClassName="min-h-10 rounded-xl border border-orange-400 bg-white px-2 font-bold text-orange-700 transition hover:bg-orange-50"
-          previewStageClassName="flex items-center" horizontalActions
+          sizeClassName={k === "cover" ? "w-full aspect-[3/1]" : k === "logo" ? "size-20" : "size-12"}
           existingImageUrl={b[k]}
           onApply={(url) => patch({ [k]: url })}
         />
       </div>
     );
   }
-  function navigate(index: number) {
-    if (busy || index === sectionIndex) return;
-    if (panel.current?.closest("form")?.reportValidity()) void submit(index);
-  }
-
-  async function submit(destination?: number) {
-    if (busy) return;
-    if (!dirty) {
-      if (destination !== undefined) moveSection(destination);
-      return;
-    }
+  async function submit() {
     loading(true);
     try {
       if(b.name!==saved.name&&otherNames.some(n=>n.trim().toLowerCase()===b.name?.trim().toLowerCase()))
@@ -167,7 +131,7 @@ export default function Editor({
       const images = new FormData();
       for (const k of ["logo", "cover", "favicon"] as const) {
         const url = data[k];
-        if (!url?.startsWith("data:") || url === saved[k]) continue;
+        if (!url?.startsWith("data:")) continue;
         images.set(k, await (await fetch(url)).blob(), k + ".webp");
         data[k] = "";
       }
@@ -176,7 +140,6 @@ export default function Editor({
       edit(result.brand);
       commit(result.brand);
       notify("Changes saved");
-      if (destination !== undefined) moveSection(destination);
     } catch (e) {
       notify(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -236,10 +199,9 @@ export default function Editor({
           <details open>
             <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Profile Identity</summary>
             <div className="grid gap-4 mt-5">
-              <div className="grid min-w-0 gap-5 divide-y divide-slate-100 [&>div]:pb-4">
+              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-3">
                 {pic("logo", "Profile Logo")}
                 {pic("cover", "Cover Image")}
-                {pic("favicon", "Favicon")}
               </div>
               {initial.accountPhoto && initial.accountPhoto !== b.logo && (
                 <button
@@ -260,11 +222,12 @@ export default function Editor({
               <div className="text-sm text-slate-500">
                 Public username · @{b.username}
               </div>
+              {pic("favicon", "Favicon")}
             </div>
-          </section>}
-          {activeSection === "contact" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">call</span>Contact &amp; Business Information</h2>
-            <div className="mt-5 grid gap-4 @min-[560px]:grid-cols-2">
+          </details>
+          <details>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">call</span>Social &amp; Contact Information</summary>
+            <div className="grid gap-4 mt-5">
               {field("email", "Public email", "email")}
               {field("phone", "Public phone with country code", "tel")}
               {field("whatsapp", "WhatsApp with country code", "tel")}
@@ -273,9 +236,9 @@ export default function Editor({
               {field("hours", "Business hours", "textarea")}
               {field("maps", "Google Maps link")}
             </div>
-          </section>}
-          {activeSection === "social" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">share</span>Social Media Profiles</h2>
+          </details>
+          <details>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">share</span>Social Media Profiles</summary>
             {!b.social.length && (
               <p className="py-4">No social profiles yet.</p>
             )}
@@ -287,7 +250,7 @@ export default function Editor({
               }
               return (
                 <div
-                  className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-3 gap-y-2 border-b border-slate-100 py-3 last:border-b-0"
+                  className="grid gap-2 border-b py-4"
                   key={s.id}
                   draggable
                   onDragStart={(e) =>
@@ -317,33 +280,27 @@ export default function Editor({
                     patch({ social: rows });
                   }}
                 >
-                  <label className="col-span-2 flex min-h-8 items-center gap-2 font-bold">
-                    <span className="flex size-8 items-center justify-center rounded-full" style={{ color: SOCIAL_PLATFORMS[s.platform]?.color ?? "#607D8B", backgroundColor: `${SOCIAL_PLATFORMS[s.platform]?.color ?? "#607D8B"}14` }}>
-                      <span className="material-symbols-outlined">
+                  <label className="flex gap-2 items-center">
+                    <span className="material-symbols-outlined">
                       <SocialIcon platform={s.platform} fallback={socialLinkIcon(s)} />
-                      </span>
                     </span>
                     {socialLinkLabel(s)}
                     <input
-                      aria-label={`Show ${socialLinkLabel(s)} on storefront`}
-                      className="ml-auto h-6 w-11 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition before:block before:size-[18px] before:rounded-full before:bg-white before:shadow checked:bg-orange-600 checked:before:translate-x-5"
+                      className="ml-auto"
                       type="checkbox"
-                      role="switch"
                       checked={s.is_enabled}
                       onChange={(e) => update({ is_enabled: e.target.checked })}
                     />
                   </label>
-                  {editingSocialId === s.id && s.platform === "custom" && (
+                  {s.platform === "custom" && (
                     <input
-                      aria-label={`${socialLinkLabel(s)} display label`}
-                      className="min-h-11 rounded-xl border border-slate-200 px-3"
                       placeholder="Link name"
                       value={s.label ?? ""}
                       onChange={(e) => update({ label: e.target.value })}
                     />
                   )}
-                  {editingSocialId === s.id && <input
-                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-medium focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
+                  <input
+                    className="border p-2 rounded-lg"
                     aria-label={socialLinkLabel(s)}
                     placeholder={
                       ["website", "custom", "discord"].includes(s.platform)
@@ -354,20 +311,10 @@ export default function Editor({
                     }
                     value={s.url}
                     onChange={(e) => update({ url: e.target.value })}
-                  />}
-                  <div className="col-span-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
+                  />
+                  <div className="flex flex-wrap gap-4">
                     <button
                       type="button"
-                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 font-bold text-orange-700 transition hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-orange-600"
-                      aria-expanded={editingSocialId === s.id}
-                      onClick={() => setEditingSocialId(editingSocialId === s.id ? null : s.id)}
-                    >
-                      <span className="material-symbols-outlined text-base">edit</span>
-                      {editingSocialId === s.id ? "Done" : "Edit"}
-                    </button>
-                    <button
-                      type="button"
-                      className="min-h-9 shrink-0 rounded-lg px-2 hover:bg-slate-50 disabled:opacity-40"
                       disabled={!i}
                       onClick={() => {
                         const rows = b.social.slice();
@@ -379,7 +326,6 @@ export default function Editor({
                     </button>
                     <button
                       type="button"
-                      className="min-h-9 shrink-0 rounded-lg px-2 hover:bg-slate-50 disabled:opacity-40"
                       disabled={i === b.social.length - 1}
                       onClick={() => {
                         const rows = b.social.slice();
@@ -391,9 +337,8 @@ export default function Editor({
                     </button>
                     <button
                       type="button"
-                      className="min-h-9 shrink-0 rounded-lg px-2 text-red-600 hover:bg-red-50"
                       onClick={() =>
-                        { setEditingSocialId(editingSocialId === s.id ? null : editingSocialId); patch({ social: b.social.filter((t) => t !== s) }); }
+                        patch({ social: b.social.filter((t) => t !== s) })
                       }
                     >
                       Remove
@@ -404,7 +349,7 @@ export default function Editor({
             })}
             <button
               type="button"
-              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-orange-300 px-4 font-bold text-orange-700 transition hover:bg-orange-50"
+              className="text-orange-600 py-3"
               onClick={() => {
                 search("");
                 document
@@ -445,12 +390,11 @@ export default function Editor({
                       key={platform}
                       className="flex items-center gap-2"
                       onClick={(e) => {
-                        const id = -Date.now();
                         patch({
                           social: [
                             ...b.social,
                             {
-                              id,
+                              id: -Date.now(),
                               platform,
                               label: null,
                               url: "",
@@ -459,7 +403,6 @@ export default function Editor({
                             },
                           ],
                         });
-                        setEditingSocialId(id);
                         e.currentTarget.closest("dialog")?.close();
                       }}
                     >
@@ -474,46 +417,16 @@ export default function Editor({
                   ))}
               </div>
             </dialog>
-          </section>}
-          {activeSection === "appearance" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">palette</span>Brand Appearance</h2>
-            <div className="mt-5 grid gap-x-5 gap-y-4 @min-[680px]:grid-cols-[1.25fr_0.9fr_1fr]">
-              <label className="grid min-w-0 content-start gap-2 text-sm font-medium text-slate-700">
-                <span>Primary color (brand theme)</span>
-                <span className="flex min-h-11 min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 transition focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-100">
-                  <input
-                    aria-label="Primary color (brand theme)"
-                    type="color"
-                    className="h-8 w-12 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0"
-                    value={b.primary || "#000000"}
-                    onChange={(e) => patch({ primary: e.target.value })}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-wide text-slate-700">
-                    {b.primary || "Theme default"}
-                  </span>
-                  {!b.primary && (
-                    <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Default
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  disabled={!b.primary}
-                  className="min-h-8 justify-self-start rounded-md text-xs font-semibold text-orange-700 underline decoration-orange-200 underline-offset-4 transition hover:text-orange-800 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
-                  onClick={() => patch({ primary: "" })}
-                >
-                  Use theme color
-                </button>
-              </label>
-              {(["shape", "font"] as const).map((k) => (
-                <label
-                  key={k}
-                  className="grid min-w-0 content-start gap-2 text-sm font-medium text-slate-700"
-                >
-                  <span>{k === "font" ? "Preferred font" : "Logo shape"}</span>
+          </details>
+          <details>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">palette</span>Brand Appearance</summary>
+            <div className="grid gap-4 mt-4">
+              {field("primary", "Primary color (brand name only)", "color")}
+
+              {(["font", "shape"] as const).map((k) => (
+                <label key={k}>
+                  {k === "font" ? "Preferred font" : "Logo shape"}{" "}
                   <select
-                    className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-900 transition focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
                     value={b[k]}
                     onChange={(e) => patch({ [k]: e.target.value })}
                   >
@@ -535,55 +448,33 @@ export default function Editor({
               Choose which details can appear on your landing pages.
             </p>
             {keys.map((k) => (
-              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-slate-100 py-2 font-semibold" key={k}>
-                <span className="flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-slate-50 p-1 text-base text-slate-700">{visibilityIcons[k]}</span>{elements[k]}</span>
-                <input type="checkbox" role="switch" aria-label={`Show ${elements[k]} on storefront`} className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600" checked={b.enabled && !b.hidden.includes(k)} onChange={(e) => patch({ enabled: true, hidden: e.target.checked ? (b.enabled ? b.hidden : keys).filter((x) => x !== k) : [...b.hidden, k] })} />
+              <label className="flex cursor-pointer items-center justify-between gap-2 border-t border-slate-100 py-2.5 font-medium" key={k}>
+                <input
+                  type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-green-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600"
+                  checked={!b.hidden.includes(k)}
+                  onChange={(e) =>
+                    patch({
+                      hidden: e.target.checked
+                        ? b.hidden.filter((x) => x !== k)
+                        : [...b.hidden, k],
+                    })
+                  }
+                />{" "}
+                <span className="order-first flex items-center gap-2"><span className="material-symbols-outlined rounded-full bg-slate-100 p-1 text-base">{visibilityIcons[k]}</span>{elements[k]}</span>
               </label>
             ))}
           </section>
           </div>
-          </div>
-          <p role="status" className="text-sm font-medium text-slate-700 empty:hidden">
-            {busy ? "Saving…" : status}
-          </p>
-          <nav aria-label="Brand sections" className="mt-4 flex justify-between gap-3">
-            <button
-              type="button"
-              disabled={sectionIndex === 0}
-              onClick={() => navigate(sectionIndex - 1)}
-              className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 font-semibold hover:bg-slate-50 disabled:opacity-40"
-            >
-              ← Previous
-            </button>
-            {sectionIndex === brandSections.length - 1 ? (
-              <button
-                type="submit"
-                disabled={!dirty || busy}
-                className="min-h-12 rounded-xl bg-orange-700 px-4 py-3 text-base font-bold text-white shadow-sm hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
-              >
-                {busy ? "Saving…" : "Save Changes"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => navigate(sectionIndex + 1)}
-                className="min-h-11 rounded-xl bg-primary px-5 font-semibold text-white"
-              >
-                Next →
-              </button>
-            )}
-          </nav>
         </fieldset>
       <aside
         id="preview"
         className="@min-[740px]:sticky top-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2 pb-3 text-base text-slate-900">
+        <div className="flex items-center gap-2 text-base text-slate-900 pb-3">
           {b.favicon && (
             <img width={18} height={18} alt="Favicon preview" src={b.favicon} />
           )}
-          <span className="material-symbols-outlined text-orange-600">smartphone</span>
+          <span className="material-symbols-outlined text-violet-700">smartphone</span>
           <strong>Live Preview – Storefront</strong>
         </div>
         <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-y-auto overscroll-contain rounded-[36px] border-[7px] border-slate-900 bg-white shadow-lg" tabIndex={0} aria-label="Storefront preview with sample products">
@@ -604,7 +495,6 @@ export default function Editor({
         <p className="mt-2 text-center text-xs text-slate-600">
           {!b.enabled && "Brand profile is off. "}Sample products and links
         </p>
-        </section>
       </aside>
       </form>
     </div>

@@ -1,3 +1,4 @@
+import { publishingInventory } from "@/lib/data/domain-inventory";
 import {
   ensureDefaultBrand,
   brandProfiles,
