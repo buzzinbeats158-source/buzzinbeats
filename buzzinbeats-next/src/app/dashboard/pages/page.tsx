@@ -29,6 +29,8 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
     .order("id", { ascending: false }).range(from, to));
 
   const db = createAdminClient();
+  const { data: columnPreference } = await db.from("page_table_preferences")
+    .select("hidden_columns").eq("user_id", user!.id).maybeSingle();
   const [profiles, { data: assignedDomains }, { data: premiumChoices }, domains] = flags.branding ? await Promise.all([
     brandProfiles(user!.id),
     db.from("brand_page_addresses").select("page_id,domain_name,path").eq("user_id", user!.id),
@@ -127,13 +129,13 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
     };
   });
 
-  async function activateAll() {
+  async function activateAll(ids: number[]) {
     "use server";
-    await activateAllPagesAction();
+    await activateAllPagesAction(ids);
   }
-  async function deactivateAll() {
+  async function deactivateAll(ids: number[]) {
     "use server";
-    await deactivateAllPagesAction();
+    await deactivateAllPagesAction(ids);
   }
 
   return (
@@ -177,6 +179,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
         pages={rows}
         planLimit={limit}
         initialActiveCount={activeCount}
+        initialHiddenColumns={columnPreference?.hidden_columns ?? ["content", "links", "brand", "domain", "url", "preview"]}
         activateAll={activateAll}
         deactivateAll={deactivateAll}
       />

@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 
-export default async function GeneralSettingsPage() {
+export default async function RecentlyDeletedPage() {
   const flags = await customerFeatures();
   const user = await getCurrentUser();
   const supabase = await createClient();

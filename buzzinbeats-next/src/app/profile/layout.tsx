@@ -1,6 +1,6 @@
 import { getPlanUsage } from "@/lib/data/pages";
 import { customerFeatures } from "@/lib/data/features";
-import { visible } from "@/lib/features";
+import { SectionLinks } from "@/components/ProfileActions";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { getCurrentUser } from "@/lib/data/current-user";
@@ -47,16 +47,8 @@ export default async function ProfileLayout({ children }: { children: React.Reac
       />
       <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 lg:p-6">
         <div className="mx-auto w-full max-w-4xl has-[#preview]:max-w-[1440px] flex-1">
-          <div className="mb-8 flex gap-2 overflow-x-auto border-b border-orange-100 pb-px">
-            {TABS.filter(t => visible(flags, t.href)).map((t) => (
-              <a
-                key={t.href}
-                href={t.href}
-                className="whitespace-nowrap px-4 py-3 text-sm font-bold text-slate-500 hover:text-primary"
-              >
-                {t.label}
-              </a>
-            ))}
+          <div className="empty:hidden mb-8 flex gap-2 overflow-x-auto border-b border-orange-100 pb-px">
+            <SectionLinks flags={flags} group="tabs" />
           </div>
           {children}
         </div>

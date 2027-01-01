@@ -1126,6 +1126,7 @@ export default function PageContentManager({
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
                 {flags.health && !kind && <a href={`/dashboard/links-products?filter=attention&product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
+                {flags.health && !kind && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                 <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
                   onClick={() => {
                     const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
@@ -1238,10 +1239,10 @@ export default function PageContentManager({
             </Link>
             <button onClick={exit} aria-label="Back to Dashboard"><QuickIcon name="arrow_back" /><span className="qe-desktop">Dashboard</span></button>
             <input aria-label="Page title" maxLength={50} value={design.title} onChange={event => change({ title: event.target.value })} />
-            <span className="qe-draft qe-status">{live ? "Published" : "Draft"}</span>
-            <span className="qe-status" role="status">{status === "Failed · Retry" ? "Unable to save" : dirty && !design.title.trim() ? "Title required" : pendingWrites || dirty ? "Saving…" : "All changes saved"}</span>
-            {status === "Failed · Retry" && <button onClick={() => save(design)}>Retry</button>}
-            <div className="qe-spacer" />
+            <label className="qe-page-url">
+              Page URL
+              <input readOnly value={publicUrl} title={publicUrl} onClick={event => event.currentTarget.select()} />
+            </label>
             <div className="qe-desktop flex">
               {icon("undo", "Undo", () => history(false), !past.length)}
               {icon("redo", "Redo", () => history(true), !future.length)}
@@ -1259,13 +1260,27 @@ export default function PageContentManager({
               setPreview(true);
             }}>Preview</button>
             <button className="qe-desktop" onClick={() => openSection("share")}>Share</button>
+            <span className="qe-status">{live ? "Published" : "Draft"}</span>
+            <span className="qe-status" role="status">
+              {pendingWrites ? status : dirty && !design.title.trim() ? "Title required"
+                : status === "Failed · Retry" ? "Unable to save"
+                : dirty ? "Unsaved changes" : "All changes saved"}
+            </span>
+            <button
+              aria-label="Save draft"
+              title={status === "Failed · Retry" ? "Retry save" : "Save draft"}
+              disabled={busy || pendingWrites > 0 || !design.title.trim() || (!dirty && status !== "Failed · Retry")}
+              onClick={() => save(design)}
+            >
+              <QuickIcon name="save" />
+            </button>
             <button className="qe-primary whitespace-nowrap disabled:opacity-50" disabled={busy || unchanged || formDirty || !design.title.trim()} onClick={async () => {
               if (quickWrite.current) return;
               quickWrite.current = true;
               setBusy(true);
               try { await save(design, true); }
               finally { quickWrite.current = false; setBusy(false); }
-            }}>{unchanged ? "Published" : <>Publish<span className="qe-desktop">{live ? " Changes" : " Page"}</span></>}</button>
+            }}>Publish</button>
           </>}
         </>} />
       {showLibrary && <QuickDialog title="Saved Products" close={() => {

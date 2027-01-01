@@ -29,6 +29,8 @@ export function routeFeature(path: string): Feature | undefined {
     "/dashboard/store": "settings", "/dashboard/link-monitor": "health",
     "/dashboard/landing-layouts": "layouts", "/dashboard/settings": "settings",
     "/dashboard/brands-domains": "branding",
+    "/profile/branding": "branding", "/profile/domains": "branding",
+    "/profile/integrations": "settings", "/profile/notifications": "settings",
   };
   if (path === "/api/pages" || path === "/api/pages/qr-preview") return "create";
   if (/^\/api\/pages\/[^/]+\/products\/auto-add/.test(path)) return "amazon";

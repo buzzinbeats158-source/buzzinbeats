@@ -166,7 +166,7 @@ export async function togglePageStatusAction(pageId: number, status: "active" | 
  * limit, mirroring PageController@activateAll (activates newest first,
  * skips once the limit is hit). No-op (all inactive) when bypass or
  * plan limit is 0. */
-export async function activateAllPagesAction() {
+export async function activateAllPagesAction(selectedIds?: number[]) {
   await requireFeature("pages");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
@@ -186,8 +186,9 @@ export async function activateAllPagesAction() {
     .order("id", { ascending: false });
 
   if (listError) throw Error("Could not check available pages.");
-  const slots=Math.max(0,limit-pages.filter(p=>p.status==="active").length);
-  const candidates=pages.filter(p=>p.status!=="active" && p.workspace!=="store").slice(0,slots);
+  const activeCount = pages.filter(p=>p.status === "active").length;
+  const slots=Math.max(0,limit-activeCount);
+  const candidates=pages.filter(p=>p.status!=="active" && p.workspace!=="store" && (!selectedIds?.length || selectedIds.includes(p.id))).slice(0,slots);
   if(candidates.length){
     const {error}=await supabase.from("pages").update({status:"active",updated_at:new Date().toISOString()})
       .eq("user_id",user.id).in("id",candidates.map(p=>p.id));
@@ -199,22 +200,35 @@ export async function activateAllPagesAction() {
 }
 
 /** Deactivates every page for the user, mirroring PageController@deactivateAll. */
-export async function deactivateAllPagesAction() {
+export async function deactivateAllPagesAction(selectedIds?: number[]) {
   await requireFeature("pages");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("pages")
+  const update = supabase.from("pages")
     .update({ status: "inactive", updated_at: new Date().toISOString() })
-    .or("workspace.is.null,workspace.neq.store")
-    .eq("user_id", user.id)
-    .is("deleted_at", null);
+    .eq("user_id", user.id).is("deleted_at", null);
+  const { error } = selectedIds?.length
+    ? await update.in("id", selectedIds)
+    : await update.or("workspace.is.null,workspace.neq.store");
 
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard/pages");
   revalidatePath("/dashboard");
+}
+
+export async function savePageTablePreferences(hiddenColumns: string[]) {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not authenticated");
+  const allowed = new Set(["number", "title", "content", "products", "clicks", "links", "status", "brand", "domain", "url", "preview", "edit", "qr"]);
+  const hidden = [...new Set(hiddenColumns.filter(column => allowed.has(column)))];
+  const { error } = await createAdminClient().from("page_table_preferences").upsert({
+    user_id: user.id,
+    hidden_columns: hidden,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" });
+  if (error) throw new Error("Could not save column preferences.");
 }
 
 /** Shared active-page-count / plan-limit lookup used by the toggle and
@@ -232,7 +246,7 @@ export async function getPlanUsage(userId: number, bypassSubscription: boolean) 
     activeSubscription(userId),
   ]);
   if (countError) throw new Error("Could not check page usage.");
-  if (bypassSubscription && !subscription?.plan) {
+  if (!subscription?.plan) {
     return { activeCount: activeCount ?? 0, limit: Infinity, planName: null as string | null };
   }
 
@@ -243,6 +257,6 @@ export async function getPlanUsage(userId: number, bypassSubscription: boolean) 
   }
   const { getPlanConfig } = await import("./subscription-plans");
   const PLAN_CONFIG = await getPlanConfig(subscription?.plan);
-  const planConfig = subscription?.plan ? PLAN_CONFIG[subscription.plan] : PLAN_CONFIG.starter;
+  const planConfig = PLAN_CONFIG[subscription.plan];
   return { activeCount: activeCount ?? 0, limit: planConfig?.pages ?? 0, planName: planConfig?.name ?? null };
 }

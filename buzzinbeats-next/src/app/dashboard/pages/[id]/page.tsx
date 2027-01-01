@@ -42,6 +42,7 @@ import { freezeLegacyLinkPage, readSnapshot } from "@/lib/data/page-snapshots";
 import { publicPageUrl } from "@/lib/public-page-url";
 import {landingBrand,pageBrand,publicBrand, readBrand, templateBrand} from "@/lib/brand"
 
+
 function draftHash(layout: Design) {
   const json = JSON.stringify(layout, (_, value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return value;
@@ -422,6 +423,7 @@ export default async function PageDetailsPage({
       revalidatePath(`/dashboard/pages/${pageId}`);
       revalidatePath("/dashboard/pages");
       revalidatePath("/dashboard/links-products");
+      revalidatePath("/dashboard/redirect-links");
     }
 
     async function editDestination(formData: FormData) {
@@ -430,6 +432,9 @@ export default async function PageDetailsPage({
       formData.set("value", String(formData.get("destination_url") ?? ""));
       const result = await editItem("redirect", targetId, editableTarget.edit_token, "destination_url", formData);
       if (result.error) throw Error(result.error);
+      revalidatePath(`/dashboard/pages/${pageId}`);
+      revalidatePath("/dashboard/redirect-links");
+      revalidatePath(new URL(standardUrl).pathname);
     }
 
     return (

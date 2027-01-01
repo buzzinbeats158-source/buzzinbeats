@@ -140,6 +140,8 @@ body {
   list-style: none !important;
 }
 
+/* Draw the default bullet as text so it stays visible in embedded previews too,
+   where browser list-marker rendering can be reset by the preview document. */
 .rt-content ul > li:not([data-marker])::before,
 .rt-editor ul > li:not([data-marker])::before {
   content: "•";
@@ -147,6 +149,11 @@ body {
   left: -1.1em;
   width: 1em;
   text-align: center;
+}
+
+.rt-content ol > li:not([data-marker]),
+.rt-editor ol > li:not([data-marker]) {
+  list-style: decimal outside !important;
 }
 
 .rt-content li,
