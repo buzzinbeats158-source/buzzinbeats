@@ -9,6 +9,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://buzzinbeats.com"),
   ...(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? {robots: {index:false,follow:false}} : {}),
   title: "BuzzinBeats",
   description: "One link. One QR code. Every platform.",

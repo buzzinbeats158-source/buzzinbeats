@@ -21,6 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminNavLinks />
         <div className="absolute bottom-4 left-0 w-full px-2">
           <form action="/logout" method="post">
+            <input type="hidden" name="scope" value="admin" />
             <button
               type="submit"
               className="flex w-full items-center justify-center rounded-lg px-3 py-3 text-slate-500 transition-colors group-hover:justify-start hover:bg-red-50 hover:text-red-500"

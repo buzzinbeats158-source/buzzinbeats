@@ -7,6 +7,7 @@ import Link from "next/link";
 import GoogleAuth from "@/components/GoogleAuth";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
 function GoogleError() {
   const params = useSearchParams();
@@ -15,8 +16,9 @@ function GoogleError() {
     : null;
 }
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    router.replace(safeReturnTo(searchParams.get("next")) ?? "/dashboard");
     router.refresh();
   }
 
@@ -61,8 +63,8 @@ export default function LoginPage() {
           </div>
         )}
 
-        <Suspense fallback={null}><GoogleError /></Suspense>
-        <GoogleAuth label="Sign in with Google" />
+        <GoogleError />
+        <GoogleAuth label="Sign in with Google" next={searchParams.get("next")} />
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="ml-1 text-sm font-semibold text-slate-700" htmlFor="email">
@@ -108,17 +110,6 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="flex items-center px-1">
-            <input
-              id="remember"
-              type="checkbox"
-              className="h-4 w-4 rounded accent-primary"
-            />
-            <label htmlFor="remember" className="ml-2 text-sm text-slate-600">
-              Keep me logged in
-            </label>
-          </div>
-
           <button
             type="submit"
             disabled={loading}
@@ -140,4 +131,8 @@ export default function LoginPage() {
       </div>
     </AuthShell>
   );
+}
+
+export default function LoginPage() {
+  return <Suspense fallback={null}><LoginForm /></Suspense>;
 }

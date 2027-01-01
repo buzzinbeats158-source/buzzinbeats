@@ -1,4 +1,8 @@
 import Link from "next/link";
+import type { Metadata } from "next";
+import { getAccountState } from "@/lib/data/current-user";
+
+export const metadata: Metadata = { alternates: { canonical: "/landing" } };
 import HeroCarousel from "@/components/HeroCarousel";
 import CreatorMarquee from "@/components/CreatorMarquee";
 
@@ -106,7 +110,10 @@ const TESTIMONIALS = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const account = await getAccountState();
+  const primaryHref = account.status === "guest" ? "/register" : "/dashboard";
+  const primaryLabel = account.status === "guest" ? "Start with BuzzinBeats" : "Go to Dashboard";
   return (
     <>
       <style>{`
@@ -706,11 +713,11 @@ export default function HomePage() {
 
             <div className="mt-12 flex flex-wrap items-center gap-4">
               <Link
-                href="/register"
+                href={primaryHref}
                 className="font-display inline-flex items-center gap-2 rounded-xl px-8 py-4 font-bold text-white shadow-xl transition-all hover:scale-105"
                 style={{ background: "linear-gradient(135deg, #FF6600, #FF8533)", boxShadow: "0 12px 32px rgba(255,102,0,0.35)" }}
               >
-                Start with BuzzinBeats
+                {primaryLabel}
                 <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
                   arrow_forward
                 </span>
@@ -923,16 +930,16 @@ export default function HomePage() {
             </p>
             <div className="flex flex-col justify-center gap-4 sm:flex-row">
               <Link
-                href="/register"
+                href={primaryHref}
                 className="rounded-xl bg-primary px-12 py-5 text-center font-bold text-white shadow-lg transition-all hover:-translate-y-1 hover:shadow-primary/40"
               >
-                Create my free link page →
+                {account.status === "guest" ? "Create my free link page →" : "Go to Dashboard →"}
               </Link>
               <Link
-                href="/register"
+                href={primaryHref}
                 className="rounded-xl border border-white/20 bg-white/10 px-12 py-5 text-center font-bold text-white backdrop-blur-md transition-all hover:bg-white/20"
               >
-                View Demo Shop
+                {account.status === "guest" ? "View Demo Shop" : "Explore Dashboard"}
               </Link>
             </div>
             <p className="mt-8 text-sm opacity-50">Free to start · No credit card required · Cancel anytime</p>

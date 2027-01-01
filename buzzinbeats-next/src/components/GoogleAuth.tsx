@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
-export default function GoogleAuth({ label }: { label: string }) {
+export default function GoogleAuth({ label, next }: { label: string; next?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -23,7 +24,14 @@ export default function GoogleAuth({ label }: { label: string }) {
       const { error } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin + "/auth/callback",
+          redirectTo: (() => {
+            const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL;
+            if (!configuredOrigin) throw new Error("Missing configured site origin");
+            const callback = new URL("/auth/callback", configuredOrigin);
+            const destination = safeReturnTo(next ?? new URL(window.location.href).searchParams.get("next"));
+            if (destination) callback.searchParams.set("next", destination);
+            return callback.toString();
+          })(),
           queryParams: { prompt: "select_account" },
         },
       });
