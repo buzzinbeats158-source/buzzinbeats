@@ -1,3 +1,4 @@
+import { getPlanUsage } from "@/lib/data/pages";
 import { customerFeatures } from "@/lib/data/features";
 import { visible } from "@/lib/features";
 import { redirect } from "next/navigation";
@@ -14,10 +15,14 @@ const TABS = [
 ];
 
 export default async function ProfileLayout({ children }: { children: React.ReactNode }) {
-  const flags = await customerFeatures();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const [flags, usage] = await Promise.all([
+    customerFeatures(),
+    getPlanUsage(user.id, user.bypass_subscription ?? false),
+  ]);
+  const limit = Number.isFinite(usage.limit) ? usage.limit : null;
   const avatarUrl =
     publicStorageUrl(user.profile_photo_path) ??
     `https://www.gravatar.com/avatar/${crypto
@@ -27,7 +32,12 @@ export default async function ProfileLayout({ children }: { children: React.Reac
 
   return (
     <div className="flex h-screen overflow-hidden bg-background-light">
-      <DashboardSidebar flags={flags}
+      <DashboardSidebar
+        flags={flags}
+        planName={usage.planName}
+        activeCount={usage.activeCount}
+        pageLimit={limit}
+        usagePct={limit ? Math.min(100, Math.round(100 * usage.activeCount / limit)) : 0}
         user={{
           name: user.name,
           email: user.email,

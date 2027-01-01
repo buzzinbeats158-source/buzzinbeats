@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Script from "next/script";
-import { useRouter } from "next/navigation";
 
 const PLAN_BLURBS: Record<string, string> = {
   starter: "Essential tools to get started",
@@ -21,7 +20,6 @@ export default function CheckoutForm({
   cycle: string;
   razorpayKeyId: string;
 }) {
-  const router = useRouter();
   const [months, setMonths] = useState(cycle === "yearly" ? 12 : 1);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(null);
@@ -89,7 +87,7 @@ export default function CheckoutForm({
             return;
           }
           setSuccess(verify.message);
-          setTimeout(() => router.push("/profile/subscription"), 2000);
+          setTimeout(() => window.location.replace("/profile/subscription"), 2000);
         },
         modal: { ondismiss: () => setPaying(false) },
       });
