@@ -1261,7 +1261,7 @@ export default function PageContentManager({
             }}>Preview</button>
             <button className="qe-desktop" onClick={() => openSection("share")}>Share</button>
             <span className="qe-status">{live ? "Published" : "Draft"}</span>
-            <span className="qe-status" role="status">
+            <span className="qe-status" role="status" data-saved={!dirty && status === "Saved"}>
               {pendingWrites ? status : dirty && !design.title.trim() ? "Title required"
                 : status === "Failed · Retry" ? "Unable to save"
                 : dirty ? "Unsaved changes" : "All changes saved"}

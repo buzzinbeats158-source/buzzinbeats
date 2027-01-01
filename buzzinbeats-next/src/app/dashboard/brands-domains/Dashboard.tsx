@@ -1,7 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { staging, stagingSubdomains } from "@/lib/staging";
-import { Premium } from "@/components/Premium";
+import { stagingSubdomains } from "@/lib/staging";
 import { Action as PremiumAction } from "@/components/PremiumActions";
 import { eligiblePremiumHost } from "@/lib/premium/public-destination";
 import { resizeToWebp } from "@/lib/image";
@@ -22,6 +19,7 @@ import { revalidatePath } from "next/cache";
 import BrandNav, { brandSections } from "./BrandNav";
 import Editor from "./Editor";
 import { validate, type Brand } from "@/lib/brand";
+import { adminDefaultTemplate } from "@/lib/data/templates";
 
 async function load(
   id: string,
@@ -318,7 +316,7 @@ export default async function Dashboard({
           .map((a) => a.page_id) || [],
     })),
     ...(await Promise.all(
-      (premiumDomains || []).map(async (d) => {
+      (premiumDomains || []).filter(d => d.host.endsWith(".15bzz.com")).map(async (d) => {
         const entitlement = access.find((r) => r.code === d.code);
         const addon = Array.isArray(d.premium_addons)
           ? d.premium_addons[0]
@@ -653,9 +651,8 @@ export default async function Dashboard({
       
       {current && tab === "Branding" && (
         <Editor
-          key={current.id + "-" + query.tab}
-          base={base}
-          section={brandSections.find(item => item.id === query.tab)?.id ?? "profile"}
+          key={current.id}
+          previewTemplate={await adminDefaultTemplate()}
           otherNames={names
             .filter((n) => n.id !== current.id)
             .map((n) => n.name)}
@@ -684,7 +681,7 @@ export default async function Dashboard({
             const url =
               host && eligible.some((d) => d.name === host)
                 ? paid
-                  ? paidSubdomainUrl(host, paid.path, stagingSubdomains)
+                  ? paidSubdomainUrl(host, paid.path)
                   : "https://" +
                     host +
                     "/" +
@@ -765,7 +762,7 @@ export default async function Dashboard({
                     : d.status;
                 const url = active
                   ? d.paid
-                    ? paidSubdomainUrl(d.key, "", stagingSubdomains)
+                    ? paidSubdomainUrl(d.key, "")
                     : "https://" + hostname
                   : null;
                 const brand = names.find((name) => name.id === d.brand)?.name;
@@ -1023,7 +1020,6 @@ export default async function Dashboard({
                                   ? paidSubdomainUrl(
                                       d.key,
                                       path ?? page.slug,
-                                      stagingSubdomains,
                                     )
                                   : `https://${hostname}/${encodeURIComponent(path ?? page.slug)}`;
                                 return (
@@ -1307,11 +1303,6 @@ export default async function Dashboard({
                 : []),
             ]}
           />
-          {!stagingSubdomains && (
-            <div id="premium">
-              <Premium branding />
-            </div>
-          )}
         </>
       )}
     </div>

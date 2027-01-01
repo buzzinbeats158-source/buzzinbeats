@@ -32,9 +32,9 @@ export function brandedHostname(domain: string) {
   return domain.includes(".") ? domain : domain + ".15bzz.com";
 }
 
-export function paidSubdomainUrl(label: string, path: string, testMode = false) {
-  const base = testMode
-    ? "https://staging.buzzingbeats.com/test-subdomains/" + encodeURIComponent(label)
-    : "https://" + label + ".15bzz.com";
-  return base + "/" + encodeURIComponent(path);
+export function paidSubdomainUrl(label: string, path: string) {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) {
+    throw Error("Invalid brand name.");
+  }
+  return "https://" + label + ".15bzz.com/" + encodeURIComponent(path);
 }

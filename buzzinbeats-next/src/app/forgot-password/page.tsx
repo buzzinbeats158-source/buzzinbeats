@@ -112,7 +112,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </div>
-      <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center"><a href="/login" className="flex items-center justify-center gap-1 text-sm font-bold text-slate-600 hover:text-primary"><span aria-hidden="true" className="material-symbols-outlined text-lg">arrow_back</span>Back to Login</a></div>
+      <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center"><a href="/login" className="inline-flex min-h-11 items-center justify-center gap-1 px-2 text-sm font-bold text-slate-600 hover:text-primary"><span aria-hidden="true" className="material-symbols-outlined text-lg">arrow_back</span>Back to Login</a></div>
     </AuthShell>
   );
 }

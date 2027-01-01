@@ -120,6 +120,7 @@ export async function POST(req: Request) {
         : String(host).trim().toLowerCase();
     const domain = domains.find((d) => d.host === address && d.code === code);
     if (action === "connect") {
+      if (code !== "short" || !/^[a-z0-9-]+[.]15bzz[.]com$/.test(address)) return fail("Use a 15bzz.com brand address.");
       const zone = items.find((i) => i.a.code === "short")?.a.zone;
       if (
         !item.available ||

@@ -669,7 +669,7 @@ export default function BrandUrl({
           >
             <a
               className="break-all font-semibold text-indigo-700 underline"
-              href={paidSubdomainUrl(n.name, "", testMode)}
+              href={paidSubdomainUrl(n.name, "")}
             >
               {n.name}.15bzz.com
             </a>

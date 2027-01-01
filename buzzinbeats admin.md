@@ -14,46 +14,19 @@ TempAdminTest123!
 
 
 
+stage
+https://buzzin-stage.vercel.app/manage-56buzzinbeats-qr-master-admin-page/login
+Admin UI- staging-admin@example.invalid
+pass-Maple!8vQ4-Lunar7zW2
 
+stage user
+https://buzzin-stage.vercel.app/dashboard/pages
+url id
+review - 10Logitech%10Logitech%%%%
 
-
-
-
-AWS\_SERVER\_IP: 54.252.98.109
-
-buzzinbeats- 733202871039
-
-
-
-
-
-
-
-
-
-connect server:
-
-ssh -i "C:\\GitHub\\buzzinbeats\\aws\\buzzinkey.pem" ubuntu@54.252.98.109
-
-
-
-**manual update site from git**
-
-cd /var/www/buzzinbeats
-
-sudo -u www-data git pull origin main
-
-sudo -u www-data php artisan migrate --force
-
-sudo -u www-data php artisan optimize:clear
-
-
-
-**staging removed (2026-08-12)** — local now deploys straight to production. The `staging` server, DB, nginx vhost, and SSL cert were torn down; the git `staging` branch was deleted. One unmerged feature (resource pages) was preserved at branch `archive/staging-resource-page` before deletion — merge it into `main` when ready.
-
-
-
-
+page id :- reviewer@example.invalid
+pass- 7DGnQGMvOvwgjG_CZnyZyPt66Tj-UOjW4Ejg
+ 
 
 
 

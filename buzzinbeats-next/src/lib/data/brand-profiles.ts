@@ -53,7 +53,7 @@ export async function preferredBrandUrl(page: { id: number; user_id: number; bra
 
     .is("brand_urls.disconnected_at", null)
     .gt("brand_urls.expires_at", new Date().toISOString()).maybeSingle();
-  return data ? paidSubdomainUrl(data.domain_name, data.path, stagingSubdomains) : null;
+  return data ? paidSubdomainUrl(data.domain_name, data.path) : null;
 }
 
 export async function getBrandOwner() {
@@ -67,20 +67,11 @@ export async function getBrandOwner() {
 export async function brandDomainOptions(userId: number) {
   if (process.env.DOMAIN_ROUTING !== "on" && !stagingSubdomains) return [];
   const db = createAdminClient();
-  const [{ data: subdomains }, { data: premium }] = await Promise.all([
-    brandedSubdomainsEnabled() ? db.from("brand_urls").select("name,brand_id,is_primary")
-      .eq("user_id", userId).is("disconnected_at", null).gt("expires_at", new Date().toISOString())
-      .throwOnError() : { data: [] },
-    db.from("creator_domains").select("host,brand_id,brand_primary,premium_addons(*)")
-      .eq("user_id", userId).eq("state", "Connected").not("brand_id", "is", null).throwOnError(),
-  ]);
-  const { eligiblePremiumHost } = await import("@/lib/premium/public-destination");
-  const customDomains = await Promise.all((premium ?? []).map(async row => {
-    const addon = Array.isArray(row.premium_addons) ? row.premium_addons[0] : row.premium_addons;
-    if (!await eligiblePremiumHost(userId, row.host, addon)) return null;
-    return { name: row.host as string, brand_id: row.brand_id as string, is_primary: row.brand_primary as boolean };
-  }));
-  return [...(subdomains ?? []), ...customDomains.filter(row => row !== null)];
+  if (!brandedSubdomainsEnabled()) return [];
+  const { data } = await db.from("brand_urls").select("name,brand_id,is_primary")
+    .eq("user_id", userId).is("disconnected_at", null).gt("expires_at", new Date().toISOString())
+    .throwOnError();
+  return data ?? [];
 }
 
 export async function validatedBrandDomain(userId: number, brandId: string, choice: string) {

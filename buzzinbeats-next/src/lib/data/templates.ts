@@ -15,6 +15,14 @@ export async function templateLibrary() {
     .sort((a, b) => a.order - b.order);
 }
 
+export async function adminDefaultTemplate() {
+  const library = await templateLibrary();
+  return library.find(item => item.primary && item.enabled && !item.pro)?.id
+    ?? library.find(item => item.enabled && !item.pro)?.id
+    ?? library.find(item => item.enabled)?.id
+    ?? defaults[0].id;
+}
+
 export async function startingTemplate(userId: number, pro: boolean) {
   const [library, { data, error }] = await Promise.all([
     templateLibrary(),

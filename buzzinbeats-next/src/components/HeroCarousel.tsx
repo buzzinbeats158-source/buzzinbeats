@@ -335,6 +335,7 @@ const SLIDES = [
 export default function HeroCarousel() {
   const [current, setCurrent] = useState(0);
   const pausedRef = useRef(false);
+  const focusWithinRef = useRef(false);
 
   const goTo = useCallback((index: number) => {
     setCurrent(((index % SLIDE_COUNT) + SLIDE_COUNT) % SLIDE_COUNT);
@@ -345,7 +346,7 @@ export default function HeroCarousel() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!pausedRef.current) {
+      if (!pausedRef.current && !focusWithinRef.current) {
         setCurrent((c) => (c + 1) % SLIDE_COUNT);
       }
     }, AUTO_ADVANCE_MS);
@@ -355,6 +356,12 @@ export default function HeroCarousel() {
   return (
     <section
       className="hero-carousel"
+      onFocusCapture={() => (focusWithinRef.current = true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          focusWithinRef.current = false;
+        }
+      }}
       onMouseEnter={() => (pausedRef.current = true)}
       onMouseLeave={() => (pausedRef.current = false)}
       onMouseDown={() => (pausedRef.current = true)}
@@ -363,8 +370,8 @@ export default function HeroCarousel() {
       onTouchEnd={() => (pausedRef.current = false)}
     >
       <div className="hero-track" style={{ transform: `translateX(-${current * 100}%)`, transition: "transform 0.7s ease-in-out" }}>
-        {SLIDES.map((slide) => (
-          <div className="hero-slide" key={slide.key}>
+        {SLIDES.map((slide, index) => (
+          <div className="hero-slide" key={slide.key} aria-hidden={current !== index} inert={current !== index}>
             <div className="relative z-10 flex w-full max-w-6xl flex-col items-center gap-8 md:flex-row md:gap-12">
               <div className="space-y-5 text-center md:w-1/2 md:text-left">
                 <span className="inline-block rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold uppercase tracking-widest text-primary">

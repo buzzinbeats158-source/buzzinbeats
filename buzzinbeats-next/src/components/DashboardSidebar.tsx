@@ -161,7 +161,6 @@ export default function DashboardSidebar({
           >
             <span className="material-symbols-outlined shrink-0">{item.icon}</span>
             {!compact && <span className="whitespace-nowrap text-sm font-bold">{item.label}</span>}
-            {!compact && <span className="min-w-0 text-sm font-bold">{item.label}</span>}
             {item.href === "/dashboard/link-monitor" && brokenLinkCount > 0 && (
               <span
                 className={`rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white ${compact ? "absolute right-1 top-1" : "ml-auto"}`}

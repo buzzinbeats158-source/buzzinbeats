@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 const env = process.env;
 const ref = env.STAGING_SUPABASE_REF;
-const site = "https://staging.buzzingbeats.com";
+const site = "https://buzzinbeats.com";
 assert(
   /^[a-z]{20}$/.test(ref || "") && ref !== "lxmgzvxjehovzbrmtluh",
   "Separate project required",
@@ -65,7 +65,7 @@ try {
     "utf8",
   );
   await db.query(sql);
-  await db.query(`create or replace function public.new_page_origin() returns text language sql stable set search_path='' as $$ select 'https://staging.buzzingbeats.com'::text $$;
+  await db.query(`create or replace function public.new_page_origin() returns text language sql stable set search_path='' as $$ select 'https://buzzinbeats.com'::text $$;
  insert into public.system_settings(key,value) values ('free_page_limit','3'),('razorpay_environment','test'),('feature_broadcast','off');
  select pg_notify('pgrst','reload schema')`);
   for (const [bucket, visible, limit] of [

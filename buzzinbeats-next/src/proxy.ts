@@ -14,12 +14,8 @@ export async function proxy(request: NextRequest) {
     const path = request.nextUrl.pathname;
     if (path.startsWith("/_next/static/") || path === "/_next/image") return NextResponse.next();
     const unavailable = () => new NextResponse("Page not found", { status: 404 });
-    if (!["GET", "HEAD"].includes(request.method)) return unavailable();
-    // Legacy slots own only the root. Keep their current destination ahead of
-    // wildcard routing where an older purchase overlaps a branded address.
-    if (brandedSubdomainsEnabled() && (path !== "/" || !await resolveCustomDomain(hostname)))
-      return (await creatorRoute(request)) ?? unavailable();
-    if (path !== "/") return unavailable();
+    if (path !== "/") return (await creatorRoute(request)) ?? unavailable();
+    if ( !["GET", "HEAD"].includes(request.method)) return unavailable();
     const label = hostname.slice(0, -".15bzz.com".length);
     if (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) && !["www", "api", "admin"].includes(label)) {
       const url = request.nextUrl.clone();

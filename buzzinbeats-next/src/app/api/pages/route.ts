@@ -1,5 +1,3 @@
-import { publishingInventory } from "@/lib/data/domain-inventory";
-import { stagingSubdomains } from "@/lib/staging";
 import {
   ensureDefaultBrand,
   brandProfiles,
@@ -90,13 +88,7 @@ export async function POST(request: Request) {
     if (host && host !== "standard" && form.get("mode") !== "store")
       throw Error("Select an address belonging to your brand.");
     if (host && host !== "standard") {
-      const { account, activeHosts } = await import("@/lib/premium/service");
-      if (
-        !activeHosts(await account()).some(
-          (d) => d.host === host && !d.brand_id,
-        )
-      )
-        throw Error("Choose an active domain.");
+      throw Error("Choose buzzinbeats.com or a brand assigned to 15bzz.com.");
     }
     const page = await createPageAction(form);
     if (host && form.get("mode") === "store")
@@ -236,7 +228,7 @@ export async function PATCH(request: Request) {
               brandedHostname(domain) +
               "/" +
               encodeURIComponent(page.slug)
-            : paidSubdomainUrl(domain, page.slug, stagingSubdomains)
+            : paidSubdomainUrl(domain, page.slug)
           : publicPageUrl(page),
       conflict: Boolean(
         domain &&

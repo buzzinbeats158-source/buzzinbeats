@@ -1,13 +1,15 @@
 import { parseStringArray } from "@/lib/public-page/store-configs";
+import { hasTaggedAmazonLink } from "@/lib/public-page/affiliate";
 
-type Product = { store_platform: unknown };
+type Product = { store_platform: unknown; link: unknown };
 
 /** Port of the Affiliate Disclosure section in the old page.blade.php. */
 export default function AffiliateDisclosure({ products }: { products: Product[] }) {
-  if (products.length === 0) return null;
+  const affiliateProducts = products.filter(hasTaggedAmazonLink);
+  if (affiliateProducts.length === 0) return null;
 
   const allStoreNames = Array.from(
-    new Set(products.flatMap((p) => parseStringArray(p.store_platform)).filter(Boolean))
+    new Set(affiliateProducts.flatMap((p) => parseStringArray(p.store_platform)).filter(Boolean))
   );
 
   let storeText: string;

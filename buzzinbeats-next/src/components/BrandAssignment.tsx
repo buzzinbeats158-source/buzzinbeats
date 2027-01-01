@@ -33,7 +33,7 @@ export default function BrandAssignment({ brands, domains, brandId, domain, slug
         <select name="brandDomain" value={host} onChange={event => setHost(event.target.value)} className="block rounded-lg border p-2">
           <option value="keep">Keep current public address</option>
           {selected && eligible.some(d=>d.is_primary) && <option value="primary">Move to brand’s primary domain</option>}
-          <option value="">Standard Buzzing Beat address</option>
+          <option value="">buzzinbeats.com</option>
           {eligible.map(item => <option key={item.name} value={item.name}>{brandedHostname(item.name)}</option>)}
         </select>
       </label>

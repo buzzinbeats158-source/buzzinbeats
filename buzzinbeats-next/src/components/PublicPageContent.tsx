@@ -30,6 +30,7 @@ import RedirectLinkSection from "@/components/RedirectLinkSection";
 import DigitalProductSection from "@/components/DigitalProductSection";
 import { arrange, placement } from "@/lib/page-layout";
 import AffiliateDisclosure from "@/components/AffiliateDisclosure";
+import { hasTaggedAmazonProduct } from "@/lib/public-page/affiliate";
 
 
 export type Props = {
@@ -251,7 +252,7 @@ export async function renderPublicPage({ params }: Props, brandedRequest: boolea
             )}
         </div>
 
-        {linkPage ? <PublicLandingPageFooter title={page.title} url={shareUrl} brand={modern ? brand : undefined} affiliate={products.length>0}/> : <AffiliateDisclosure products={products} />}
+        {linkPage ? <PublicLandingPageFooter title={page.title} url={shareUrl} brand={modern ? brand : undefined} affiliate={hasTaggedAmazonProduct(products)}/> : <AffiliateDisclosure products={products} />}
       </main>
 
       {!linkPage && !personalBranding && <SiteFooter />}

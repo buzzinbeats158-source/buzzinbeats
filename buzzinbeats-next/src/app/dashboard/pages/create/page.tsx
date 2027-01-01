@@ -16,6 +16,7 @@ import {
   publicPageUrl,
 } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
+import PageTypeIllustration, { PageTypeIcon } from "@/components/PageTypeIllustration";
 
 type PageRecord = {
   id: number;
@@ -502,22 +503,12 @@ export default function CreatePageScreen() {
     );
 
   return (
-    <div
-      className={
-        editId || mode === "store"
-          ? "mx-auto max-w-2xl"
-          : "mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-indigo-50 via-white to-orange-50 p-3 sm:p-6"
-      }
-    >
-      <div className="mb-4 flex items-center justify-between">
+    <div className={editId || mode === "store" ? "mx-auto max-w-2xl" : "mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-orange-50 via-white to-orange-50/70 p-3 sm:p-6 dark:from-slate-950 dark:via-slate-900 dark:to-orange-950/30"}>
+      <div className="mb-5 flex items-center justify-between rounded-2xl border border-orange-100 bg-white/90 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/90 sm:px-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {isEditMode ? "Edit Page Identity" : "Create New"}
-          </h1>
-          <p className="text-slate-500">
-            {isEditMode
-              ? "Update your page details and settings."
-              : "Choose how your QR code should open for your audience."}
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{isEditMode ? "Edit Page Identity" : "Create New Page"}</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {isEditMode ? "Update your page details and settings." : "Choose how your QR code should open for your audience."}
           </p>
         </div>
       </div>
@@ -537,144 +528,47 @@ export default function CreatePageScreen() {
         </div>
       )}
 
-      {!editId && (
-        <section className="mb-4 space-y-4">
-          {mode && (
-            <fieldset className="grid gap-3 md:grid-cols-2">
-              <legend className="sr-only">Page type</legend>
-              {(mode === "store"
-                ? [
-                    [
-                      "store",
-                      "storefront",
-                      "Quick Store",
-                      "Showcase products, downloads, services and courses.",
-                    ],
-                  ]
-                : [
-                    [
-                      "direct",
-                      "link",
-                      "Direct Link",
-                      "Send people straight to a single target page (YouTube, Amazon, website, etc.).",
-                    ],
-                    [
-                      "links",
-                      "layers",
-                      "Landing Page",
-                      "Open a branded page to showcase multiple products, affiliate links and other links.",
-                    ],
-                  ]
-              ).map(([value, icon, name, description]) => (
-                <label
-                  key={value}
-                  className={`relative flex min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-2xl border p-3 shadow-sm transition hover:shadow-lg has-checked:border-orange-600 has-checked:ring-1 has-checked:ring-orange-600 has-focus-visible:outline-2 has-focus-visible:outline-orange-600 ${value === "direct" ? "border-indigo-200 bg-blue-50/80" : "border-orange-200 bg-orange-50/90"}`}
-                >
-                  <input
-                    className="peer sr-only"
-                    type="radio"
-                    name="method"
-                    checked={mode === value && !studio}
-                    onChange={() => {
-                      setStudio(false);
-                      setMode(value);
-                    }}
-                  />
-                  <span
-                    className="absolute right-4 top-4 grid size-7 place-items-center rounded-full border-2 border-slate-300 text-transparent peer-checked:border-orange-600 peer-checked:bg-orange-600 peer-checked:text-white"
-                    aria-hidden
-                  >
-                    ✓
-                  </span>
-                  <span className="flex gap-3 pr-8">
-                    {value === "store" ? (
-                      <span className="material-symbols-outlined">{icon}</span>
-                    ) : (
-                      <Image
-                        alt=""
-                        width={40}
-                        height={40}
-                        className="size-10 shrink-0"
-                        src={
-                          value === "direct"
-                            ? "/template-demo/chain.webp"
-                            : "/template-demo/layers.webp"
-                        }
-                      />
-                    )}
-                    <span>
-                      <strong className="block text-xl tracking-tight text-slate-950">
-                        {name}
-                      </strong>
-                      <span className="block text-[13px] leading-4 text-slate-600">
-                        {description}
-                      </span>
-                    </span>
-                  </span>
-                  {value !== "store" && (
-                    <Image
-                      alt=""
-                      width={value === "direct" ? 453 : 473}
-                      height={value === "direct" ? 315 : 356}
-                      src={
-                        value === "direct"
-                          ? "/template-demo/direct.webp"
-                          : "/template-demo/landing.webp"
-                      }
-                      className="mx-auto mt-auto w-full max-w-[320px] rounded-xl"
-                    />
-                  )}
-                </label>
-              ))}
-              {ready && (
-                <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
-                  <input
-                    type="radio"
-                    name="method"
-                    checked={studio}
-                    onChange={() => {
-                      setStudio(true);
-                      if (mode === "direct") setMode("links");
-                    }}
-                  />
-                  {mode === "store" ? "AI Store" : "AI Showcase"}
-                </label>
-              )}
-            </fieldset>
-          )}
-          {mode === "direct" && (
-            <label className="block font-bold">
-              Destination URL
-              <input
-                className="mt-2 w-full rounded-lg border p-3 font-normal"
-                type="url"
-                maxLength={4096}
-                placeholder="Paste the full destination URL"
-                value={destination}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setDestination(value);
-                  const normalized = normalizeDestination(value);
-                  if (!title && normalized) {
-                    const name = new URL(normalized).hostname.slice(0, 50);
-                    setTitle(name);
-                    if (!slugTouched)
-                      setSlug(
-                        (slugify(name) || "link") +
-                          "-" +
-                          crypto.randomUUID().slice(0, 6),
-                      );
-                  }
-                }}
-              />
-              <span className="mt-1 block text-xs font-normal text-slate-500">
-                Long Amazon links are okay. Paste the full URL (up to 4,096
-                characters).
+      {!editId && <section className="mb-4 space-y-3">
+        {mode && <fieldset>
+          <legend className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><span className="material-symbols-outlined text-lg text-primary" aria-hidden="true">layers</span>Choose your page type</legend>
+          <div className="grid gap-3 md:grid-cols-2">
+          {(mode === "store"
+            ? [["store", "storefront", "Quick Store", "Showcase products, downloads, services and courses."]]
+            : [["direct", "link", "Direct Link", "Send people straight to a single target page (YouTube, Amazon, website, etc.)."],
+               ["links", "layers", "Landing Page", "Open a branded page to showcase multiple products, affiliate links and other links."]]
+          ).map(([value, icon, name, description]) => (
+            <label key={value} className={`group relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white p-3 shadow-sm transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-primary dark:bg-slate-900 ${value === "direct" ? "border-slate-200 dark:border-slate-700" : "border-orange-200 dark:border-orange-900"}`}>
+              <input className="peer sr-only" type="radio" name="method" checked={mode === value && !studio}
+                onChange={() => { setStudio(false); setMode(value); }} />
+              <span className="absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 border-slate-300 text-[12px] font-bold text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white dark:border-slate-600" aria-hidden>✓</span>
+              <span className="flex gap-3 pr-8">
+                {value === "store" ? <span className="material-symbols-outlined text-primary">{icon}</span> : <PageTypeIcon type={value === "direct" ? "direct" : "landing"} />}
+                <span className="min-w-0"><strong className="block text-base tracking-tight text-slate-950 dark:text-white">{name}</strong>
+                <span className="mt-0.5 block text-xs leading-4 text-slate-600 dark:text-slate-300">{description}</span></span>
               </span>
+              {value !== "store" && <div className="mt-2 flex min-h-[145px] items-center justify-center rounded-xl bg-orange-50/60 px-1 dark:bg-slate-800/70 sm:min-h-[160px]"><PageTypeIllustration type={value === "direct" ? "direct" : "landing"} /></div>}
             </label>
-          )}
-        </section>
-      )}
+          ))}
+          </div>
+          {ready && <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
+            <input type="radio" name="method" checked={studio} onChange={() => { setStudio(true); if (mode === "direct") setMode("links"); }} />
+            {mode === "store" ? "AI Store" : "AI Showcase"}
+          </label>}
+        </fieldset>}
+        {mode === "direct" && <label className="block font-bold">Destination URL
+          <input className="mt-2 w-full rounded-lg border p-3 font-normal" type="url" maxLength={4096} placeholder="Paste the full destination URL" value={destination} onChange={event => {
+            const value = event.target.value;
+            setDestination(value);
+            const normalized = normalizeDestination(value);
+            if (!title && normalized) {
+              const name = new URL(normalized).hostname.slice(0,50);
+              setTitle(name);
+              if (!slugTouched) setSlug((slugify(name) || "link") + "-" + crypto.randomUUID().slice(0,6));
+            }
+          }}/>
+          <span className="mt-1 block text-xs font-normal text-slate-500">Long Amazon links are okay. Paste the full URL (up to 4,096 characters).</span>
+        </label>}
+      </section>}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className={editId ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
           <div className="space-y-2">
@@ -750,89 +644,28 @@ export default function CreatePageScreen() {
               }}
             />
           </label>
-          {!editId && mode !== "store" && brandStatus && (
-            <p role="status">{brandStatus}</p>
-          )}
-          {mode !== "store" && !editId && brandOptions.brands.length > 0 && (
-            <div className="my-3 flex flex-wrap gap-3">
-              <label>
-                Brand
-                <select
-                  className="ml-2 rounded-lg border p-2"
-                  value={brandId}
-                  onChange={(event) => {
-                    setAvailable("");
-                    setBrandId(event.target.value);
-                    setBrandDomain("");
-                  }}
-                >
-                  {brandOptions.brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Page Address
-                <select
-                  className="ml-2 rounded-lg border p-2"
-                  value={brandDomain}
-                  onChange={(event) => {
-                    setAvailable("");
-                    setBrandDomain(event.target.value);
-                  }}
-                >
-                  <option value="">Free BuzzinBeats address</option>
-                  {eligibleDomains.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {brandedHostname(d.name)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={saving}
-                className="font-semibold text-primary"
-                onClick={() =>
-                  leaveFor("/dashboard/brands/" + brandId + "?tab=profile")
-                }
-              >
-                Customize Brand
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                className="font-semibold text-primary"
-                onClick={() =>
-                  leaveFor("/dashboard/domains?acquire=1&brand=" + brandId)
-                }
-              >
-                Get New Domain
-              </button>
-              {draftId && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (
-                      confirm("Discard this page draft?") &&
-                      (await fetch(draftUrl(draftId), { method: "DELETE" })).ok
-                    )
-                      location.replace("/dashboard/pages/create");
-                  }}
-                >
-                  Discard draft
-                </button>
-              )}
-            </div>
-          )}
-          <p className="break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">
-            {mode !== "store" && !editId && brandPreview
-              ? brandedHostname(brandPreview) + "/" + (slug || "...")
-              : previewUrl}
-          </p>
-
+          {!editId&&mode!=="store"&&brandStatus&&<p role="status">{brandStatus}</p>}
+          {mode !== "store" && !editId && brandOptions.brands.length > 0 && <div className="my-3 flex flex-wrap gap-3">
+            <label>Select Brand
+              <select className="ml-2 rounded-lg border p-2" value={brandId} onChange={event => {
+                setAvailable("");setBrandId(event.target.value);
+                setBrandDomain(event.target.value ? "primary" : "");
+              }}>
+                <option value="">No Brand — buzzinbeats.com</option>
+                {brandOptions.brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name} — {brandOptions.domains.filter(d=>d.brand_id===brand.id && d.is_primary).map(d=>brandedHostname(d.name))[0] || "buzzinbeats.com"}</option>)}
+              </select>
+            </label>
+            {brandId && eligibleDomains.length>0 && <label>Page domain
+              <select className="ml-2 rounded-lg border p-2" value={brandDomain} onChange={event => {setAvailable("");setBrandDomain(event.target.value)}}>
+                <option value="primary">Follow brand’s primary domain</option>
+                <option value="">buzzinbeats.com</option>
+                {eligibleDomains.map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
+              </select>
+            </label>}
+            <label className="w-full text-sm"><input type="checkbox" checked={rememberBrand} onChange={e=>setRememberBrand(e.target.checked)}/> Remember this brand for future pages.</label>
+          </div>}
+          <p className="break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">{mode!=="store"&&!editId&&brandPreview ? brandedHostname(brandPreview) + "/" + (slug || "...") : previewUrl}</p>
+          {!editId && mode!=="store" && brandPreview && brandDomain==="primary" && <p className="text-xs">Using your brand’s primary domain.</p>}
           <p className="text-xs text-slate-600">
             {editId
               ? "Your permanent QR destination stays valid when your sharing address changes."

@@ -939,7 +939,7 @@ export default async function HomePage() {
                 href={primaryHref}
                 className="rounded-xl border border-white/20 bg-white/10 px-12 py-5 text-center font-bold text-white backdrop-blur-md transition-all hover:bg-white/20"
               >
-                {account.status === "guest" ? "View Demo Shop" : "Explore Dashboard"}
+                {account.status === "guest" ? "Create Account to View Shop" : "Explore Dashboard"}
               </Link>
             </div>
             <p className="mt-8 text-sm opacity-50">Free to start · No credit card required · Cancel anytime</p>

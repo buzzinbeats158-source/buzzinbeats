@@ -84,7 +84,7 @@ export async function Premium({ branding = false }: { branding?: boolean }) {
             )}
           </article>
         )}
-        {items.map(({ a, r, host, buy, available, pending, renewal, expired }) => {
+        {items.filter(({ a }) => a.code !== "custom" && a.code !== "short").map(({ a, r, host, buy, available, pending, renewal, expired }) => {
           const own = domains.filter((d) => d.code === a.code),
             isDomain = ["short", "custom"].includes(a.code);
           if (

@@ -27,7 +27,7 @@ export default async function SiteHeader({ minimal = false }: { minimal?: boolea
               How it Works
             </Link>
             {!minimal && (
-              <Link className="hidden md:block font-medium transition-colors hover:text-primary" href="/pricing">
+              <Link className="rounded-lg px-2 py-3 font-medium transition-colors hover:text-primary md:px-0 md:py-0" href="/pricing">
                 Pricing
               </Link>
             )}

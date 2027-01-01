@@ -8,6 +8,7 @@ import {
   socialLinkIcon,
 } from "@/lib/public-page/social-platforms";
 import { parseStringArray } from "@/lib/public-page/store-configs";
+import { hasTaggedAmazonLink } from "@/lib/public-page/affiliate";
 import { publicStorageUrl } from "@/lib/storage";
 import { addVisibleDefaultBullets, normalizeDescriptionToHtml } from "@/lib/richtext-core";
 import type ProductClassicGrid from "./ProductClassicGrid";
@@ -315,7 +316,7 @@ export default function PageTemplate(data: TemplateData) {
       const item = products.get(ref),
         link = links.get(ref),
         key = b.id + ":" + ref;
-      if (item) affiliate = true;
+      if (item && hasTaggedAmazonLink(item)) affiliate = true;
       if (item) list.push(<ProductCard key={key} item={item} b={b} />);
       if (link) list.push(<ExternalCard key={key} item={link} b={b} />);
     }

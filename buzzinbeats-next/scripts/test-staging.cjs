@@ -14,6 +14,7 @@ function load(file, env, deps = {}) {
   vm.runInNewContext(compiled.outputText, {
     exports,
     process: { env },
+    Headers,
     Buffer,
     Response,
     require: (k) => deps[k] || (k === "node:crypto" ? require(k) : {}),
@@ -103,7 +104,7 @@ test("feature deployment resolves branded routes without a staging password gate
     "next/server": { NextResponse: { next: () => new Response(null, { status: 200 }) } },
     "@/lib/supabase/proxy": { updateSession: async () => new Response(null, { status: 200 }) },
   });
-  const response = await proxy({ nextUrl: { pathname: "/mobiles" } });
+  const response = await proxy({ headers: new Headers(), nextUrl: { pathname: "/mobiles" } });
   assert.equal(response.status, 200);
   assert.equal(resolved, true);
 });
@@ -113,4 +114,21 @@ test("free subdomain activation is scoped to the staging Supabase project", () =
   assert.equal(load("src/lib/staging.ts", env).stagingSubdomains, true);
   assert.equal(load("src/lib/staging.ts", { ...env, NEXT_PUBLIC_BB_STAGING: "" }).stagingSubdomains, false);
   assert.equal(load("src/lib/staging.ts", { ...env, NEXT_PUBLIC_SUPABASE_URL: "https://other.supabase.co" }).stagingSubdomains, false);
+});
+
+test("paid page links always use 15bzz.com", () => {
+  for (const env of [{}, { NEXT_PUBLIC_SITE_URL: "http://localhost:3010" }, { NEXT_PUBLIC_SITE_URL: "https://staging.buzzingbeats.com" }]) {
+    const urls = load("src/lib/public-page-url.ts", env);
+    assert.equal(urls.paidSubdomainUrl("vivo", "testing-3"), "https://vivo.15bzz.com/testing-3");
+    assert.throws(() => urls.paidSubdomainUrl("outside.example", "testing-3"));
+  }
+});
+
+test("production forwards branded paths to the creator resolver", async () => {
+  const { proxy } = load("src/proxy.ts", {}, {
+    "@/lib/staging": { staging: false },
+    "@/lib/premium/routing": { creatorRoute: request => request.nextUrl.pathname },
+  });
+  const request = { headers: new Headers({ host: "vivo.15bzz.com" }), nextUrl: { pathname: "/testing-3" } };
+  assert.equal(await proxy(request), "/testing-3");
 });

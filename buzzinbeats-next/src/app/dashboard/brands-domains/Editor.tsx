@@ -1,6 +1,6 @@
 "use client";
 import BrandCategory from "./BrandCategory";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 
 import { TemplateDemo } from "@/components/TemplateDemo";
 import {
@@ -31,6 +31,7 @@ import BrandNav, { brandSections, brandTabs } from "./BrandNav";
 export default function Editor({
   base, section,
   initial,
+  previewTemplate,
   otherNames=[],
   save,
 }: {
@@ -38,6 +39,7 @@ export default function Editor({
   section: string;
   otherNames?:string[];
   initial: Brand & { uid: number; accountPhoto?: string | null };
+  previewTemplate: import("@/lib/templates").Template;
   save: (
     b: Brand,
     images: FormData,
@@ -103,7 +105,7 @@ export default function Editor({
       );
     }
     const props = {
-      className: "w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-900 transition focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100",
+      className: "w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3 font-normal text-slate-900 transition focus:border-orange-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-100",
       value: String(b[k] ?? ""),
       maxLength: k === "bio" ? 500 : 200,
       onChange: (e: { target: { value: string } }) =>
@@ -190,12 +192,49 @@ export default function Editor({
         }}
         className="grid items-start gap-5 text-sm @min-[740px]:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <BrandNav base={base} active={activeSection} select={navigate} busy={busy} />
-        <fieldset disabled={busy} className="grid min-w-0 content-start gap-4">
-          <div ref={panel} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">
-          <div className="grid min-w-0 gap-4 [&_input]:max-w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-200 [&_textarea]:bg-white [&_textarea]:p-3 [&_textarea]:focus:border-orange-500 [&_textarea]:focus:outline-none [&_textarea]:focus:ring-4 [&_textarea]:focus:ring-orange-100 [&_select]:min-h-11 [&_select]:rounded-xl [&_select]:border [&_select]:border-slate-200 [&_select]:bg-white [&_select]:px-3 [&_select]:focus:border-orange-500 [&_select]:focus:outline-none [&_select]:focus:ring-4 [&_select]:focus:ring-orange-100">
-          {activeSection === "profile" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">person</span>Profile Identity</h2>
+        <header className="col-span-full flex flex-wrap items-center gap-4 rounded-2xl border border-orange-100 bg-gradient-to-r from-white via-white to-orange-50/70 px-5 py-5 shadow-sm @min-[740px]:px-7">
+          <div className="mr-auto min-w-[220px]">
+            <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-orange-600">Brand workspace</p>
+            <h1 className="text-2xl font-extrabold tracking-tight">Edit Branding</h1>
+            <p className="mt-1 text-slate-600">Manage your brand identity across your landing pages.</p>
+          </div>
+          <label className="flex cursor-pointer items-center gap-3 font-semibold">
+            <span className={b.enabled ? "rounded-full bg-green-100 px-3 py-1 text-green-800" : "text-slate-500"}>{b.enabled ? "Branding active" : "Branding off"}</span>
+            <input aria-label="Enable brand profile" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-violet-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
+          </label>
+          <div className="flex flex-wrap gap-3 items-center text-xs">
+            <span role="status" aria-live="polite" className="text-slate-500">
+              {busy
+                ? "Saving…"
+                : status || (dirty ? "Unsaved changes" : "Saved")}
+            </span>
+            <button
+              disabled={!dirty}
+              className="ml-auto min-h-11 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-500/20 transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+            >
+              Save Changes
+            </button>
+            {!dirty && (
+              <button
+                type="button"
+                onClick={() => {
+                  const back = new URLSearchParams(location.search).get("back");
+                  location.assign(
+                    back?.match(/^\/dashboard\/pages\/\d+$/)
+                      ? back
+                      : "/dashboard/pages",
+                  );
+                }}
+              >
+                Return to pages
+              </button>
+            )}
+          </div>
+        </header>
+        <fieldset disabled={busy} className="grid min-w-0 items-start gap-4">
+          <div className="grid min-w-0 gap-4 [&_details]:rounded-2xl [&_details]:border [&_details]:border-slate-200 [&_details]:bg-white [&_details]:p-5 [&_details]:shadow-sm [&_details]:transition-shadow [&_details[open]]:shadow-md [&_summary]:flex [&_summary]:min-h-11 [&_summary]:list-none [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:font-bold [&_summary]:text-base [&_summary]:before:mr-1 [&_summary]:before:text-orange-500 [&_summary]:before:content-['＋'] [&_details[open]_summary]:before:content-['−'] [&_input]:max-w-full [&_textarea]:min-h-24 [&_textarea]:resize-y [&_select]:mt-2 [&_select]:min-h-11 [&_select]:rounded-xl [&_select]:border [&_select]:border-slate-200 [&_select]:bg-slate-50 [&_select]:px-3 [&_select]:focus:border-orange-400 [&_select]:focus:outline-none [&_select]:focus:ring-4 [&_select]:focus:ring-orange-100">
+          <details open>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Profile Identity</summary>
             <div className="grid gap-4 mt-5">
               <div className="grid min-w-0 gap-5 divide-y divide-slate-100 [&>div]:pb-4">
                 {pic("logo", "Profile Logo")}
@@ -488,28 +527,20 @@ export default function Editor({
                 </label>
               ))}
             </div>
-          </section>}
-          {activeSection === "visibility" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">visibility</span>Public Visibility</h2>
-            <p className="mb-3 mt-1 text-sm text-slate-600">Choose what appears on your landing pages.</p>
-            <label className="mb-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-orange-50 p-4">
-              <span>
-                <strong className="block">Products only</strong>
-                <span className="text-sm text-slate-700">Hide the brand header, cover and all brand details at once.</span>
-              </span>
-              <input type="checkbox" role="switch" aria-label="Products only"
-                className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] before:block before:size-[18px] before:rounded-full before:bg-white checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600"
-                checked={!b.enabled || keys.every(key => b.hidden.includes(key))}
-                onChange={event => patch({ enabled: true, hidden: event.target.checked ? [...keys] : [] })}
-              />
-            </label>
+          </details>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex items-center gap-2 text-base font-bold"><span className="material-symbols-outlined text-violet-700">visibility</span>Public Visibility (Default)</h2>
+            <p className="my-4">
+              Choose which details can appear on your landing pages.
+            </p>
             {keys.map((k) => (
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-slate-100 py-2 font-semibold" key={k}>
                 <span className="flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-slate-50 p-1 text-base text-slate-700">{visibilityIcons[k]}</span>{elements[k]}</span>
                 <input type="checkbox" role="switch" aria-label={`Show ${elements[k]} on storefront`} className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600" checked={b.enabled && !b.hidden.includes(k)} onChange={(e) => patch({ enabled: true, hidden: e.target.checked ? (b.enabled ? b.hidden : keys).filter((x) => x !== k) : [...b.hidden, k] })} />
               </label>
             ))}
-          </section>}
+          </section>
           </div>
           </div>
           <p role="status" className="text-sm font-medium text-slate-700 empty:hidden">
@@ -545,7 +576,7 @@ export default function Editor({
         </fieldset>
       <aside
         id="preview"
-        className="@min-[740px]:sticky top-4 min-w-0 space-y-4"
+        className="@min-[740px]:sticky top-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-2 pb-3 text-base text-slate-900">
@@ -555,22 +586,20 @@ export default function Editor({
           <span className="material-symbols-outlined text-orange-600">smartphone</span>
           <strong>Live Preview – Storefront</strong>
         </div>
-        <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-hidden rounded-[36px] border-[7px] border-slate-900 bg-slate-900 shadow-lg">
-          <div className="phone-preview-scroll h-full w-full overflow-y-auto overscroll-contain rounded-[28px] bg-white" tabIndex={0} aria-label="Storefront preview with sample products">
-            <TemplateDemo
-              id="storefront"
-              brand={eligible({
-                ...b,
-                social: b.social.map((s) => {
-                  try {
-                    return { ...s, url: normalize(s.url, s.platform) };
-                  } catch {
-                    return { ...s, url: "" };
-                  }
-                }),
-              })}
-            />
-          </div>
+        <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-y-auto overscroll-contain rounded-[36px] border-[7px] border-slate-900 bg-white shadow-lg" tabIndex={0} aria-label="Storefront preview with sample products">
+          <TemplateDemo
+            id={previewTemplate}
+            brand={eligible({
+              ...b,
+              social: b.social.map((s) => {
+                try {
+                  return { ...s, url: normalize(s.url, s.platform) };
+                } catch {
+                  return { ...s, url: "" };
+                }
+              }),
+            })}
+          />
         </div>
         <p className="mt-2 text-center text-xs text-slate-600">
           {!b.enabled && "Brand profile is off. "}Sample products and links

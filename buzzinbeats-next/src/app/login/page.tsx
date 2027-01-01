@@ -93,7 +93,7 @@ function LoginForm() {
                 Password
               </label>
               <Link
-                className="text-xs font-bold text-primary transition-colors hover:text-primary-warm"
+                className="inline-flex min-h-11 items-center px-2 text-xs font-bold text-primary transition-colors hover:text-primary-warm"
                 href="/forgot-password"
               >
                 Forgot password?
@@ -124,7 +124,7 @@ function LoginForm() {
       <div className="border-t border-slate-100 bg-slate-50/50 p-6 text-center">
         <p className="text-sm text-slate-600">
           New to BuzzinBeats?{" "}
-          <Link className="font-bold text-primary transition-colors hover:text-primary-warm" href="/register">
+          <Link className="inline-flex min-h-11 items-center px-2 font-bold text-primary transition-colors hover:text-primary-warm" href="/register">
             Create Account
           </Link>
         </p>

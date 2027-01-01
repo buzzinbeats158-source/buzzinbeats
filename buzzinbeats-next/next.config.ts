@@ -15,7 +15,9 @@ const nextConfig: NextConfig = {
         // Only public values belong here. Do not inherit the production project's preview defaults.
         env: {
           NEXT_PUBLIC_BB_STAGING: "yes",
-          NEXT_PUBLIC_SITE_URL: "https://staging.buzzingbeats.com",
+          NEXT_PUBLIC_SITE_URL: process.env.VERCEL
+            ? "https://staging.buzzingbeats.com"
+            : process.env.NEXT_PUBLIC_SITE_URL || "https://staging.buzzingbeats.com",
           NEXT_PUBLIC_SUPABASE_URL: ready
             ? `https://${ref}.supabase.co`
             : "http://127.0.0.1:54321",

@@ -2,6 +2,7 @@ import PublicLandingPageFooter, {CommissionNotice} from "./PublicLandingPageFoot
 import PageTemplate from "./PageTemplate"
 import {templates} from "@/lib/templates"
 import { LAYOUTS } from "@/lib/landing-layouts";
+import { hasTaggedAmazonLink } from "@/lib/public-page/affiliate";
 import LandingShare from "./LandingShare";
 import { BrandStack, BrandPart } from "./Brand";
 import type { Brand } from "@/lib/brand";
@@ -205,7 +206,11 @@ export default function BuilderView({
   const rows = new Map(
     groups.flatMap((g, i) => g.map((r) => [i + "-" + r.id, r] as const)),
   );
-  const affiliate = linkPage && d.blocks.some(b=>!b.hidden && b.refs.some(ref=>ref.startsWith("0-") && rows.has(ref) && !b.hiddenRefs?.includes(ref)));
+  const affiliate = linkPage && d.blocks.some(b=>!b.hidden && b.refs.some(ref=>{
+    if (!ref.startsWith("0-") || b.hiddenRefs?.includes(ref)) return false;
+    const row = rows.get(ref);
+    return !!row && "store_platform" in row && hasTaggedAmazonLink(row);
+  }));
   const frame = wrap ?? ((id, node) => <div key={id} className={(d.landingLayout || d.showcaseLayout) && d.blocks.some(b => b.id === id && b.kind === 0) ? "showcase-product-slot" : undefined}>{node}</div>);
   return (
     <div

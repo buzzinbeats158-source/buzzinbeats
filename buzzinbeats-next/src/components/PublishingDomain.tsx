@@ -2,41 +2,9 @@ import { permanentQrUrl } from "@/lib/public-page-url";
 import { AddressAssignmentForm } from "@/components/BrandAssignment";
 import { brandProfiles, brandDomainOptions, getBrandOwner, validatedBrandDomain, preferredBrandUrl } from "@/lib/data/brand-profiles";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { account, activeHosts } from "@/lib/premium/service";
+import { account } from "@/lib/premium/service";
 import { revalidatePath } from "next/cache";
 
-async function change(id: number, form: FormData) {
-  "use server";
-  const ctx = await account(),
-    host = String(form.get("host") || "");
-  if (
-    host &&
-    host !== "standard" &&
-    !activeHosts(ctx).some((d) => d.host === host)
-  )
-    throw Error("Domain unavailable");
-  const db = createAdminClient();
-  await db
-    .from("pages")
-    .select("id")
-    .eq("user_id", ctx.uid)
-    .eq("id", id)
-    .is("deleted_at", null)
-    .single()
-    .throwOnError();
-  if (host)
-    await db
-      .from("page_domain_choices")
-      .upsert({ page_id: id, host })
-      .throwOnError();
-  else
-    await db
-      .from("page_domain_choices")
-      .delete()
-      .eq("page_id", id)
-      .throwOnError();
-  revalidatePath("/dashboard/pages/" + id);
-}
 async function saveAssignment(id: number, _: string, form: FormData) {
   "use server";
   try {
@@ -81,19 +49,12 @@ export async function publishingDomain(
     db.from("brand_page_addresses").select("domain_name,path").eq("page_id", id).eq("user_id", ctx.uid).maybeSingle(),
   ]);
   const brandedUrl = page && await preferredBrandUrl(page);
-  const hosts = process.env.DOMAIN_ROUTING === "on" ? activeHosts(ctx) : [];
   const { data } = await createAdminClient()
     .from("page_domain_choices")
     .select("host,brand_managed,branded_path")
     .eq("page_id", id)
     .maybeSingle();
-  const host = hosts.find((d) =>
-    data?.brand_managed ? d.host===data.host
-      : data ? d.host === data.host : d.preferred,
-  )?.host;
-  const url = brandedUrl ?? (host
-    ? "https://" + host + "/" + encodeURIComponent(data?.branded_path ?? slug)
-    : standard);
+  const url = brandedUrl ?? standard;
   return {
     url,
     selector: <section className="space-y-3 rounded-xl border p-4">
@@ -106,33 +67,6 @@ export async function publishingDomain(
         domains={domains} brandId={page?.brand_id}
         domain="keep"
         path={assignment?.path ?? data?.branded_path} slug={slug} />
-      {!page?.brand_id && (hosts.some(domain => !domain.brand_id) || data && !data.brand_managed) && (
-        <form
-          action={change.bind(null, id)}
-          className="my-2 flex flex-wrap items-center gap-2 text-sm"
-        >
-          <label>
-            Public address{" "}
-            <select
-              className="max-w-full rounded-lg border p-2"
-              name="host"
-              defaultValue={data?.host || ""}
-            >
-              <option value="">Follow primary address</option>
-              <option value="standard">Standard domain</option>
-              {data && data.host !== "standard" && !host && (
-                <option disabled value={data.host}>
-                  {data.host} · unavailable
-                </option>
-              )}
-              {hosts.filter(domain => !domain.brand_id).map((d) => (
-                <option key={d.host}>{d.host}</option>
-              ))}
-            </select>
-          </label>
-          <button className="font-bold text-primary">Save address</button>
-        </form>
-      )}
     </section>,
   };
 }
