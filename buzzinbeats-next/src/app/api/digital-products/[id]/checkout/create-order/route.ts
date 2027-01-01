@@ -1,8 +1,8 @@
 import { canUseModule } from "@/lib/data/modules";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { razorpayClient } from "@/lib/razorpay";
-import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
+import { productClient } from "@/lib/razorpay";
+import { productKey } from "@/lib/payment-gateway";
 
 /** Mirrors DigitalProductPaymentController::createOrder() — step 3. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const amountPaise = Math.max(100, Math.round(Number(sale.amount) * 100));
 
   try {
-    const client = await razorpayClient();
+    const client = productClient();
     const order = await client.orders.create({
       amount: amountPaise,
       currency: "INR",
@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       order_id: order.id,
       amount: order.amount,
       currency: order.currency,
-      key: await getActiveRazorpayKeyId(),
+      key: productKey(),
       sale_id: sale.id,
     });
   } catch (e) {

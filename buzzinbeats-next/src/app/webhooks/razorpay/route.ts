@@ -1,7 +1,8 @@
+import {settleDomains} from "@/lib/domain-payment";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {recordDigitalCapture,recordDigitalRefund} from "@/lib/digital-settlement";
-import {verifyWebhookSignature,razorpayClient} from "@/lib/razorpay";
+import {verifyWebhookSignature,razorpayClient,productClient} from "@/lib/razorpay";
 
 /**
  * Mirrors Laravel PaymentController::webhook(). Razorpay signs the raw
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
   const rawBody = await request.text();
   const signature = request.headers.get("x-razorpay-signature");
 
-  if (!signature || !verifyWebhookSignature(rawBody, signature)) {
+  if (!signature || !await verifyWebhookSignature(rawBody, signature)) {
     return NextResponse.json({ message: "Invalid signature" }, { status: 400 });
   }
 
@@ -22,6 +23,7 @@ export async function POST(request: NextRequest) {
   const event = payload.event as string;
   const data = payload.payload?.payment?.entity;
 
+  if(event==="payment.captured" && data?.id && await settleDomains(data)) return NextResponse.json({status:"ok"});
   if (data?.order_id && data.id && (event==="payment.captured" || event==="payment.failed")) {
     const {data:matched,error}=await createAdminClient().rpc("premium_settle",{
       oid:data.order_id,pid:data.id,total:data.amount,iso:data.currency,outcome:event==="payment.captured"?"paid":"failed"
@@ -33,6 +35,12 @@ export async function POST(request: NextRequest) {
     const paymentId=payload.payload?.refund?.entity?.payment_id??data?.id;
     if (!paymentId) return NextResponse.json({error:"Missing payment reference"},{status:422});
     const db=createAdminClient();
+    const {data:slots}=await db.from("custom_domain_purchases").select("id").eq("capture_id",paymentId).throwOnError();
+    if(slots?.length){
+      const payment=await (await razorpayClient()).payments.fetch(paymentId);
+      if(payment.status==="refunded") await db.from("custom_domain_purchases").update({payment_status:"refunded",expires_at:new Date().toISOString()}).eq("capture_id",paymentId).throwOnError();
+      return NextResponse.json({status:"ok"});
+    }
     const {data:addon,error:lookupError}=await db.from("premium_orders").select("id").eq("payment",paymentId).eq("status","paid").maybeSingle();
     if(lookupError && lookupError.code!=="PGRST205")return NextResponse.json({error:"Retry refund lookup"},{status:503});
     if(addon){
@@ -64,7 +72,7 @@ export async function POST(request: NextRequest) {
       .eq("razorpay_payment_id",paymentId).eq("status","paid").maybeSingle();
     if (error) return NextResponse.json({error:"Retry refund reconciliation."},{status:503});
     if (related) {
-      const payment=await (await razorpayClient()).payments.fetch(paymentId);
+      const payment=await productClient().payments.fetch(paymentId);
       if(payment.id===paymentId && payment.status==="refunded" && Number(payment.amount_refunded)===Number(payment.amount))
         await recordDigitalRefund(payment.id);
     }

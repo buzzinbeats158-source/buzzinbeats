@@ -65,9 +65,15 @@ export function Action({
             new window.Razorpay({
               ...data,
               name: "BuzzinBeats",
-              handler: () => {
+              handler: async ({razorpay_payment_id}) => {
+                try {
+                  const response = await fetch("/api/premium", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({action:"confirm",code,paymentId:razorpay_payment_id})
+                  });
+                  if (response.ok) return location.reload();
+                } catch {}
                 info("Payment pending verification. Refresh to check status.");
-                setTimeout(() => location.reload(), 3000);
               },
               modal: { ondismiss: () => location.reload() },
             }).open();

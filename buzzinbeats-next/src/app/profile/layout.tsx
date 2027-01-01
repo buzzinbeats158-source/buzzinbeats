@@ -7,6 +7,7 @@ import { publicStorageUrl } from "@/lib/storage";
 import DashboardSidebar from "@/components/DashboardSidebar";
 
 const TABS = [
+  { href: "/profile/domains", label: "Domains" },
   { href: "/profile/account", label: "Account Info" },
   { href: "/profile/subscription", label: "Subscription" },
   { href: "/profile/security", label: "Security" },

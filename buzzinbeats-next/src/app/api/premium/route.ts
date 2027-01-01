@@ -19,23 +19,27 @@ export async function POST(req: Request) {
   const fail = (message = "This action is unavailable.") =>
     Response.json({ message }, { status: 409 });
   try {
-    const { action, code, host = "" } = await req.json();
+    const { action, code, host = "", paymentId } = await req.json();
     const db = createAdminClient(),
       ctx = await account(),
       { uid, items, domains } = ctx;
     const item = items.find((i) => i.a.code === code);
     if (!item) return fail();
     const { a, r, pending, buy } = item;
+    if (action === "confirm") {
+      if (!/^pay_[a-zA-Z0-9]+$/.test(paymentId)) return fail();
+      const payment = await (await razorpayClient()).payments.fetch(paymentId);
+      const {data:owned} = await db.from("premium_orders").select("id")
+        .match({user_id:uid,code,provider_order:payment.order_id}).maybeSingle();
+      if (!owned || payment.status !== "captured") return fail();
+      const {data:matched} = await db.rpc("premium_settle",{
+        oid:payment.order_id,pid:payment.id,total:payment.amount,iso:payment.currency,outcome:"paid"
+      }).throwOnError();
+      return matched ? Response.json({ok:true}) : fail();
+    }
     if (action === "buy") {
-      if (
-        !buy ||
-        !(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_WEBHOOK_SECRET : process.env.RAZORPAY_WEBHOOK_SECRET) ||
-        !(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET)
-      )
-        return fail();
-      const key =
-        (await getActiveRazorpayKeyId()) ||
-        process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!buy) return fail();
+      const key = await getActiveRazorpayKeyId();
       if (!key) return fail();
       if (
         code === "short" &&

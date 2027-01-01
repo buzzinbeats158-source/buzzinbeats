@@ -1,4 +1,4 @@
-import { staging, stagingSubdomains } from "@/lib/staging";
+import { stagingSubdomains } from "@/lib/staging";
 import { Premium } from "@/components/Premium";
 import { Action as PremiumAction } from "@/components/PremiumActions";
 import { eligiblePremiumHost } from "@/lib/premium/public-destination";
@@ -519,15 +519,13 @@ export default async function Dashboard({
     <BrandUrl
       initial={selected}
       renew={renew}
-      testMode={stagingSubdomains && process.env.BRAND_PAID_CHECKOUT !== "on"}
+      testMode={stagingSubdomains && process.env.BRAND_PAID_CHECKOUT === "off"}
       purchaseCheckout={
-        staging &&
-        process.env.BRAND_PAID_CHECKOUT === "on" &&
+        process.env.BRAND_PAID_CHECKOUT !== "off" &&
         !pricing.purchasePaused
       }
       renewalCheckout={
-        staging &&
-        process.env.BRAND_PAID_CHECKOUT === "on" &&
+        process.env.BRAND_PAID_CHECKOUT !== "off" &&
         !pricing.renewalPaused
       }
       now={timestamp}

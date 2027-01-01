@@ -22,7 +22,7 @@ export default function CheckoutForm({
   razorpayKeyId: string;
 }) {
   const router = useRouter();
-  const [months, setMonths] = useState(1);
+  const [months, setMonths] = useState(cycle === "yearly" ? 12 : 1);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export default function CheckoutForm({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const subtotal = planData.monthly * months;
+  const subtotal = cycle === "yearly" ? planData.yearly : planData.monthly * months;
   const discount = coupon?.discount ?? 0;
   const total = Math.max(0, subtotal - discount);
 
@@ -63,6 +63,7 @@ export default function CheckoutForm({
       const order = await orderRes.json();
       if (order.error) throw new Error(order.error);
 
+      if (Number(order.amount) !== Math.max(100,Math.round(total*100))) throw Error("Price changed. Refresh checkout.");
       const rzp = new window.Razorpay({
         key: razorpayKeyId,
         amount: order.amount,
@@ -117,7 +118,7 @@ export default function CheckoutForm({
             <p className="mt-1 text-sm text-slate-500">{PLAN_BLURBS[plan]}</p>
           </div>
           <p className="whitespace-nowrap text-lg font-bold">
-            ₹{planData.monthly.toLocaleString()} <span className="text-xs font-medium text-slate-400">/ month</span>
+            ₹{(cycle === "yearly" ? planData.yearly : planData.monthly).toLocaleString()} <span className="text-xs font-medium text-slate-400">/ {cycle === "yearly" ? "year" : "month"}</span>
           </p>
         </div>
 
@@ -127,7 +128,7 @@ export default function CheckoutForm({
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setMonths((m) => Math.max(1, m - 1))}
-                disabled={months <= 1}
+                disabled={cycle === "yearly" || months <= 1}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 disabled:opacity-40"
               >
                 −
@@ -135,7 +136,7 @@ export default function CheckoutForm({
               <span className="w-20 text-center font-bold">{months} Month{months > 1 ? "s" : ""}</span>
               <button
                 onClick={() => setMonths((m) => Math.min(24, m + 1))}
-                disabled={months >= 24}
+                disabled={cycle === "yearly" || months >= 24}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 disabled:opacity-40"
               >
                 +

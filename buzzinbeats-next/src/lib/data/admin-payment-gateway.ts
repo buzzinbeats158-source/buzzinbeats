@@ -4,98 +4,45 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const ADMIN_PATH = "/manage-56buzzinbeats-qr-master-admin-page/payment-gateway";
+import { credentials, scope, sandbox } from "@/lib/payment-gateway";
 
-async function upsertSetting(key: string, value: string | null) {
-  const supabase = createAdminClient();
-  await supabase.from("system_settings").upsert({ key, value }, { onConflict: "key" });
-}
-
-export async function saveGatewayConfigAction(formData: FormData) {
+export async function saveGatewayConfigAction(form: FormData) {
   await requireAdmin();
-  if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") throw Error("Staging uses separate test credentials");
-  const keyId = (formData.get("key_id") as string) || null;
-  const environment = (formData.get("environment") as string) === "live" ? "live" : "test";
-  const webhookUrl = (formData.get("webhook_url") as string) || null;
-
-  await Promise.all([
-    upsertSetting("razorpay_key_id", keyId),
-    upsertSetting("razorpay_environment", environment),
-    upsertSetting("razorpay_webhook_url", webhookUrl),
-  ]);
-
-  revalidatePath(ADMIN_PATH);
+  const key_id = String(form.get("key_id") || "").trim();
+  const key_secret = String(form.get("secret") || "").trim();
+  const webhook_secret = String(form.get("webhook") || "").trim();
+  if (!/^rzp_(test|live)_\w+$/.test(key_id) || !key_secret || (sandbox && !key_id.startsWith("rzp_test_")))
+    return "Enter a valid key pair for this environment.";
+  await createAdminClient().from("gateway_credentials").upsert({
+    environment: scope, key_id, key_secret, webhook_secret: webhook_secret || null,
+    checked_at: null, connected: null
+  }).throwOnError();
+  revalidatePath("/manage-56buzzinbeats-qr-master-admin-page/payments");
+  return null;
 }
 
-export type TestConnectionResult = {
-  ok: boolean;
-  message: string;
-  diagnostic: Record<string, string>;
-};
+export type TestConnectionResult = { ok: boolean; message: string; diagnostic: Record<string,string> };
 
-/** Server-side Razorpay credential check — calls Razorpay's own API with
- * Basic Auth (key_id:key_secret), the same check Razorpay's dashboard uses
- * to validate keys. No order is created; this only proves the credentials
- * authenticate. */
 export async function testGatewayConnectionAction(): Promise<TestConnectionResult> {
   await requireAdmin();
-  const supabase = createAdminClient();
-
-  const { data } = await supabase
-    .from("system_settings")
-    .select("key, value")
-    .in("key", ["razorpay_key_id", "razorpay_environment"]);
-  const map = Object.fromEntries((data ?? []).map((s) => [s.key, s.value]));
-  const keyId = process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "" : map.razorpay_key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
-  const environment = map.razorpay_environment || (keyId.startsWith("rzp_live_") ? "live" : "test");
-  const secret = (process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET);
-
-  const checkedAt = new Date().toISOString();
-  const diagnostic: Record<string, string> = {
-    Gateway: "Razorpay",
-    Environment: environment === "live" ? "Live (Production)" : "Test (Sandbox)",
-    "Key ID": keyId || "—",
-  };
-
+  const row = await credentials();
+  if (!row) return {ok:false,message:"Save credentials first.",diagnostic:{}};
+  if (!sandbox && !row.key_id.startsWith("rzp_live_"))
+    return {ok:false,message:"Use live credentials in production.",diagnostic:{}};
+  const token = Buffer.from(row.key_id + ":" + row.key_secret).toString("base64");
   let ok = false;
-  let authMessage: string;
-
-  if (!keyId || !secret) {
-    authMessage = !keyId ? "Missing Key ID — save one below first" : "Missing RAZORPAY_KEY_SECRET environment variable";
-  } else {
-    try {
-      const auth = Buffer.from(`${keyId}:${secret}`).toString("base64");
-      const res = await fetch("https://api.razorpay.com/v1/payments?count=1", {
-        headers: { Authorization: `Basic ${auth}` },
-        cache: "no-store",
-      });
-      if (res.ok) {
-        ok = true;
-        authMessage = "Success — credentials valid";
-      } else {
-        const body = await res.json().catch(() => null);
-        authMessage = `Failed (HTTP ${res.status}) — ${body?.error?.description ?? res.statusText}`;
-      }
-    } catch (e) {
-      authMessage = e instanceof Error ? e.message : "Network error reaching Razorpay";
-    }
-  }
-
-  diagnostic["Authentication"] = authMessage;
-  diagnostic["Razorpay API"] = ok ? "Reachable" : "Unreachable or credentials rejected";
-  diagnostic["Last Checked"] = new Date(checkedAt).toLocaleString("en-IN");
-
-  await Promise.all([
-    upsertSetting("razorpay_last_connection_check", checkedAt),
-    upsertSetting("razorpay_last_connection_status", ok ? "connected" : "failed"),
-    upsertSetting("razorpay_last_connection_error", ok ? null : authMessage),
-  ]);
-
-  revalidatePath(ADMIN_PATH);
-
-  return {
-    ok,
-    message: ok ? "All systems operational." : `Authentication failed: ${authMessage}`,
-    diagnostic,
-  };
+  try {
+    const response = await fetch("https://api.razorpay.com/v1/orders?count=1", {
+      headers:{Authorization:"Basic " + token}, cache:"no-store", signal:AbortSignal.timeout(10000)
+    });
+    ok = response.ok && Array.isArray((await response.json()).items);
+  } catch { ok = false; }
+  const {data} = await createAdminClient().from("gateway_credentials")
+    .update({connected:ok,checked_at:new Date().toISOString()})
+    .eq("environment",scope).eq("key_id",row.key_id).select("key_id").single();
+  if (!data) return {ok:false,message:"Reload and retry.",diagnostic:{}};
+  return {ok,message:ok ? "Credentials accepted." : "Check the saved keys and retry.",diagnostic:{
+    Checkout: ok && row.key_id.startsWith(sandbox?"rzp_test_":"rzp_live_") ? "Enabled" : "Disabled",
+    Webhook: row.webhook_secret ? "Secret saved" : "Missing secret"
+  }};
 }

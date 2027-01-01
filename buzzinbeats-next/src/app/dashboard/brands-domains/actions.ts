@@ -4,7 +4,7 @@ import { brandProfiles } from "@/lib/data/brand-profiles";
 import { resizeToWebp } from "@/lib/image";
 import { uploadPublicObject } from "@/lib/storage/r2";
 import { publicStorageUrl } from "@/lib/storage";
-import { staging, stagingSubdomains } from "@/lib/staging";
+import { stagingSubdomains } from "@/lib/staging";
 import { revalidatePath } from "next/cache";
 import {
   getBrandOwner,
@@ -196,7 +196,7 @@ export async function checkout(
   if (!Number.isInteger(years) || years < 1 || years > 10)
     throw Error("Invalid term");
   const pricing = await brandPrices();
-  if (!staging || process.env.BRAND_PAID_CHECKOUT !== "on" ||
+  if (process.env.BRAND_PAID_CHECKOUT === "off" ||
       (renewal ? pricing.renewalPaused : pricing.purchasePaused))
     throw Error("Paid checkout is currently unavailable.");
   const db = createAdminClient();
@@ -234,9 +234,9 @@ export async function checkout(
       .throwOnError();
     if (!data) throw Error("Brand unavailable.");
   }
-  const key = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-  if (!key?.startsWith("rzp_test_") || !process.env.STAGING_RAZORPAY_KEY_SECRET)
-    throw Error("Razorpay test checkout is unavailable.");
+  const key = await getActiveRazorpayKeyId();
+  if (!key)
+    throw Error("Paid checkout is unavailable.");
   const intent = { label, brandId, brandName, renewal, makePrimary: !!input.makePrimary, manual: true };
   const pending = async () => {
     const { data } = await db.from("brand_orders")
@@ -314,12 +314,12 @@ export async function resumeOrder(id: string) {
     .select("order_id,activation,paise,hold_released")
     .match({ user_id: uid, order_id: id }).maybeSingle().throwOnError();
   const pricing = await brandPrices();
-  if (!staging || process.env.BRAND_PAID_CHECKOUT !== "on" || !order?.activation ||
+  if (process.env.BRAND_PAID_CHECKOUT === "off" || !order?.activation ||
       order.hold_released || (order.activation.renewal ? pricing.renewalPaused : pricing.purchasePaused))
     throw Error("This checkout is unavailable.");
   const result = await checkPayment(id);
-  const key = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-  if (!key?.startsWith("rzp_test_") || result.paid || result.refunded || result.id.startsWith("brand_"))
+  const key = await getActiveRazorpayKeyId();
+  if (!key || result.paid || result.refunded || result.id.startsWith("brand_"))
     throw Error("This order is already paid or pending reconciliation.");
   return { key, amount: order.paise, order_id: result.id };
 }
@@ -422,7 +422,7 @@ export async function activateTestDomain(
     requestId?: string;
   },
 ) {
-  if (!stagingSubdomains)
+  if (!stagingSubdomains || process.env.BRAND_PAID_CHECKOUT !== "off")
     return "Test activation is only available on staging.";
   const uid = await owner();
   const label = input.label.trim().toLowerCase();

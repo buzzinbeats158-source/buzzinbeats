@@ -1,6 +1,7 @@
 import FreePlan from "@/components/FreePlan";
 import {Tabs,Credits} from "@/components/Premium";
 import {PremiumAdmin} from "@/components/PremiumAdmin";
+import DomainPrice from "@/components/DomainPrice";
 import { requireAdmin } from "@/lib/data/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import PlanMatrixForm from "./PlanMatrixForm";
@@ -12,7 +13,7 @@ import { readFeatures } from "@/lib/data/features";
 export default async function AdminSubscriptionSettingsPage({searchParams}:{searchParams:Promise<{tab?:string,q?:string,state?:string}>}) {
   await requireAdmin();
   const {tab,q,state}=await searchParams;
-  return <><Tabs tab={tab}/>{tab==="addons"?<><BrandPrice/><BrandLimits/><PremiumAdmin q={q} state={state}/></>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><FreePlan/><Plans/></>}</>
+  return <><Tabs tab={tab}/>{tab==="addons"?<><DomainPrice/><BrandPrice/><BrandLimits/><PremiumAdmin q={q} state={state}/></>:tab==="credits"?<Credits/>:<><a className="text-sm font-bold text-primary" href="?tab=addons">Configure included add-ons and plan limits →</a><FreePlan/><Plans/></>}</>
 }
 
 async function Plans() {
@@ -87,7 +88,7 @@ async function Plans() {
     });
 
   const flags = await Promise.all(["all", ...rows.map(row => String(row.id))].map(scope => readFeatures(scope)));
-  return <PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} />;
+  return <><PlanMatrixForm initialRows={rows} initialFlags={flags} broadcastAvailable={process.env.BROADCAST_ENABLED !== "false"} /></>;
 }
 
 import { brandPrices } from "@/lib/brand-url";

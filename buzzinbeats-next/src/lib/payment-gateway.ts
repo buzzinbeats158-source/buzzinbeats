@@ -1,15 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const SETTINGS_KEYS = [
-  "razorpay_key_id",
-  "razorpay_environment",
-  "razorpay_webhook_url",
-  "razorpay_currency",
-  "razorpay_last_connection_check",
-  "razorpay_last_connection_status",
-  "razorpay_last_connection_error",
-] as const;
+export const sandbox = process.env.NEXT_PUBLIC_BB_STAGING === "yes";
+export const scope = sandbox ? "staging" : "production";
+
+export async function credentials() {
+  const { data } = await createAdminClient().from("gateway_credentials").select("*").eq("environment", scope).maybeSingle().throwOnError();
+  return data;
+}
 
 export type GatewayConfig = {
   keyId: string;
@@ -21,30 +19,26 @@ export type GatewayConfig = {
   lastConnectionError: string | null;
 };
 
-/** DB-backed Razorpay config — Key ID/Environment/Webhook URL are editable
- * from the admin Payment Gateway page and take effect immediately (no
- * redeploy). Falls back to env vars if never configured in the DB. */
 export async function getGatewayConfig(): Promise<GatewayConfig> {
-  const supabase = createAdminClient();
-  const { data } = await supabase.from("system_settings").select("key, value").in("key", SETTINGS_KEYS);
-  const map = Object.fromEntries((data ?? []).map((s) => [s.key, s.value]));
-
-  const test = process.env.NEXT_PUBLIC_BB_STAGING === "yes";
-  const keyId = test ? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "" : map.razorpay_key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
-  const environment = (map.razorpay_environment as "test" | "live") || (keyId.startsWith("rzp_live_") ? "live" : "test");
-
+  const row = await credentials();
   return {
-    keyId,
-    environment: test ? "test" : environment,
-    webhookUrl: map.razorpay_webhook_url || "",
-    currency: map.razorpay_currency || "INR",
-    lastConnectionCheck: map.razorpay_last_connection_check || null,
-    lastConnectionStatus: (map.razorpay_last_connection_status as "connected" | "failed") || null,
-    lastConnectionError: map.razorpay_last_connection_error || null,
+    keyId: row?.key_id ?? "",
+    environment: row?.key_id.startsWith("rzp_live_") ? "live" : "test",
+    webhookUrl: "/webhooks/razorpay",
+    currency: "INR",
+    lastConnectionCheck: row?.checked_at ?? null,
+    lastConnectionStatus: row?.connected == null ? null : row.connected ? "connected" : "failed",
+    lastConnectionError: null,
   };
 }
 
 export async function getActiveRazorpayKeyId(): Promise<string> {
-  const { keyId } = await getGatewayConfig();
-  return keyId;
+  const row = await credentials();
+  return row?.connected && row.key_id.startsWith(sandbox ? "rzp_test_" : "rzp_live_") ? row.key_id : "";
+}
+
+// Product sales retain their independently deployed merchant account.
+export function productKey() {
+  const key = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
+  return sandbox && !key.startsWith("rzp_test_") ? "" : key;
 }
