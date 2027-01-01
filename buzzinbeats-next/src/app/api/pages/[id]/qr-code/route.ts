@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { generateQrPng, generateQrSvg } from "@/lib/qr";
 import { downloadPublicObject } from "@/lib/storage/r2";
-import { publicPageUrl } from "@/lib/public-page-url";
+import { permanentQrUrl } from "@/lib/public-page-url";
 
 /** Mirrors Laravel PageController::downloadQrCode(). */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   if (!page) return NextResponse.json({ message: "Not found" }, { status: 404 });
 
-  const publicUrl = publicPageUrl(page);
+  const publicUrl = permanentQrUrl({ ...page, id });
 
   let logoBuffer: Buffer | null = null;
   if (page.qr_logo_path) {

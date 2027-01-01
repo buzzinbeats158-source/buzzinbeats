@@ -1,16 +1,24 @@
 import "server-only";
 import crypto from "node:crypto";
 import Razorpay from "razorpay";
-import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
+import { credentials, sandbox, productKey } from "@/lib/payment-gateway";
 
-/** Key ID is DB-backed (admin panel, no redeploy needed); secret always
- * comes from the server-only env var. */
+function productSecret() {
+  return sandbox ? process.env.STAGING_RAZORPAY_KEY_SECRET : process.env.RAZORPAY_KEY_SECRET;
+}
+
+export function productClient() {
+  const key_id = productKey();
+  const key_secret = productSecret();
+  if (!key_id || !key_secret) throw Error("Product checkout unavailable");
+  return new Razorpay({key_id,key_secret});
+}
+
 export async function razorpayClient() {
-  const keyId = (await getActiveRazorpayKeyId()) || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!;
-  return new Razorpay({
-    key_id: keyId,
-    key_secret: process.env.RAZORPAY_KEY_SECRET!,
-  });
+  const row = await credentials();
+  if (!row?.connected || !row.key_id.startsWith(sandbox ? "rzp_test_" : "rzp_live_"))
+    throw Error("Payment gateway unavailable");
+  return new Razorpay({key_id:row.key_id,key_secret:row.key_secret});
 }
 
 /**
@@ -19,13 +27,16 @@ export async function razorpayClient() {
  * algorithm: expected = HMAC_SHA256(order_id + "|" + payment_id, key_secret),
  * hex digest, compared to the signature the client returned after checkout.
  */
-export function verifyPaymentSignature(params: {
+export async function verifyPaymentSignature(params: {
   orderId: string;
   paymentId: string;
   signature: string;
-}) {
+}, product = false) {
+  const row = product ? null : await credentials();
+  const secret = product ? productSecret() : row?.connected && row.key_id.startsWith(sandbox ? "rzp_test_" : "rzp_live_") ? row.key_secret : null;
+  if (!secret) return false;
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
+    .createHmac("sha256", secret)
     .update(`${params.orderId}|${params.paymentId}`)
     .digest("hex");
 
@@ -38,9 +49,13 @@ export function verifyPaymentSignature(params: {
  * `rawBody` MUST be the exact unparsed request body — recomputing the
  * signature from a re-serialized JSON object will not match.
  */
-export function verifyWebhookSignature(rawBody: string, signature: string) {
+export async function verifyWebhookSignature(rawBody: string, signature: string) {
+  const row = await credentials();
+  const secret = row ? (row.connected && row.key_id.startsWith(sandbox ? "rzp_test_" : "rzp_live_") && row.webhook_secret)
+    : (sandbox ? process.env.STAGING_RAZORPAY_WEBHOOK_SECRET : process.env.RAZORPAY_WEBHOOK_SECRET);
+  if (!secret) return false;
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)
+    .createHmac("sha256", secret)
     .update(rawBody)
     .digest("hex");
 

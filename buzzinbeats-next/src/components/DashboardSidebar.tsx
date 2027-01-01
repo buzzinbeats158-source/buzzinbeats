@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { keys, visible, type Flags } from "@/lib/features";
+import ProfileActions, { SectionLinks, inSettings } from "./ProfileActions";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -19,11 +20,12 @@ const NAV_ITEMS = [
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
+  { href: "/dashboard/brands-domains", icon: "palette", label: "Brands & Domains" },
   { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
   { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
-  { href: "/dashboard/store", icon: "shopping_bag", label: "Button branding" },
   { href: "/dashboard/link-monitor", icon: "link_off", label: "Link Health" },
+  { href: "/profile/domains", icon: "language", label: "Domains & Subdomains" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
 ];
 
@@ -82,7 +84,25 @@ export default function DashboardSidebar({
   useEffect(() => {
     mobileMenu.current?.close();
   }, [pathname]);
+  const [settingsOpen, setSettingsOpen] = useState(inSettings(pathname));
   const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    function dismiss(event: PointerEvent) {
+      if (!profileMenu.current?.contains(event.target as Node)) setProfileOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setProfileOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [profileOpen]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -100,41 +120,7 @@ export default function DashboardSidebar({
 
   const hasPlan = user.bypass_subscription || (pageLimit ?? 0) > 0;
 
-  const profileActions = (
-    <>
-      <div className="flex flex-col gap-0.5 px-2">
-        {[
-          ["/profile/account", "account_circle", "Account Info"],
-          ["/profile/branding", "palette", "Public Branding"],
-          ["/profile/subscription", "credit_card", "Subscription & Billing"],
-          ["/profile/security", "shield", "Security"],
-          ["/support", "help", "Support"],
-        ]
-          .filter(([href]) => visible(flags, href))
-          .map(([href, icon, label]) => (
-            <Link
-              key={href}
-              href={href}
-              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold text-slate-600 transition-all hover:bg-orange-50 hover:text-primary"
-            >
-              <span className="material-symbols-outlined text-xl">{icon}</span>
-              {label}
-            </Link>
-          ))}
-      </div>
-      <div className="mt-2 border-t border-orange-50 px-2 pt-2">
-        <form action="/logout" method="post">
-          <button
-            type="submit"
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-bold text-red-500 transition-all hover:bg-red-50"
-          >
-            <span className="material-symbols-outlined text-xl">logout</span>
-            Logout
-          </button>
-        </form>
-      </div>
-    </>
-  );
+  const profileActions = <ProfileActions flags={flags} />;
 
   const items = NAV_ITEMS;
   const navigation = (compact: boolean) => (
@@ -142,10 +128,27 @@ export default function DashboardSidebar({
       aria-label="Dashboard"
       className="mt-2 flex flex-col gap-1.5"
       onClick={(event) => {
-        if ((event.target as Element).closest("a")) mobileMenu.current?.close();
+        if ((event.target as Element).closest("a")) { mobileMenu.current?.close(); setProfileOpen(false); }
       }}
     >
       {items.filter((item) => visible(flags, item.href)).map((item) => {
+        if (item.icon === "settings") {
+          return (
+            <div key={item.href}>
+              <button type="button" aria-label="Settings" aria-expanded={settingsOpen}
+                onClick={() => {
+                  if (compact) setCollapsed(false);
+                  setProfileOpen(false);
+                  setSettingsOpen(compact || !settingsOpen);
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl p-3 text-sm font-bold hover:bg-orange-50 ${inSettings(pathname) ? "text-primary" : "text-gray-500"}`}>
+                <span className="material-symbols-outlined">settings</span>
+                {!compact && <>Settings<span className="material-symbols-outlined ml-auto">{settingsOpen ? "expand_less" : "expand_more"}</span></>}
+              </button>
+              {settingsOpen && !compact && <div className="border-l border-orange-100 pl-1"><SectionLinks flags={flags} group="settings" /></div>}
+            </div>
+          );
+        }
         const active = isActive(pathname, item.href);
         return (
           <Link
@@ -158,7 +161,7 @@ export default function DashboardSidebar({
             } ${compact ? "justify-center" : ""}`}
           >
             <span className="material-symbols-outlined shrink-0">{item.icon}</span>
-            {!compact && <span className="whitespace-nowrap text-sm font-bold">{item.label}</span>}
+            {!compact && <span className="min-w-0 text-sm font-bold">{item.label}</span>}
             {item.href === "/dashboard/link-monitor" && brokenLinkCount > 0 && (
               <span
                 className={`rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white ${compact ? "absolute right-1 top-1" : "ml-auto"}`}
@@ -207,7 +210,7 @@ export default function DashboardSidebar({
           </button>
         </div>
         {navigation(false)}
-        {profileActions}
+        <details><summary className="cursor-pointer p-3 font-bold">Profile</summary>{profileActions}</details>
       </dialog>
       <aside
         className={`relative overflow-y-auto hidden lg:flex flex-col justify-between border-r border-orange-100 bg-white p-4 transition-all duration-300 ${
@@ -283,9 +286,10 @@ export default function DashboardSidebar({
             </Link>
           )}
 
-          <div className="relative mt-auto -mx-1 border-t border-orange-100 px-1 pt-4">
+          <div ref={profileMenu} className="relative mt-auto -mx-1 border-t border-orange-100 px-1 pt-4">
             <button
               type="button"
+              aria-expanded={profileOpen}
               onClick={() => setProfileOpen((o) => !o)}
               className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-all hover:bg-orange-50 ${profileOpen ? "bg-orange-50" : ""}`}
             >
@@ -298,7 +302,7 @@ export default function DashboardSidebar({
                   <div className="min-w-0 flex-1 whitespace-nowrap">
                     <p className="truncate text-sm font-bold tracking-tight text-slate-900">{user.name}</p>
                     <p className="mt-0.5 text-[10px] font-bold uppercase leading-none tracking-widest text-slate-400">
-                      Settings
+                      Profile
                     </p>
                   </div>
                   <span className="material-symbols-outlined shrink-0 text-sm text-slate-300">unfold_more</span>
@@ -307,9 +311,9 @@ export default function DashboardSidebar({
             </button>
 
             {profileOpen && (
-              <div className="absolute bottom-full left-0 z-[999] mb-3 w-64 overflow-hidden rounded-[1.75rem] border border-orange-100 bg-white py-3 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)]">
+              <div className="absolute bottom-full left-0 z-[999] mb-3 w-72 max-h-[75dvh] overflow-y-auto rounded-[1.75rem] border border-orange-100 bg-white py-3 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)]">
                 <div className="mb-2 border-b border-orange-50 px-5 py-3">
-                  <p className="mb-0.5 text-[10px] font-black uppercase tracking-[0.2em] text-primary">Account Manager</p>
+                  <p className="mb-0.5 text-[10px] font-black uppercase tracking-[0.2em] text-primary">Profile</p>
                   <p className="truncate text-[11px] font-medium text-slate-400">{user.email}</p>
                 </div>
                 {profileActions}

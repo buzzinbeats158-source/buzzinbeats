@@ -28,10 +28,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     getPlanUsage(user.id, user.bypass_subscription ?? false),
     customerFeatures(),
     supabase
-      .from("products")
+      .from("product_masters")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
-      .eq("health_status", "broken"),
+      .eq("status", "broken"),
   ]);
   const usagePct =
     pageLimit > 0 && Number.isFinite(pageLimit) ? Math.min(100, Math.round((activeCount / pageLimit) * 100)) : 0;

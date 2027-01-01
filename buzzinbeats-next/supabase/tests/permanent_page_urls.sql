@@ -1,4 +1,5 @@
--- Run after migration 0007. Explicit negative fixture IDs avoid advancing
+-- Run after the permanent-address and Brands & Domains migrations.
+-- Explicit negative fixture IDs avoid advancing
 -- sequences, and all fixture rows and mutations roll back.
 begin;
 
@@ -7,8 +8,8 @@ declare
   owner_id bigint;
   other_owner_id bigint;
   fixture_page_id bigint;
-  old_name text := 'URL regression old ' || gen_random_uuid()::text;
-  new_name text := 'URL regression new ' || gen_random_uuid()::text;
+  old_name text := 'URL-regression-old-' || gen_random_uuid()::text;
+  new_name text := 'URL-regression-new-' || gen_random_uuid()::text;
   old_page public.pages;
   new_page public.pages;
   direct_page public.pages;
@@ -40,6 +41,15 @@ begin
   if not exists (select 1 from public.pages where id = old_page.id and public_username = old_name and slug = 'original-menu') then
     raise exception 'Rename changed an existing address';
   end if;
+
+  -- Brand metadata changes leave the complete original address intact.
+  insert into public.brand_profiles(user_id, branding)
+    values(owner_id, '{"name":"Independent brand","enabled":true,"social":[],"hidden":[]}');
+  update public.pages set brand_id = (select id from public.brand_profiles b where b.user_id = owner_id)
+    where id = old_page.id;
+  if not exists (select 1 from public.pages where id = old_page.id and
+    (public_origin,public_username,slug) = (old_page.public_origin,old_page.public_username,old_page.slug))
+  then raise exception 'Brand assignment changed an immutable address'; end if;
 
   -- Bypassing the application cannot choose another account's URL prefix.
   insert into public.pages (id, user_id, title, slug, public_username)
@@ -83,6 +93,13 @@ begin
     raise exception 'Owner mutation was accepted';
   exception when raise_exception then
     if SQLERRM <> 'Page URLs are permanent and cannot be changed' then raise; end if;
+  end;
+
+  begin
+    update public.pages set public_origin = 'https://new.example.invalid' where id = old_page.id;
+    raise exception 'Origin mutation was accepted';
+  exception when raise_exception then
+    if SQLERRM <> 'Page domains are permanent and cannot be changed' then raise; end if;
   end;
 
   -- Ordinary content, publication, QR and analytics updates still work.

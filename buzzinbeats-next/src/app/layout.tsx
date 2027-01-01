@@ -9,6 +9,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  ...(process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? {robots: {index:false,follow:false}} : {}),
   title: "BuzzinBeats",
   description: "One link. One QR code. Every platform.",
 };
@@ -22,7 +23,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {process.env.NEXT_PUBLIC_BB_STAGING === "yes" && (
+          <div role="status" style={{background:"#ff8a24",color:"#241307",fontWeight:800,textAlign:"center",fontSize:13,letterSpacing:"0.1em",padding:5,position:"sticky",top:0,zIndex:2147483647}}>
+            STAGING ENVIRONMENT
+          </div>
+        )}
+        {children}
+      </body>
     </html>
   );
 }

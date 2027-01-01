@@ -1,4 +1,5 @@
 "use client";
+import type { AssignmentBrand, AssignmentDomain } from "@/components/BrandAssignment";
 import { qrFilename } from "@/lib/qr-filename";
 
 import Image from "next/image";
@@ -6,7 +7,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { publicStorageUrl } from "@/lib/storage";
-import { publicPageUrl } from "@/lib/public-page-url";
+import { brandedHostname, permanentQrUrl, publicPageUrl } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
 
 type PageRecord = {
@@ -54,6 +55,27 @@ export default function CreatePageScreen() {
   const [loaded, setLoaded] = useState(!editId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [rememberBrand,setRememberBrand]=useState(false);
+  const [brandOptions, setBrandOptions] = useState<{ brands: AssignmentBrand[]; domains: AssignmentDomain[] }>({ brands: [], domains: [] });
+  const [brandStatus,setBrandStatus]=useState("Loading brands…");
+  const [brandId, setBrandId] = useState("");
+  const [brandDomain, setBrandDomain] = useState("");
+  useEffect(() => {
+    if (editId) return;
+    fetch("/api/pages?brand-options").then(async response => {
+      if (!response.ok) throw Error();
+      const options = await response.json();
+      setBrandStatus("");setBrandOptions(options);
+      const saved=options.savedBrand;
+      const valid=saved==="" || options.brands.some((b:AssignmentBrand)=>b.id===saved);
+      const id=valid?saved:options.defaultBrand;
+      setRememberBrand(valid);
+      setBrandId(id||"");
+      setBrandDomain(id?"primary":"");
+    }).catch(() => setBrandStatus("Could not load brands. Refresh to retry."));
+  }, [editId]);
+  const eligibleDomains = brandOptions.domains.filter(domain => domain.brand_id === brandId);
+  const brandPreview = brandDomain === "primary" ? eligibleDomains.find(domain => domain.is_primary)?.name : brandDomain;
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(!!editId);
   const [qrColor, setQrColor] = useState("#000000");
@@ -81,7 +103,7 @@ export default function CreatePageScreen() {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch("/api/pages?slug=" + encodeURIComponent(slug), { signal: controller.signal });
+        const response = await fetch("/api/pages?slug=" + encodeURIComponent(slug)+"&host="+encodeURIComponent(mode==="store"?"":brandPreview||""), { signal: controller.signal });
         if (!response.ok) throw new Error("Availability check unavailable");
         const result = await response.json();
         if (!controller.signal.aborted) setAvailable(result.available ? slug : "!");
@@ -93,7 +115,7 @@ export default function CreatePageScreen() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [slug, editId]);
+  }, [slug, editId, brandPreview, mode, brandId, brandDomain]);
   const previewTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isEditMode = !!page;
@@ -145,7 +167,7 @@ export default function CreatePageScreen() {
     const controller = new AbortController();
     if (previewTimeout.current) clearTimeout(previewTimeout.current);
     previewTimeout.current = setTimeout(() => {
-      const fullUrl = publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin });
+      const fullUrl = page ? permanentQrUrl(page) : publicPageUrl({ public_username: urlUsername, slug: slug || "...", public_origin: origin });
       fetch("/api/pages/qr-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -162,7 +184,7 @@ export default function CreatePageScreen() {
       controller.abort();
       if (previewTimeout.current) clearTimeout(previewTimeout.current);
     };
-  }, [slug, qrColor, origin, urlUsername, previewOpen]);
+  }, [slug, qrColor, origin, urlUsername, previewOpen, page]);
 
   async function handleSave() {
     if (reserved.current || saving) return;
@@ -195,6 +217,14 @@ export default function CreatePageScreen() {
     formData.set("title", title);
     formData.set("description", description);
     formData.set("slug", slug);
+    if (!editId && mode !== "store") {
+      if (brandOptions.brands.length) {
+        formData.set("brandPreference",rememberBrand?"yes":"no");
+        formData.set("brand", brandId);
+        formData.set("brandDomain", brandDomain);
+        formData.set("displayedDomain",brandPreview||"");
+      } else formData.set("domain","standard");
+    }
 
     const url = isEditMode ? `/api/pages/${page!.id}` : "/api/pages";
     const method = isEditMode ? "PUT" : "POST";
@@ -247,11 +277,11 @@ export default function CreatePageScreen() {
     const body = new FormData();
     body.set("qr_color", qrColor);
     if (logo) body.set("qr_logo", logo);
-    else if (reset.current) body.set("reset", "1");
+    else if (reset) body.set("reset", "1");
     const response = await fetch(`/api/pages/${id}/qr-settings`, { method: "POST", body });
     if (!response.ok) throw new Error("Could not save QR settings.");
   }
-  const reset = useRef(false);
+  const [reset,setReset]=useState(false);
   const [logoUrl, setLogoUrl] = useState("");
   useEffect(() => {
     if (!logo) return;
@@ -392,9 +422,30 @@ export default function CreatePageScreen() {
               }}
             />
           </label>
-          <p className="break-all text-primary">{previewUrl}</p>
+          {!editId&&mode!=="store"&&brandStatus&&<p role="status">{brandStatus}</p>}
+          {mode !== "store" && !editId && brandOptions.brands.length > 0 && <div className="my-3 flex flex-wrap gap-3">
+            <label>Select Brand
+              <select className="ml-2 rounded-lg border p-2" value={brandId} onChange={event => {
+                setAvailable("");setBrandId(event.target.value);
+                setBrandDomain(event.target.value ? "primary" : "");
+              }}>
+                <option value="">No Brand — Standard address</option>
+                {brandOptions.brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name} — {brandOptions.domains.filter(d=>d.brand_id===brand.id && d.is_primary).map(d=>brandedHostname(d.name))[0] || "Standard address"}</option>)}
+              </select>
+            </label>
+            {brandId && eligibleDomains.length>0 && <details><summary className="cursor-pointer text-primary">Change public address</summary><label>Public address
+              <select className="ml-2 rounded-lg border p-2" value={brandDomain} onChange={event => {setAvailable("");setBrandDomain(event.target.value)}}>
+                <option value="primary">Follow brand’s primary domain</option>
+                <option value="">Standard Buzzing Beat address</option>
+                {eligibleDomains.filter(d=>!d.is_primary).map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
+              </select>
+            </label></details>}
+            <label className="w-full text-sm"><input type="checkbox" checked={rememberBrand} onChange={e=>setRememberBrand(e.target.checked)}/> Remember this brand for future pages.</label>
+          </div>}
+          <p className="break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">{mode!=="store"&&!editId&&brandPreview ? brandedHostname(brandPreview) + "/" + (slug || "...") : previewUrl}</p>
+          {!editId && mode!=="store" && brandPreview && brandDomain==="primary" && <p className="text-xs">Using your brand’s primary domain.</p>}
           <p className="text-xs text-slate-600">
-            This address cannot change after creation, even if you rename your account.
+            {editId ? "Your permanent QR destination stays valid when your sharing address changes." : "The QR preview is provisional. Your download uses a permanent QR destination after the page is created."}
           </p>
           <p className="mt-1 text-sm text-slate-600" aria-live="polite">
             {available === "?"
@@ -425,7 +476,7 @@ export default function CreatePageScreen() {
             setQrColor(saved.color);
             setLogo(saved.logo);
             setFormat(saved.format);
-            reset.current = saved.reset;
+            setReset(saved.reset);
             const input = document.getElementById("qr-logo") as HTMLInputElement;
             input.value = "";
           }}
@@ -445,7 +496,7 @@ export default function CreatePageScreen() {
                   await saveQr(page.id);
                   router.refresh();
                 }
-                applied.current = { color: qrColor, logo, format, reset: reset.current };
+                applied.current = { color: qrColor, logo, format, reset: reset };
                 dialog.current?.close();
               } catch {
                 window.alert("QR settings could not be saved. Please retry.");
@@ -464,7 +515,7 @@ export default function CreatePageScreen() {
                   src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrSvg)}
                 />
               )}
-              {!logo && page?.qr_logo_path && !reset.current && (
+              {!logo && page?.qr_logo_path && !reset && (
                 <Image
                   unoptimized
                   width={35}
@@ -496,7 +547,7 @@ export default function CreatePageScreen() {
                 type="file"
                 accept="image/png"
                 onChange={(e) => {
-                  reset.current = false;
+                  setReset(false);
                   setLogo(e.target.files?.[0]);
                 }}
               />
@@ -514,7 +565,7 @@ export default function CreatePageScreen() {
                 const input = document.getElementById("qr-logo") as HTMLInputElement;
                 input.value = "";
                 setLogo(undefined);
-                reset.current = true;
+                setReset(true);
                 setFormat("png");
                 setQrColor("#000000");
               }}
@@ -537,10 +588,10 @@ export default function CreatePageScreen() {
         )}
         {!editId && <label className="my-3 flex min-h-11 items-center gap-3 text-sm font-medium">
           <input type="checkbox" className="size-4 accent-orange-600" checked={remember} onChange={event => setRemember(event.target.checked)} />
-          Remember my choice
+          Remember this page type
         </label>}
         <button
-          disabled={saving || reserved.current || (!editId && !mode) || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && (!username || (available !== slug && available !== "?")))}
+          disabled={saving || (!editId && mode!=="store" && !!brandStatus) || (!editId && !mode) || (!editId && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) || !slug || (!editId && (!username || (available !== slug && available !== "?")))}
           onClick={handleSave}
           className="min-h-12 w-full rounded-xl bg-[#FF6500] p-3 font-bold text-[#241308] disabled:opacity-50"
         >

@@ -89,7 +89,7 @@ export default function ProductClassicGrid({
                 <h3 className="mb-2 text-xl font-bold text-slate-900">{product.title}</h3>
                 {descriptionHtml && (
                   <div
-                    className="showcase-description rt-content mb-4 line-clamp-3 flex-grow text-sm leading-snug text-slate-500"
+                    className="showcase-description rt-content mb-4 flex-grow text-sm leading-snug text-slate-500"
                     dangerouslySetInnerHTML={{ __html: descriptionHtml }}
                   />
                 )}

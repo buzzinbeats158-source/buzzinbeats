@@ -9,7 +9,7 @@ export const features = {
   store: ["Store", "Manage store connections."],
   health: ["Link Health", "Review broken product links."],
   layouts: ["Page Templates", "Choose a template for a landing page."],
-  branding: ["Public Branding", "Customize public profile branding."],
+  branding: ["Brands & Domains", "Manage public brand profiles and domains."],
   settings: ["Settings", "Manage affiliate settings and page recovery."],
   amazon: ["Amazon Import", "Import products by ASIN and configure the affiliate ID."],
 } as const;
@@ -24,9 +24,11 @@ export function routeFeature(path: string): Feature | undefined {
     "/dashboard/pages/create": "create", "/dashboard/pages": "pages",
     "/dashboard/products": "products", "/dashboard/redirect-links": "redirects",
     "/dashboard/orders":"digital", "/dashboard/inventory":"digital", "/dashboard/digital-products": "digital", "/dashboard/analytics": "analytics",
-    "/dashboard/store": "store", "/dashboard/link-monitor": "health",
+    "/dashboard/store": "settings", "/dashboard/link-monitor": "health",
     "/dashboard/landing-layouts": "layouts", "/dashboard/settings": "settings",
-    "/profile/branding": "branding",
+    "/dashboard/brands-domains": "branding",
+    "/profile/branding": "branding", "/profile/domains": "branding",
+    "/profile/integrations": "settings", "/profile/notifications": "settings",
   };
   if (path === "/api/pages" || path === "/api/pages/qr-preview") return "create";
   if (/^\/api\/pages\/[^/]+\/products\/auto-add/.test(path)) return "amazon";

@@ -1,7 +1,8 @@
+import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { razorpayClient } from "@/lib/razorpay";
-import { validateCoupon, PLAN_CONFIG } from "@/lib/coupons";
+import { validateCoupon } from "@/lib/coupons";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
@@ -10,14 +11,16 @@ export async function POST(request: Request) {
 
   const { plan, cycle, months, coupon_code: couponCode } = await request.json();
 
-  if (!plan || !(plan in PLAN_CONFIG) || !["monthly", "yearly"].includes(cycle) || !months || months < 1 || months > 24) {
+  const PLAN_CONFIG = await getPlanConfig();
+  if (!plan || !Object.hasOwn(PLAN_CONFIG, plan) || !["monthly", "yearly"].includes(cycle) || !Number.isInteger(months) || months < 1 || months > 24) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
 
-  const monthlyPrice = PLAN_CONFIG[plan].monthly;
-  const originalAmount = monthlyPrice * months;
+  if (cycle === "yearly" && months !== 12) return NextResponse.json({error:"Invalid annual term"},{status:422});
+  const originalAmount = cycle === "yearly" ? PLAN_CONFIG[plan].yearly : PLAN_CONFIG[plan].monthly * months;
   let discountAmount = 0;
   let finalAmount = originalAmount;
+  let couponId = "";
   let appliedCouponCode: string | null = null;
 
   if (couponCode) {
@@ -25,6 +28,7 @@ export async function POST(request: Request) {
     if (result.valid) {
       discountAmount = result.discount;
       finalAmount = result.final;
+      couponId = String(result.coupon.id);
       appliedCouponCode = result.coupon.code;
     }
   }
@@ -43,6 +47,7 @@ export async function POST(request: Request) {
         plan,
         cycle,
         months: String(months),
+        coupon_id: couponId,
         coupon_code: appliedCouponCode ?? "",
         original_amount: String(originalAmount),
         discount_amount: String(discountAmount),

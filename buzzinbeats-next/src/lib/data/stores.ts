@@ -29,7 +29,7 @@ export async function createStoreAction(formData: FormData) {
   });
   if (error) throw new Error(error.message);
 
-  revalidatePath("/dashboard/store");
+  revalidatePath("/dashboard/settings");
 }
 
 export async function deleteStoreAction(id: number) {
@@ -41,5 +41,5 @@ export async function deleteStoreAction(id: number) {
   const { error } = await supabase.from("user_stores").delete().eq("id", id).eq("user_id", user.id);
   if (error) throw new Error(error.message);
 
-  revalidatePath("/dashboard/store");
+  revalidatePath("/dashboard/settings");
 }

@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useState, useEffect } from "react";
 
-import { BrandStack } from "@/components/Brand";
+import { TemplateDemo } from "@/components/TemplateDemo";
 import {
   keys,
   elements,
@@ -27,8 +28,10 @@ const visibilityIcons = {
 
 export default function Editor({
   initial,
+  otherNames=[],
   save,
 }: {
+  otherNames?:string[];
   initial: Brand & { uid: number; accountPhoto?: string | null };
   save: (
     b: Brand,
@@ -46,8 +49,19 @@ export default function Editor({
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
     }
+    function guard(e: MouseEvent){
+      if(e.target instanceof Element && e.target.closest("a[href]:not([target])") &&
+         !window.confirm("Discard unsaved branding changes?")){
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    document.addEventListener("click",guard,true);
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("click",guard,true);
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty]);
   function patch(v: Partial<Brand>) {
     edit({ ...b, ...v });
@@ -109,6 +123,8 @@ export default function Editor({
   async function submit() {
     loading(true);
     try {
+      if(b.name!==saved.name&&otherNames.some(n=>n.trim().toLowerCase()===b.name?.trim().toLowerCase()))
+        throw Error("A brand with this name already exists. Please choose a different name.");
       const data = validate(structuredClone(b));
       const images = new FormData();
       for (const k of ["logo", "cover", "favicon"] as const) {
@@ -139,12 +155,12 @@ export default function Editor({
       >
         <header className="col-span-full flex flex-wrap items-center gap-4 py-2">
           <div className="mr-auto">
-            <h1 className="text-2xl font-extrabold">Public Branding</h1>
+            <h1 className="text-2xl font-extrabold">Edit Branding</h1>
             <p className="text-slate-600">Manage your brand identity across your landing pages.</p>
           </div>
           <label className="flex cursor-pointer items-center gap-3 font-semibold">
             <span className={b.enabled ? "rounded-full bg-green-100 px-3 py-1 text-green-800" : "text-slate-500"}>{b.enabled ? "Branding active" : "Branding off"}</span>
-            <input aria-label="Enable Public Branding" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-violet-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
+            <input aria-label="Enable brand profile" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-violet-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
           </label>
           <div className="flex flex-wrap gap-3 items-center text-xs">
             <span role="status" aria-live="polite">
@@ -178,7 +194,7 @@ export default function Editor({
         <fieldset disabled={busy} className="grid min-w-0 items-start gap-4">
           <div className="grid min-w-0 gap-3 [&_details]:rounded-2xl [&_details]:border [&_details]:border-slate-200 [&_details]:bg-white [&_details]:p-4 [&_summary]:cursor-pointer [&_summary]:font-bold [&_summary]:text-base [&_input]:max-w-full">
           <details open>
-            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Brand Identity</summary>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">person</span>Profile Identity</summary>
             <div className="grid gap-4 mt-5">
               <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-3">
                 {pic("logo", "Profile Logo")}
@@ -213,7 +229,7 @@ export default function Editor({
             </div>
           </details>
           <details>
-            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">call</span>Contact Information</summary>
+            <summary className="flex items-center gap-3"><span className="material-symbols-outlined rounded-full bg-violet-100 p-2 text-violet-800">call</span>Social &amp; Contact Information</summary>
             <div className="grid gap-4 mt-5">
               {field("email", "Public email", "email")}
               {field("phone", "Public phone with country code", "tel")}
@@ -451,7 +467,7 @@ export default function Editor({
               </label>
             ))}
           </section>
-            <a href="/dashboard/pages" className="rounded-xl border border-violet-300 bg-violet-50 p-4 text-center font-bold text-violet-800">Open page builder ↗</a>
+            <Link href="/dashboard/pages" className="rounded-xl border border-violet-300 bg-violet-50 p-4 text-center font-bold text-violet-800">Open page builder ↗</Link>
           </div>
         </fieldset>
       <aside
@@ -463,23 +479,11 @@ export default function Editor({
             <img width={18} height={18} alt="Favicon preview" src={b.favicon} />
           )}
           <span className="material-symbols-outlined text-violet-700">smartphone</span>
-          <strong>Live Preview – Landing Page</strong>
+          <strong>Live Preview – Storefront</strong>
         </div>
-        <div className="mx-auto grid max-h-[80dvh] min-h-96 max-w-[340px] content-start gap-4 overflow-auto rounded-[36px] border-[7px] border-slate-900 bg-white pb-6 text-center shadow-lg break-words [&>div]:px-4 [&>div:first-child]:px-0">
-        {b.enabled &&
-          !b.social.length &&
-          !keys.some((k) => k !== "contact" && k !== "social" && b[k]) &&
-          !b.phone &&
-          !b.email &&
-          !b.website &&
-          !b.whatsapp &&
-          !b.maps && (
-            <p className="text-slate-500">
-              Add a display name, photo or link to see it here.
-            </p>
-          )}
-        {b.enabled ? (
-          <BrandStack
+        <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-y-auto overscroll-contain rounded-[36px] border-[7px] border-slate-900 bg-white shadow-lg" tabIndex={0} aria-label="Storefront preview with sample products">
+          <TemplateDemo
+            id="storefront"
             brand={eligible({
               ...b,
               social: b.social.map((s) => {
@@ -491,14 +495,12 @@ export default function Editor({
               }),
             })}
           />
-        ) : (
-          <p>Public Branding is off</p>
-        )}
         </div>
+        <p className="mt-2 text-center text-xs text-slate-600">
+          {!b.enabled && "Brand profile is off. "}Sample products and links
+        </p>
       </aside>
       </form>
     </div>
   );
 }
-
-

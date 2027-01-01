@@ -5,6 +5,7 @@ import { activeSubscription, customerFeatures, requireFeature } from "@/lib/data
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/data/current-user";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 function slugify(title: string) {
@@ -61,14 +62,38 @@ export async function createPageAction(formData: FormData) {
     const subscription = await activeSubscription(user.id);
     startingId = (await startingTemplate(user.id, subscription?.plan === "pro")).selected?.id;
   }
-  const { data: page, error } = await supabase.rpc("create_workspace_page", {
+  const brandId = String(formData.get("brand") || "");
+  const brandDomain = String(formData.get("brandDomain") || "");
+  const newAssignment = mode !== "store" && (brandId || formData.has("brandDomain"));
+  let validatedDomain;
+  if (brandDomain && newAssignment) {
+    const { validatedBrandDomain } = await import("./brand-profiles");
+    validatedDomain = await validatedBrandDomain(user.id, brandId, brandDomain);
+    if(formData.has("displayedDomain") && formData.get("displayedDomain")!==(validatedDomain||""))
+      throw Error("The public domain changed. Refresh and review the address before creating your page.");
+  }
+  if (newAssignment) await requireFeature("branding");
+  const creationClient = newAssignment
+    ? createAdminClient()
+    : supabase;
+  const rememberChoice=newAssignment && formData.has("brandPreference");
+  const { data: page, error } = await creationClient.rpc(rememberChoice?"create_with_brand_preference":newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
     p_mode: mode,
     p_url: destination,
     p_remember: formData.has("remember"),
     p_title: title,
     p_slug: baseSlug,
     p_description: description,
+    ...(newAssignment ? {
+      ...(rememberChoice?{p_remember_brand:formData.get("brandPreference")==="yes"}:{}),
+      p_owner_id: user.id,
+      p_page_limit: Number.isFinite(limit) ? limit : null,
+      p_brand: brandId || null,
+      p_domain: validatedDomain ?? null,
+      p_follow_primary: brandDomain === "primary",
+    } : {}),
   });
+  if (error?.code === "23505" && error.message?.startsWith("Branded path")) throw Error("This domain path is reserved. Choose another domain or use the standard address.");
   if (error?.code === "23505") throw new Error("This address is reserved. Choose another slug.");
   if (error) throw new Error(error.message);
   if (mode === "links") {
@@ -141,7 +166,7 @@ export async function togglePageStatusAction(pageId: number, status: "active" | 
  * limit, mirroring PageController@activateAll (activates newest first,
  * skips once the limit is hit). No-op (all inactive) when bypass or
  * plan limit is 0. */
-export async function activateAllPagesAction() {
+export async function activateAllPagesAction(selectedIds?: number[]) {
   await requireFeature("pages");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
@@ -161,8 +186,9 @@ export async function activateAllPagesAction() {
     .order("id", { ascending: false });
 
   if (listError) throw Error("Could not check available pages.");
-  const slots=Math.max(0,limit-pages.filter(p=>p.status==="active").length);
-  const candidates=pages.filter(p=>p.status!=="active" && p.workspace!=="store").slice(0,slots);
+  const activeCount = pages.filter(p=>p.status === "active").length;
+  const slots=Math.max(0,limit-activeCount);
+  const candidates=pages.filter(p=>p.status!=="active" && p.workspace!=="store" && (!selectedIds?.length || selectedIds.includes(p.id))).slice(0,slots);
   if(candidates.length){
     const {error}=await supabase.from("pages").update({status:"active",updated_at:new Date().toISOString()})
       .eq("user_id",user.id).in("id",candidates.map(p=>p.id));
@@ -174,22 +200,35 @@ export async function activateAllPagesAction() {
 }
 
 /** Deactivates every page for the user, mirroring PageController@deactivateAll. */
-export async function deactivateAllPagesAction() {
+export async function deactivateAllPagesAction(selectedIds?: number[]) {
   await requireFeature("pages");
   const user = await getCurrentUser();
   if (!user) throw new Error("Not authenticated");
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("pages")
+  const update = supabase.from("pages")
     .update({ status: "inactive", updated_at: new Date().toISOString() })
-    .or("workspace.is.null,workspace.neq.store")
-    .eq("user_id", user.id)
-    .is("deleted_at", null);
+    .eq("user_id", user.id).is("deleted_at", null);
+  const { error } = selectedIds?.length
+    ? await update.in("id", selectedIds)
+    : await update.or("workspace.is.null,workspace.neq.store");
 
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard/pages");
   revalidatePath("/dashboard");
+}
+
+export async function savePageTablePreferences(hiddenColumns: string[]) {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not authenticated");
+  const allowed = new Set(["number", "title", "content", "products", "clicks", "links", "status", "brand", "domain", "url", "preview", "edit", "qr"]);
+  const hidden = [...new Set(hiddenColumns.filter(column => allowed.has(column)))];
+  const { error } = await createAdminClient().from("page_table_preferences").upsert({
+    user_id: user.id,
+    hidden_columns: hidden,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" });
+  if (error) throw new Error("Could not save column preferences.");
 }
 
 /** Shared active-page-count / plan-limit lookup used by the toggle and
@@ -207,12 +246,17 @@ export async function getPlanUsage(userId: number, bypassSubscription: boolean) 
     activeSubscription(userId),
   ]);
   if (countError) throw new Error("Could not check page usage.");
-  if (bypassSubscription && !subscription?.plan) {
+  if (!subscription?.plan) {
     return { activeCount: activeCount ?? 0, limit: Infinity, planName: null as string | null };
   }
 
+  if(!subscription?.plan){
+    const {freeLimit}=await import("./public-page");
+    const free=await freeLimit();
+    if(free>0)return {activeCount:activeCount??0,limit:free,planName:"Free"};
+  }
   const { getPlanConfig } = await import("./subscription-plans");
   const PLAN_CONFIG = await getPlanConfig(subscription?.plan);
-  const planConfig = subscription?.plan ? PLAN_CONFIG[subscription.plan] : PLAN_CONFIG.starter;
+  const planConfig = PLAN_CONFIG[subscription.plan];
   return { activeCount: activeCount ?? 0, limit: planConfig?.pages ?? 0, planName: planConfig?.name ?? null };
 }

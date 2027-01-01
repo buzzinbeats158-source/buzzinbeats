@@ -1,11 +1,45 @@
+import { staging, stagingGate, stagingSubdomains } from "@/lib/staging";
+import {creatorRoute, stagingSubdomainRoute} from "@/lib/premium/routing"
 import { routeFeature } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
+  const hostname = (request.headers.get("host") ?? "").split(":")[0].toLowerCase().replace(/\.$/, "");
+  if (hostname === "15bzz.com" || hostname.endsWith(".15bzz.com")) {
+    const path = request.nextUrl.pathname;
+    if (path.startsWith("/_next/static/") || path === "/_next/image") return NextResponse.next();
+    const unavailable = () => new NextResponse("Page not found", { status: 404 });
+    if (path !== "/" || !["GET", "HEAD"].includes(request.method)) return unavailable();
+    const label = hostname.slice(0, -".15bzz.com".length);
+    if (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) && !["www", "api", "admin"].includes(label)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/custom-domain";
+      url.searchParams.set("__host", hostname);
+      return NextResponse.rewrite(url);
+    }
+    return unavailable();
+  }
   const path = request.nextUrl.pathname;
-  const feature = routeFeature(path);
+  if (staging) {
+    const denied = stagingGate(request);
+    if (denied) return denied;
+    if (stagingSubdomains && path.startsWith("/test-subdomains/")) return stagingSubdomainRoute(request);
+    if (path.startsWith("/api/broadcast") || path.startsWith("/dashboard/broadcast"))
+      return new NextResponse(null, {status: 404});
+    if (path.startsWith("/_next/") || /[.](svg|png|jpg|jpeg|gif|webp|ico)$/.test(path))
+      return NextResponse.next();
+  } else {
+    if (request.headers.get("host")?.split(":")[0] === "staging.buzzingbeats.com")
+      return new NextResponse(null, {status: 404});
+    if (path.startsWith("/_next/static/") || path.startsWith("/_next/image") || path === "/favicon.ico" || /[.](svg|png|jpg|jpeg|gif|webp)$/.test(path))
+      return NextResponse.next();
+  }
+  const result = await creatorRoute(request);
+  if (result) return result;
+  if (path.startsWith("/api/creator-view/")) return new NextResponse(null, { status: 404 });
+  const feature = path === "/api/pages" && request.method === "PATCH" ? "pages" : routeFeature(path);
   if (feature && !(await customerFeatures())[feature]) {
     if (path.startsWith("/api/") || request.method !== "GET") {
       return NextResponse.json({ error: "Feature unavailable." }, { status: 404 });
@@ -15,9 +49,4 @@ export async function proxy(request: NextRequest) {
   return await updateSession(request);
 }
 
-export const config = {
-  matcher: [
-    "/api/broadcast/:path*", "/api/pages/:path*", "/dashboard/:path*", "/profile/:path*",
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
-};
+export const config = { matcher: "/:path*" };

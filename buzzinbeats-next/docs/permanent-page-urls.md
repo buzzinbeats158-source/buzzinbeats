@@ -1,9 +1,8 @@
 # Permanent page URLs
 
 Each page stores its HTTPS origin, public username and slug at creation.
-The database locks all three fields and the owner. Profile and domain changes
-affect only subsequently created pages. Page titles, content, publishing, QR
-appearance and analytics remain editable.
+The database locks all three fields and the owner. Profile renames and domain assignments never change those saved fields.
+Page titles, content, publishing, QR appearance and analytics remain editable.
 
 ## Changing domains
 
@@ -15,11 +14,21 @@ with the new lowercase HTTPS origin without a trailing slash. Keep previous
 hosts serving the same public routes. Changing NEXT_PUBLIC_SITE_URL alone
 does not change the page creation domain.
 
-Public lookups, dashboard/admin previews, copied URLs and QR downloads all use
-the saved address. They never fall back to the owner's current name. URL
-segments are encoded individually to support spaces, Unicode and punctuation.
-Missing address fields raise an explicit error rather than generating a link
-or QR code containing `undefined`.
+The original platform address uses the saved fields and never falls back to
+the owner’s current name. URL segments are encoded individually to support
+spaces, Unicode and punctuation.
+
+New downloads encode the stable `/api/public-qr/[id]` endpoint on the saved
+platform origin. An unsaved page’s QR preview is provisional because the page
+does not have an ID yet. The saved page preview and download use the same
+destination.
+
+The preferred sharing address can be a branded hostname and path. An eligible
+original landing URL temporarily redirects to that address. When the domain
+expires or disconnects, the original address and permanent QR still reach
+eligible content. Previously distributed original URLs, tracking links and
+subdomain roots remain valid under their original authorization rules. See
+[Brands & Domains rollout](brands-and-domains.md).
 
 ## Rollout
 

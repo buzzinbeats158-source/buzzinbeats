@@ -105,8 +105,8 @@ export default function RazorpayGatewayPanel({
   attemptLogs: AttemptLog[];
 }) {
   const [editKeyId, setEditKeyId] = useState(config.keyId);
-  const [editEnvironment, setEditEnvironment] = useState<"test" | "live">(config.environment);
-  const [editWebhook, setEditWebhook] = useState(config.webhookUrl);
+  const editEnvironment = editKeyId.startsWith("rzp_live_") ? "live" : "test";
+
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
   const [copied, setCopied] = useState(false);
@@ -123,8 +123,9 @@ export default function RazorpayGatewayPanel({
     setSaving(true);
     setSaveMsg("");
     try {
-      await saveGatewayConfigAction(formData);
-      setSaveMsg("Saved successfully.");
+      const error = await saveGatewayConfigAction(formData);
+      if (error) throw Error(error);
+      setConnStatus(null); setTestResult(null); setLastChecked(null); setSaveMsg("Saved. Test Connection to enable checkout.");
       setTimeout(() => setSaveMsg(""), 3000);
     } catch (e) {
       setSaveMsg("Error: " + (e instanceof Error ? e.message : "Unknown error"));
@@ -136,7 +137,7 @@ export default function RazorpayGatewayPanel({
   async function handleTestConnection() {
     setTesting(true);
     setTestResult(null);
-    const result = await testGatewayConnectionAction();
+    const result = await testGatewayConnectionAction().catch(() => ({ok:false,message:"Could not test the connection.",diagnostic:{}}));
     setTestResult(result);
     setConnStatus(result.ok ? "connected" : "failed");
     setLastChecked(new Date().toISOString());
@@ -203,7 +204,7 @@ export default function RazorpayGatewayPanel({
           System Settings
         </span>
         <h1 className="text-3xl font-bold text-slate-900">Payment Gateway</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage your Razorpay integration, configuration, and monitor payment health.</p>
+        <p className="mt-1 text-sm text-slate-500">Manage subscriptions and premium add-ons.</p>
       </div>
 
       {/* Status banner */}
@@ -219,7 +220,7 @@ export default function RazorpayGatewayPanel({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-xl font-extrabold text-slate-900">Razorpay</h3>
+                <h3 className="text-xl font-extrabold text-slate-900">Payment gateway</h3>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
                     connStatus === "connected" ? "bg-green-100 text-green-700" : connStatus === "failed" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-500"
@@ -253,7 +254,7 @@ export default function RazorpayGatewayPanel({
           <div className="flex flex-col items-start gap-2 sm:items-end">
             <button
               onClick={handleTestConnection}
-              disabled={testing}
+              disabled={testing || saving}
               className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
             >
               {testing ? (
@@ -318,7 +319,7 @@ export default function RazorpayGatewayPanel({
                   type="text"
                   value={editKeyId}
                   onChange={(e) => setEditKeyId(e.target.value)}
-                  placeholder="rzp_test_xxxxxxxxxxxx"
+                  required
                   className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
                 {config.keyId && (
@@ -331,42 +332,13 @@ export default function RazorpayGatewayPanel({
 
             <div>
               <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Secret Key</label>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 select-none rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 font-mono text-sm text-slate-400">••••••••••••••••••••••••</div>
-                <div className="rounded-xl border border-slate-200 bg-slate-100 p-2.5">
-                  <span className="material-symbols-outlined text-[18px] text-slate-300">lock</span>
-                </div>
-              </div>
-              <p className="mt-1 text-[10px] text-slate-500">Stored as a Vercel Environment Variable — never exposed here.</p>
+              <input required name="secret" type="password" autoComplete="new-password" className="w-full rounded-xl border p-3" />
             </div>
-
-            <div>
-              <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Environment</label>
-              <select
-                name="environment"
-                value={editEnvironment}
-                onChange={(e) => setEditEnvironment(e.target.value as "test" | "live")}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                <option value="test">Test (Sandbox)</option>
-                <option value="live">Live (Production)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Webhook URL</label>
-              <input
-                name="webhook_url"
-                type="url"
-                value={editWebhook}
-                onChange={(e) => setEditWebhook(e.target.value)}
-                placeholder="https://buzzinbeats.com/webhooks/razorpay"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-
+            <label className="block">Webhook secret (optional)
+              <input name="webhook" type="password" autoComplete="new-password" className="w-full rounded-xl border p-3" />
+            </label>
             <div className="flex items-center gap-3 pt-1">
-              <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-primary/90 disabled:opacity-60">
+              <button type="submit" disabled={testing || saving} className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-primary/90 disabled:opacity-60">
                 {saving ? (
                   <>
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> Saving…
@@ -387,38 +359,13 @@ export default function RazorpayGatewayPanel({
               <h4 className="text-sm font-bold text-slate-900">Security Notice</h4>
             </div>
             <p className="mb-4 text-sm text-slate-600">
-              The secret key is stored securely as a <strong>Vercel Environment Variable</strong> and is never exposed through the admin panel or database.
+              Enter the full key pair and any webhook secret each time you save. Test Connection checks the saved keys. Production requires live keys. Staging requires test keys.
             </p>
-            <p className="mb-4 text-sm text-slate-600">
-              <strong>Key ID, Environment, and Webhook URL take effect immediately</strong> after you click Save — no redeploy needed. Only the Secret Key below requires the CLI step and a redeploy.
-            </p>
-
-            <div className="mb-4 space-y-2 rounded-xl bg-slate-900 p-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">CLI Commands</p>
-              <p className="font-mono text-xs text-primary/80">vercel env add RAZORPAY_KEY_SECRET production</p>
-              <p className="font-mono text-xs text-primary/80">vercel deploy --prod</p>
-            </div>
-
-            <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <span className="material-symbols-outlined mt-0.5 shrink-0 text-[18px] text-amber-600">warning</span>
-              <p className="text-xs text-amber-800">
-                Changes to the secret key take effect after <strong>redeploying to Vercel</strong>. Run <code className="rounded bg-amber-200 px-1 text-[10px]">vercel deploy --prod</code> after updating.
-              </p>
-            </div>
-
-            <div className="mt-4 border-t border-slate-200 pt-4">
-              <p className="mb-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Useful Links</p>
-              <div className="space-y-1.5">
-                <a href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-                  <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                  Razorpay Dashboard → API Keys
-                </a>
-                <a href="https://razorpay.com/docs/webhooks/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-                  <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                  Razorpay Webhook Docs
-                </a>
-              </div>
-            </div>
+            <p>For automatic payment recovery and refunds, configure payment.captured, payment.refunded and refund.processed using the webhook URL.</p>
+            <button type="button" className="mt-3 font-semibold text-primary" onClick={async () => {
+              await navigator.clipboard.writeText(new URL(config.webhookUrl,location.origin).href);
+              setSaveMsg("Webhook URL copied.");
+            }}>Copy webhook URL</button>
           </div>
         </div>
       </div>

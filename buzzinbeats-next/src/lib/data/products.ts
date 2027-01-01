@@ -1,4 +1,6 @@
 "use server";
+import {parseStringArray} from "@/lib/public-page/store-configs";
+import {commit} from "./commit-links";
 import {listingUrl} from "@/lib/listing-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { activeSubscription, requireFeature } from "@/lib/data/features";
@@ -81,14 +83,21 @@ export async function createProductAction(formData: FormData) {
   links.forEach(listingUrl);
 
   const sourceId = Number(formData.get("source_id"));
-  if (!title || links.length === 0 || (!sourceId && !imageFile?.size)) {
-    throw new Error("Title, at least one store link, and image are required");
+  if (!title || title.length > 100) throw new Error("Product title must be 100 characters or fewer.");
+  if (links.length === 0 || (!sourceId && !imageFile?.size)) {
+    throw new Error("At least one store link and image are required");
   }
 
   const supabase = await createClient();
 
   if (!(await availableProductSlots(pageId)))
     throw new Error("Product limit reached. Upgrade your plan or remove a product.");
+  if(sourceId && formData.get("attach")==="yes"){
+    const {data,error}=await supabase.rpc("attach_product",{source_id:sourceId,target_id:pageId});
+    if(error)throw Error("Unable to attach product. Check whether it is already on this page.");
+    revalidatePath("/dashboard","layout");
+    return {id:data};
+  }
   let objectPath: string;
   if (imageFile?.size) {
     const imageBuffer = Buffer.from(await imageFile.arrayBuffer());
@@ -159,16 +168,14 @@ export async function updateProductAction(formData: FormData) {
   links.forEach(listingUrl);
   const imageFile = formData.get("image") as File | null;
 
-  if (!title || links.length === 0) throw new Error("Title and at least one store link are required");
+  if (!title || title.length > 100) throw new Error("Product title must be 100 characters or fewer.");
+  if (links.length === 0) throw new Error("At least one store link is required");
 
   const supabase = await createClient();
   const { data: current, error: readError } = await supabase.from("products")
-    .select("link").eq("id", productId).eq("user_id", user.id).single();
+    .select("link,master_id,link_revision").eq("id", productId).eq("user_id", user.id).single();
   if (readError || !current) throw new Error("Could not load this product.");
   const update: Record<string, unknown> = {
-    ...(current.link !== JSON.stringify(links) && {
-      health_status: "unchecked", last_http_code: null, last_checked_at: null,
-    }),
     title,
     description,
     starting_price: startingPrice,
@@ -177,7 +184,7 @@ export async function updateProductAction(formData: FormData) {
     currency_symbol: currencySymbol,
     primary_country_id: primaryCountryId,
     primary_country_name: primaryCountryName,
-    link: JSON.stringify(links),
+
     action_text: String(formData.get("action_text") ?? "").trim().slice(0, 50) || null,
     store_platform: JSON.stringify(platforms),
     updated_at: new Date().toISOString(),
@@ -191,8 +198,16 @@ export async function updateProductAction(formData: FormData) {
     update.image_path = objectPath;
   }
 
-  const { error } = await supabase.from("products").update(update).eq("id", productId).eq("user_id", user.id);
-  if (error) throw new Error(error.message);
+  const revision=Number(formData.get("revision"));
+  if(current.link_revision!==revision)throw Error("Product links changed. Refresh before editing.");
+  const changed=JSON.stringify(parseStringArray(current.link))!==JSON.stringify(links);
+  if (changed) {
+    await commit(current.master_id, revision, links, "editor", null, {...update, id:productId});
+  } else {
+    const {error}=await supabase.from("products").update(update).eq("id",productId)
+      .eq("user_id",user.id).eq("link_revision",revision).select("id").single();
+    if(error)throw new Error(error.message);
+  }
 
   revalidatePath("/dashboard/pages");
   revalidatePath("/dashboard/link-monitor");

@@ -1,3 +1,4 @@
+import type { Brand } from "@/lib/brand";
 import PageTemplate from "./PageTemplate";
 import { initial } from "@/lib/builder";
 import type { Metadata, Template } from "@/lib/templates";
@@ -44,33 +45,68 @@ const links = [
     open_in_new_tab: false,
   },
 ];
-export function TemplateDemo({ id }: { id: Template }) {
+export function TemplateDemo({ id, brand }: { id: Template; brand?: Brand }) {
   return (
-    <div inert>
+    <div
+      inert
+      className={[
+        brand?.name &&
+          brand.primary &&
+          "[&_.pt-copy_h1]:text-[color:var(--preview-name)]!",
+        brand?.font &&
+          brand.font !== "inherit" &&
+          "[&_.pt-copy]:[font-family:var(--preview-font)]! [&_.pt-copy_h1]:[font-family:inherit]!",
+        brand?.shape && "[&_.pt-avatar]:[border-radius:var(--preview-shape)]!",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={
+        brand
+          ? ({
+              "--preview-name": brand.name ? brand.primary : undefined,
+              "--preview-font": brand.font,
+              "--preview-shape":
+                brand.shape === "Circle"
+                  ? "50%"
+                  : brand.shape === "Square"
+                    ? "0"
+                    : "12px",
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
       <PageTemplate
         d={{
-          ...initial("Everyday favourites", "", [products, links], null),
-          template: id,
-        }}
-        brand={{
-          enabled: true,
-          hidden: [],
-          social: ["instagram", "youtube", "facebook", "linkedin"].map(
-            (platform, id) => ({
-              platform,
-              id,
-              url: "https://example.org",
-              icon: null,
-              label: null,
-            }),
+          ...initial(
+            brand?.name || "Everyday favourites",
+            "",
+            [products, links],
+            null,
           ),
-          phone: "+12025550123",
-          email: "studio@example.org",
-          website: "https://example.org/studio",
-          logo,
-          name: "Field Studio",
-          bio: "Simple picks for home, work and weekends.",
+          template: id,
+          brand: brand?.hidden.includes("cover") ? { cover: false } : undefined,
         }}
+        brand={
+          brand ?? {
+            enabled: true,
+            hidden: [],
+            social: ["instagram", "youtube", "facebook", "linkedin"].map(
+              (platform, id) => ({
+                platform,
+                id,
+                url: "https://example.org",
+                icon: null,
+                label: null,
+              }),
+            ),
+            phone: "+12025550123",
+            email: "studio@example.org",
+            website: "https://example.org/studio",
+            logo,
+            name: "Field Studio",
+            bio: "Simple picks for home, work and weekends.",
+          }
+        }
         products={products}
         links={links}
       />

@@ -48,12 +48,12 @@ export default async function AdminDashboardPage() {
         <h4 className="mb-6 text-lg font-bold text-slate-800">System Status</h4>
         <div className="space-y-6">
           <div className="flex space-x-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100">
-              <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
+              <span className="material-symbols-outlined text-sm text-slate-600">info</span>
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-800">System Operational</p>
-              <p className="text-xs text-slate-500">All systems running smoothly.</p>
+              <p className="text-sm font-semibold text-slate-800">Health monitoring not configured</p>
+              <p className="text-xs text-slate-500">This dashboard does not currently run live service checks.</p>
             </div>
           </div>
         </div>

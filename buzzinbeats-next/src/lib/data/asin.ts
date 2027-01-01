@@ -115,7 +115,7 @@ export async function importByAsin(
     if (tracking && indiaTag.test(tracking))
       url.searchParams.set("tag", tracking);
     const product = {
-      title: String(title).slice(0, 50),
+      title: String(title).slice(0, 100),
       description,
       image,
       link: url.href,

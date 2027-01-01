@@ -1,10 +1,14 @@
+import {freeLimit} from "@/lib/data/public-page";
+import {Premium,Tabs,Credits,Included} from "@/components/Premium";
 import { customerFeatures } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { getPlanConfig } from "@/lib/data/subscription-plans";
 import { getBroadcastPlanStorage, storageLabel } from "@/lib/broadcast/plans";
 
-export default async function SubscriptionSettingsPage() {
+export default async function SubscriptionSettingsPage({searchParams}:{searchParams:Promise<{tab?:string}>}) {
+  const {tab}=await searchParams;
+  if(tab==="addons"||tab==="credits")return <><Tabs tab={tab}/>{tab==="credits"?<Credits/>:<Premium/>}</>;
   const PLAN_CONFIG = await getPlanConfig();
   const user = await getCurrentUser();
   const supabase = await createClient();
@@ -17,6 +21,10 @@ export default async function SubscriptionSettingsPage() {
     supabase.from("pages").select("id", { count: "exact", head: true }).eq("user_id", user!.id).is("deleted_at", null),
   ]);
 
+  const free = await freeLimit();
+  const { data: benefits } = await supabase.from("subscription_plans")
+    .select("slug,subscription_plan_features(workspace_limits,products_per_page,redirect_links_per_page)")
+    .eq("is_active",true);
   const plan = subscription ? PLAN_CONFIG[subscription.plan] : null;
   const pageLimit = plan?.pages ?? 0;
   const usedPages = pageCount ?? 0;
@@ -28,7 +36,7 @@ export default async function SubscriptionSettingsPage() {
 
   return (
     <div>
-      <h1 className="mb-2 text-2xl font-extrabold tracking-tight text-slate-900">Subscription & Billing</h1>
+      <Tabs/><h1 className="mb-2 text-2xl font-extrabold tracking-tight text-slate-900">Subscription & Billing</h1>
       <p className="mb-8 text-slate-500">Your current plan and billing status.</p>
       {broadcast && <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-white p-5">
         <div><p className="font-bold text-slate-800">Broadcast media library</p><p className="mt-1 text-sm text-slate-500">{storageLabel(broadcastStorage[subscription?.plan ?? (user!.bypass_subscription ? "pro" : "")] ?? 0)} storage included with your current plan.</p></div>
@@ -179,8 +187,8 @@ export default async function SubscriptionSettingsPage() {
         </div>
       ) : (
         <div className="rounded-[2rem] border border-orange-100 bg-white p-8 text-center shadow-sm">
-          <p className="mb-4 font-bold text-primary">No Active Plan</p>
-          <p className="text-sm text-slate-500">Contact support to set up a subscription.</p>
+          <p className="mb-4 font-bold text-primary">{free?"Free":"No Active Plan"}</p>
+          <p className="text-sm text-slate-500">{free?"Up to "+free+" active pages":"Choose a subscription below."}</p><Included plan="free"/>
         </div>
       )}
 
@@ -196,12 +204,21 @@ export default async function SubscriptionSettingsPage() {
                   subscription?.plan === slug ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
                 }`}
               >
-                <h3 className="font-bold text-slate-900">{p.name}</h3>
+                <h3 className="font-bold text-slate-900">{p.name}</h3><Included plan={slug}/>
                 <p className="mt-1 text-2xl font-black text-primary">
                   ₹{p.monthly}
                   <span className="text-xs font-medium text-slate-400"> /mo</span>
                 </p>
                 <p className="mt-2 text-xs text-slate-500">Up to {p.pages} pages</p>
+                {benefits?.filter(b=>b.slug===slug).map(b=>{
+                  const f=Array.isArray(b.subscription_plan_features)?b.subscription_plan_features[0]:b.subscription_plan_features;
+                  const limits=f?.workspace_limits;
+                  return <p className="mt-2 text-xs text-slate-500" key={slug}>{[
+                    limits?.direct!=null&&limits.direct+" direct links",
+                    limits?.external!=null?limits.external+" external links":f?.redirect_links_per_page!=null&&f.redirect_links_per_page+" external links per page",
+                    limits?.affiliate!=null?limits.affiliate+" affiliate products":f?.products_per_page!=null&&f.products_per_page+" products per page",
+                  ].filter(Boolean).join(" · ")}</p>
+                })}
                 {broadcast && <p className="mt-1 text-xs text-slate-500">{storageLabel(broadcastStorage[slug] ?? 0)} Broadcast storage</p>}
               </a>
             ))}

@@ -24,6 +24,7 @@ export const ADMIN_NAV = [
   { href: `${BASE}/payments`, label: "Payment", icon: "payments" },
   { href: `${BASE}/coupons`, label: "Coupons", icon: "confirmation_number" },
   { href: `${BASE}/subscription-settings`, label: "Plans & Pricing", icon: "workspace_premium" },
+  { href: `${BASE}/custom-domains`, label: "Custom Domains", icon: "language" },
   { href: `${BASE}/redirect`, label: "Redirect", icon: "alt_route" },
   { href: "#", label: "Analytics", icon: "query_stats" },
   { href: `${BASE}/system-update`, label: "System Update", icon: "system_update" },

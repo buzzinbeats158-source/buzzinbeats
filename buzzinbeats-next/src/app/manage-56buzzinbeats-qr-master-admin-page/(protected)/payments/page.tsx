@@ -159,7 +159,7 @@ export default async function AdminPaymentsPage({
         </select>
         <select name="method" defaultValue={sp.method ?? "all"} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
           <option value="all">Method: All</option>
-          <option value="razorpay">Razorpay</option>
+          <option value="razorpay">Online gateway</option>
           <option value="stripe">Stripe</option>
           <option value="manual">Manual</option>
         </select>

@@ -1,87 +1,105 @@
 import { dashboardRows } from "@/lib/data/dashboard-rows";
 import { getCurrentUser } from "@/lib/data/current-user";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-
-import LinkHealth from "@/components/LinkHealth";
+import { requireFeature } from "@/lib/data/features";
+import { publicPageUrl } from "@/lib/public-page-url";
+import { publicStorageUrl } from "@/lib/storage";
 import { parseStringArray } from "@/lib/public-page/store-configs";
+import { supported } from "@/lib/recovery.mjs";
+import Monitor, { type Product, type Placement } from "./Monitor";
 
-const columns = { title: "Product", status: "Status", code: "HTTP", checked: "Last checked" };
-const priority = ["broken", "warning", "unchecked", "healthy"];
-
-function rank(status: string | null) {
-  return status && priority.includes(status) ? priority.indexOf(status) : priority.indexOf("unchecked");
+function monitoringStatus(status:string,manual:boolean,expires:string|null){
+  return manual || (expires && Date.parse(expires)>Date.now()) ? "checking" : status;
 }
 
-export default async function LinkMonitorPage({ searchParams }: {
-  searchParams: Promise<{ sort?: string; direction?: string }>;
+export default async function LinkMonitorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ product?: string }>;
 }) {
-  const params = await searchParams;
-  const sort = params.sort && Object.hasOwn(columns, params.sort) ? params.sort : "status";
-  const desc = params.direction === "desc";
+  await requireFeature("health");
   const user = await getCurrentUser();
-  const supabase = await createClient();
-  const list = await dashboardRows((from, to) => supabase
-    .from("products")
-    .select("id, page_id, title, link, health_status, last_http_code, last_checked_at", { count: "exact" })
-    .eq("user_id", user!.id).order("id").range(from, to));
-  list.sort((a, b) => {
-    const byTitle = a.title.localeCompare(b.title, undefined, { numeric: true });
-    const result = sort === "title" ? byTitle
-      : sort === "code" ? (a.last_http_code ?? 0) - (b.last_http_code ?? 0)
-      : sort === "checked" ? new Date(a.last_checked_at ?? 0).getTime() - new Date(b.last_checked_at ?? 0).getTime()
-      : rank(a.health_status) - rank(b.health_status);
-    return (desc ? -result : result) || byTitle || a.id - b.id;
-  });
-  const broken = list.filter((p) => p.health_status === "broken").length;
-
+  if (!user) return null;
+  const db = await createClient();
+  const [rows, masters, events, plan] = await Promise.all([
+    dashboardRows((from, to) =>
+      db
+        .from("products")
+        .select(
+          "master_id,id,title,image_path,pages(id,title,is_published,deleted_at,public_origin,public_username,slug)",
+          { count: "exact" },
+        )
+        .eq("user_id", user.id)
+        .order("id")
+        .range(from, to),
+    ),
+    dashboardRows((from, to) =>
+      db
+        .from("product_masters")
+        .select("*", { count: "exact" })
+        .eq("user_id", user.id)
+        .order("id")
+        .range(from, to),
+    ),
+    dashboardRows((from, to) =>
+      db
+        .from("link_events")
+        .select("master_id,id,previous,happened", { count: "exact" })
+        .eq("user_id", user.id)
+        .not("previous", "is", null)
+        .order("id", { ascending: false })
+        .range(from, to),
+    ),
+    createAdminClient()
+      .from("link_schedule")
+      .select("rules")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  const groups = new Map<number, Placement[]>();
+  for (const r of rows) {
+    const p = Array.isArray(r.pages) ? r.pages[0] : r.pages;
+    if (!p || p.deleted_at) continue;
+    const list = groups.get(r.master_id) ?? [];
+    list.push({
+      page: p.id,
+      name: p.title,
+      edit: r.id,
+      title: r.title,
+      image: publicStorageUrl(r.image_path),
+      url: p.is_published ? publicPageUrl(p) : null,
+    });
+    groups.set(r.master_id, list);
+  }
+  const products: Product[] = masters
+    .filter((m) => groups.has(m.id))
+    .map((m) => ({
+      discoverable:
+        plan.data?.rules?.smart === 1 && !!process.env.LINK_OFFER_SECRET
+          ? parseStringArray(m.link).filter(supported)
+          : [],
+      credits: plan.data?.rules?.credits ?? 0,
+      id: m.id,
+      pages: groups.get(m.id)!,
+      links: parseStringArray(m.link),
+      revision: m.revision,
+      status:
+        monitoringStatus(m.status,m.manual,m.expires),
+      results: m.results,
+      checked: m.checked_at,
+      history: events
+        .filter((e) => e.master_id === m.id)
+        .map((e) => ({
+          when: e.happened,
+          links: parseStringArray(e.previous),
+        })),
+    }));
   return (
-    <div className="mx-auto max-w-5xl">
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Link Health Monitor</h1>
-          <p className="mt-1 text-slate-500">Automatic checks catch broken affiliate links before you lose sales.</p>
-        </div>
-        {broken > 0 && (
-          <span className="rounded-full bg-red-100 px-4 py-1.5 text-xs font-black text-red-700">{broken} broken</span>
-        )}
-      </div>
-
-      <div className="overflow-x-auto rounded-2xl border border-orange-100 bg-white shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="border-b border-orange-50 bg-orange-50/30 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-            <tr>
-              {Object.entries(columns).map(([key, label]) => (
-                <th key={key} className="whitespace-nowrap px-3 py-3"
-                  aria-sort={sort !== key ? "none" : desc ? "descending" : "ascending"}>
-                  <a href={`?sort=${key}&direction=${sort === key && !desc ? "desc" : "asc"}`}>
-                    {label} {sort !== key ? "↕" : desc ? "↓" : "↑"}
-                  </a>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-orange-50">
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td className="max-w-xs px-3 py-3">
-                  <div className="break-words font-bold text-slate-800">{p.title}</div>
-                  {parseStringArray(p.link).map((url, index) => (
-                    <div key={index} title={url} className="w-40 truncate text-xs text-slate-500 sm:w-64">{url}</div>
-                  ))}
-                  <a className="inline-block py-1 font-semibold text-orange-700 underline"
-                    href={`/dashboard/pages/${p.page_id}?product=${p.id}`}>Edit product</a>
-                </td>
-                <td className="px-3 py-3"><LinkHealth status={p.health_status} /></td>
-                <td className="px-4 py-3 text-slate-500">{p.last_http_code ?? "—"}</td>
-                <td className="px-4 py-3 text-slate-500">
-                  {p.last_checked_at ? new Date(p.last_checked_at).toLocaleString() : "Never"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {list.length === 0 && <p className="p-8 text-center text-sm text-slate-400">No products yet.</p>}
-      </div>
-    </div>
+    <Monitor
+      products={products}
+      initial={Number((await searchParams).product)}
+    />
   );
 }

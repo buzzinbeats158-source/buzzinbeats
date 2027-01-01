@@ -1,26 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore, useState } from "react";
-import { publicPageUrl } from "@/lib/public-page-url";
+import BrandAssignment, { type AssignmentBrand, type AssignmentDomain } from "./BrandAssignment";
+import { useState } from "react";
+import { brandedHostname, publicPageUrl } from "@/lib/public-page-url";
+import DeletePageButton from "@/components/DeletePageButton";
 import PagePublicationButton from "@/components/PagePublicationButton";
+import { savePageTablePreferences } from "@/lib/data/pages";
 
 const actionLabels = { preview: "Preview", edit: "Continue Editing", qr: "Download QR", view: "View" };
 type ActionKey = keyof typeof actionLabels;
 const optionalActions: ActionKey[] = ["preview", "edit", "qr"];
-
-const subscribe = () => () => {};
-
-function savedColumns(): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem("pages.hidden") || "[]");
-    if (Array.isArray(saved)) {
-      return localStorage.getItem("pages.hidden.v2") ? saved : [...saved, ...optionalActions];
-    }
-  } catch { /* Storage is optional. */ }
-  return optionalActions;
-}
-
 function publicationLabel(page: PageRow) {
   return page.is_published ? "Published" : "Draft";
 }
@@ -30,6 +20,10 @@ type PageRow = {
   page_id: string | null;
   serial_number: number | null;
   title: string;
+  canAssignBrand?: boolean;
+  brandName?: string;
+  preferredDomain?: string;
+  preferredUrl?: string;
   description: string | null;
   slug: string;
   public_origin: string; public_username: string;
@@ -70,35 +64,67 @@ export default function PagesTable({
   monitor,
   showProducts,
   pages,
+  brands,
+  domains,
   planLimit,
   initialActiveCount,
+  initialHiddenColumns,
   activateAll,
   deactivateAll,
 }: {
   monitor: boolean;
   showProducts: boolean;
   pages: PageRow[];
+  brands?: AssignmentBrand[];
+  domains?: AssignmentDomain[];
   planLimit: number;
   initialActiveCount: number;
-  activateAll: () => Promise<void>;
-  deactivateAll: () => Promise<void>;
+  initialHiddenColumns: string[];
+  activateAll: (ids: number[]) => Promise<void>;
+  deactivateAll: (ids: number[]) => Promise<void>;
 }) {
+  const [checked, setChecked] = useState<number[]>([]);
+  const [assignment, setAssignment] = useState<{
+    ids: number[]; brand: string; domain: string | null; expectedDomain?:string;
+    pages: { title: string; url: string; conflict: boolean }[];
+  } | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  async function bulkAssignment(selection: { ids: number[]; brand: string; domain: string | null }, preview: boolean) {
+    setAssigning(true);
+    setError(null);
+    if (preview) setAssignment(null);
+    try {
+      const response = await fetch("/api/pages", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids:selection.ids,brand:selection.brand,domain:selection.domain,expectedDomain:assignment?.expectedDomain,preview }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      if (preview) setAssignment({ ...selection, expectedDomain:result.expectedDomain,pages: result.pages });
+      else {window.alert(selection.ids.length+" pages updated.");window.location.reload();}
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Assignment failed.");
+    } finally {
+      setAssigning(false);
+    }
+  }
+
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState("");
-  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const activeCount = initialActiveCount;
   const [error, setError] = useState<string | null>(null);
   const [bulkPending, setBulkPending] = useState<"activate" | "deactivate" | null>(null);
 
   const [issuesOnly, setIssuesOnly] = useState(false);
-  const [selection, setHidden] = useState<string[] | null>(null);
-  const hidden = selection ?? (mounted ? savedColumns() : optionalActions);
+  const [hidden, setHidden] = useState<string[]>(initialHiddenColumns);
   const [sort, setSort] = useState({ key: "", direction: 1 });
 
   function toggleColumn(key: string) {
     const next = hidden.includes(key) ? hidden.filter(item => item !== key) : [...hidden, key];
     setHidden(next);
-    try { localStorage.setItem("pages.hidden.v2", "1"); localStorage.setItem("pages.hidden", JSON.stringify(next)); } catch { /* Session only */ }
+    void savePageTablePreferences(next).catch(error => {
+      setError(error instanceof Error ? error.message : "Could not save column preferences.");
+    });
   }
 
   const columns = [
@@ -109,7 +135,11 @@ export default function PagesTable({
     { key: "clicks", label: "Clicks", value: (p: PageRow) => p.clicks },
     ...(monitor ? [{ key: "links", label: "Link Health", value: (p: PageRow) => p.issues.length || (p.healthy < p.productsCount ? -1 : 0) }] : []),
     { key: "status", label: "Status", value: publicationLabel },
-    { key: "url", label: "Page URL", value: publicPageUrl },
+    ...(brands ? [
+      { key: "brand", label: "Brand", value: (p: PageRow) => p.brandName ?? "Unassigned" },
+      { key: "domain", label: "Preferred public domain", value: (p: PageRow) => p.preferredDomain ? brandedHostname(p.preferredDomain) : "Standard" },
+    ] : []),
+    { key: "url", label: "Page URL", value: (p: PageRow) => p.preferredUrl ?? publicPageUrl(p) },
     ...optionalActions.map(key => ({ key, label: actionLabels[key], value: () => "" })),
   ];
   const visible = columns.filter(c => !hidden.includes(c.key));
@@ -124,11 +154,11 @@ export default function PagesTable({
   }
 
   async function handleActivateAll() {
-    if (!confirm("This will activate your most recent pages within your subscription limit. Continue?")) return;
+    if (!confirm(`Activate the ${checked.length} selected pages, up to your subscription limit?`)) return;
     setBulkPending("activate");
     setError(null);
     try {
-      await activateAll();
+      await activateAll(checked);
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to activate pages.");
@@ -137,11 +167,11 @@ export default function PagesTable({
   }
 
   async function handleDeactivateAll() {
-    if (!confirm("This will deactivate all your pages. Continue?")) return;
+    if (!confirm(`Deactivate the ${checked.length} selected pages?`)) return;
     setBulkPending("deactivate");
     setError(null);
     try {
-      await deactivateAll();
+      await deactivateAll(checked);
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to deactivate pages.");
@@ -218,27 +248,28 @@ export default function PagesTable({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            {checked.length > 1 && <button
               onClick={handleActivateAll}
               disabled={planLimit === 0 || bulkPending !== null}
               className="flex items-center gap-1.5 rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-green-700 disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-base">toggle_on</span>
               {bulkPending === "activate" ? "Activating…" : "Activate All"}
-            </button>
-            <button
+            </button>}
+            {checked.length > 1 && <button
               onClick={handleDeactivateAll}
               disabled={bulkPending !== null}
               className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-600 disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-base">toggle_off</span>
               {bulkPending === "deactivate" ? "Deactivating…" : "Deactivate All"}
-            </button>
+            </button>}
             <button aria-label="Columns" title="Columns" popoverTarget="page-columns" className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-bold">
               <span className="material-symbols-outlined">view_column</span>
             </button>
             <div id="page-columns" popover="auto" onToggle={anchorMenu} className="fixed inset-auto m-0 overflow-auto rounded-xl border border-gray-200 p-5 shadow-xl">
               <strong>Visible columns</strong>
+              <p className="mt-1 mb-2 max-w-64 text-xs font-normal leading-5 text-gray-500">Adjust the number of columns shown and turn each column on or off.</p>
               {columns.map(c => (
                 <label key={c.key} className="flex cursor-pointer items-center justify-between gap-6 py-2 text-sm">
                   {c.label}
@@ -252,10 +283,31 @@ export default function PagesTable({
           </div>
         </div>
 
+        <label className="block px-4 py-2 text-sm"><input type="checkbox" checked={checked.length>1 && filtered.every(p=>checked.includes(p.id))} onChange={e=>{setAssignment(null);setChecked(e.target.checked?filtered.map(p=>p.id):[])}}/> Select all displayed pages</label>
+        {brands && brands.length > 0 && checked.some(id => filtered.some(page => page.id === id && page.canAssignBrand)) && <div className="space-y-3 border-t p-4 text-sm">
+          <form className="flex flex-wrap items-end gap-3" onChange={() => setAssignment(null)} onSubmit={event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void bulkAssignment({ ids: checked.filter(id => filtered.some(page => page.id === id && page.canAssignBrand)), brand: String(form.get("brand") || ""), domain: String(form.get("brandDomain") || "") || null }, true);
+          }}>
+            <BrandAssignment brands={brands} domains={domains ?? []} slug="" />
+            <button disabled={assigning} className="rounded-lg border px-3 py-2">Review assignment ({checked.length})</button>
+          </form>
+          {assignment && <div className="space-y-2">
+            <p>{assignment.ids.length} selected · {brands.find(b=>b.id===assignment.brand)?.name || "Remove brand"} · Landing page branding will update. {assignment.domain==="keep"?"Public addresses retained.":"Change sharing addresses and retain permanent URLs."}</p><ul>{assignment.pages.map((page, index) => <li key={index} className="break-all">
+              {page.title} · {page.url}{page.conflict && <strong className="text-red-700"> · Path unavailable</strong>}
+            </li>)}</ul>
+            <button disabled={assigning || assignment.pages.some(page => page.conflict)}
+              onClick={() => void bulkAssignment(assignment, false)} className="rounded-lg bg-primary px-3 py-2 font-bold text-white disabled:opacity-50">
+              Confirm assignment
+            </button>
+          </div>}
+        </div>}
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="bg-gray-50/50 text-xs font-bold uppercase tracking-wider text-gray-500">
+                <th className="px-4" scope="col">Select</th>
                 {visible.map(c => (
                   <th key={c.key} className="px-4 py-4" aria-sort={selected !== c ? "none" : sort.direction === 1 ? "ascending" : "descending"}>
                     {c.key in actionLabels ? c.label : <button className="whitespace-nowrap uppercase hover:text-primary" onClick={() =>
@@ -274,7 +326,7 @@ export default function PagesTable({
                   preview: `${editor}?preview=1`,
                   edit: editor,
                   qr: `/api/pages/${page.id}/qr-code`,
-                  view: publicPageUrl(page),
+                  view: page.preferredUrl ?? publicPageUrl(page),
                 };
                 const url = hrefs.view;
                 function renderAction(key: ActionKey) {
@@ -292,9 +344,17 @@ export default function PagesTable({
                 }
                 return (
                   <tr key={page.id} className="group transition-colors hover:bg-orange-50/30">
+                    <td className="px-4">
+                      <input aria-label={`Select ${page.title}`} type="checkbox" checked={checked.includes(page.id)} onChange={event => {
+                        setAssignment(null);
+                        setChecked(event.target.checked ? [...checked, page.id] : checked.filter(id => id !== page.id));
+                      }} />
+                    </td>
                     {visible.map(({key}) => (
                       <td key={key} className="px-4 py-4 text-sm text-slate-700">
                         {key === "number" && (page.page_id ?? `P${page.serial_number ?? page.id}`)}
+                        {key === "brand" && (page.brandName ?? "Unassigned")}
+                        {key === "domain" && (page.preferredDomain ? brandedHostname(page.preferredDomain) : "Standard")}
                         {key === "title" && <a className="font-bold hover:text-primary" href={`/dashboard/pages/${page.id}`}>{page.title}</a>}
                         {key === "content" && <span className="text-xs">{[
                           showProducts && page.productsCount && "Products",
@@ -312,7 +372,7 @@ export default function PagesTable({
                                 return count ? <span key={status} className={status === "broken" ? "text-red-700" : "text-amber-700"}>{count} {status}{status === "warning" && count > 1 ? "s" : ""} </span> : null;
                               })}
                             </summary>
-                            {page.issues.map(issue => <a key={issue.id} className="block py-1 underline" href={editor + "?product=" + issue.id}>Edit {issue.title} ({issue.status})</a>)}
+                            {page.issues.map(issue => <a key={issue.id} className="block py-1 underline" href={"/dashboard/link-monitor?product=" + issue.id}>Review {issue.title} ({issue.status})</a>)}
                           </details> : !page.productsCount ? "—" : page.healthy === page.productsCount ?
                           <span className="text-green-700">Healthy</span> : "Unchecked")}
                         {key === "url" && (
@@ -346,6 +406,11 @@ export default function PagesTable({
                           {page.is_published && renderAction("view")}
                           {renderAction("edit")}
                           {renderAction("preview")}
+                          <DeletePageButton pageId={page.id} title={page.title}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50">
+                            <span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span>
+                            Delete Page
+                          </DeletePageButton>
                         </div>
                       </div>
                     </td>
@@ -354,7 +419,7 @@ export default function PagesTable({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={visible.length + 1} className="px-6 py-10 text-center text-gray-500">
+                  <td colSpan={visible.length + 2} className="px-6 py-10 text-center text-gray-500">
                     {pages.length === 0 ? "No pages found. Create one to get started!" : issuesOnly && !q ? "No pages with link issues." : "No pages match your search."}
                   </td>
                 </tr>

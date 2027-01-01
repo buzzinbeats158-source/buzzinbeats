@@ -4,7 +4,7 @@ import databaseCA from "./database-ca.mjs";
 
 const globalDb = globalThis as typeof globalThis & { broadcastPool?: Pool };
 export const broadcastDb = globalDb.broadcastPool ?? new Pool({
-  connectionString: process.env.SUPABASE_DB_URL,
+  connectionString: process.env.NEXT_PUBLIC_BB_STAGING === "yes" ? "postgres://127.0.0.1:1/disabled" : process.env.SUPABASE_DB_URL,
   ssl: { rejectUnauthorized: true, ca: process.env.BROADCAST_DB_CA || databaseCA },
   max: 3, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000,
 });

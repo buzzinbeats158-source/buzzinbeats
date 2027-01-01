@@ -34,6 +34,7 @@ export default function RegisterPage() {
     }
     setLoading(true);
     try {
+      if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") throw Error("Use a seeded staging account.");
       const { data, error } = await createClient().auth.signUp({
         email: email.trim(),
         password,

@@ -1,6 +1,10 @@
+import countryToCurrency from "country-to-currency";
+import { headers } from "next/headers";
+import { assignedBrand } from "@/lib/data/brand-profiles";
 import ProductForm from "@/components/ProductForm";
 import LinkHealth from "@/components/LinkHealth";
-import { productKey, savedProducts } from "@/lib/saved-products";
+import {publishingDomain} from "@/components/PublishingDomain";
+import { savedProducts } from "@/lib/saved-products";
 import {templateLibrary} from "@/lib/data/templates";
 import { createHash } from "node:crypto";
 import {selectable, templatePreferences} from "@/lib/templates";
@@ -17,7 +21,7 @@ import { catalogue } from "@/lib/data/catalogue";
 import { notFound, redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { initial, validate, type Design } from "@/lib/builder";
-import { hasActiveSubscription } from "@/lib/data/public-page";
+import { hasActiveSubscription, freePageAllowed } from "@/lib/data/public-page";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { createProductAction, updateProductAction } from "@/lib/data/products";
@@ -30,10 +34,12 @@ import {
   updateDigitalProductAction,
 } from "@/lib/data/digital-products";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
+import DirectLinkSettings from "@/components/DirectLinkSettings";
+import { listingUrl } from "@/lib/listing-url";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
 import { publicPageUrl } from "@/lib/public-page-url";
-import {landingBrand,pageBrand, readBrand, templateBrand} from "@/lib/brand"
+import {landingBrand,pageBrand,publicBrand, readBrand, templateBrand} from "@/lib/brand"
 
 async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
   const results = await Promise.all(
@@ -80,7 +86,7 @@ export default async function PageDetailsPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ product?: string; preview?: string; studio?:string }>;
+  searchParams: Promise<{ product?: string; preview?: string; studio?:string; qr?:string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
@@ -119,7 +125,7 @@ export default async function PageDetailsPage({
   ] = await Promise.all([
     loadBranding(account),
     getPlanConfig(entitlement?.plan),
-    account.bypass_subscription === true || hasActiveSubscription(user.id),
+    account.bypass_subscription === true || hasActiveSubscription(user.id).then(active => active || (!store && freePageAllowed(user.id,pageId))),
     page.workspace === "links" ? templateLibrary() : [],
     store && flags.digital ? catalogue(user.id) : [],
     createAdminClient().from("page_builder_state")
@@ -130,7 +136,7 @@ export default async function PageDetailsPage({
       ? supabase
           .from("products")
           .select(
-            "id,title,description,starting_price,show_price,primary_country_id,image_path,health_status,link,action_text,store_platform",
+            "id,master_id,title,description,starting_price,show_price,primary_country_id,primary_country_name,currency_code,currency_symbol,image_path,health_status,link,action_text,store_platform",
           )
           .eq("user_id", user.id)
           .neq("page_id", pageId)
@@ -163,18 +169,46 @@ export default async function PageDetailsPage({
       .eq("user_id", user!.id)
       .eq("is_active", true),
   ]);
+  const countryCode = ((await headers()).get("x-vercel-ip-country") ?? "").toUpperCase();
+  const regionalCurrency = countryToCurrency[countryCode as keyof typeof countryToCurrency];
+  const region = regionalCurrency ? countryCode : "IN";
+  const country = countries?.find((entry) => entry.code === region);
+  const currencyCode = country?.currency_code ?? regionalCurrency ?? "INR";
+  const defaultCountry = {
+    id: country?.id ?? null,
+    code: region,
+    name: country?.name ?? new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? region,
+    currency_code: currencyCode,
+    currency_symbol: country?.currency_symbol ?? new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: currencyCode,
+      currencyDisplay: "narrowSymbol",
+    }).formatToParts(0).find((part) => part.type === "currency")?.value ?? currencyCode,
+  };
   const {showProfile: allowed, showSocial, showContacts} = landingPermissions(planConfig, entitlement?.plan, account.bypass_subscription);
   const visibleSocial = showSocial ? profile.socialLinks : [];
-  const eligibleBrand = pageBrand(account, visibleSocial, allowed, page.public_username);
+  const inheritedBrand = await assignedBrand(page);
+  if (inheritedBrand && !showSocial) inheritedBrand.social = [];
+  const eligibleBrand = inheritedBrand ? publicBrand(inheritedBrand, allowed, page.public_username)
+    : pageBrand(account, visibleSocial, allowed, page.public_username);
   const brand = page.workspace === "links" ? landingBrand(eligibleBrand) : eligibleBrand;
-  const { logo, cover, name, category, tagline, bio } = readBrand(account, profile.socialLinks);
+  const { logo, cover, name, category, tagline, bio } = inheritedBrand ?? readBrand(account, profile.socialLinks);
   if (!showContacts) {
     for (const key of ["phone","email","whatsapp","website","maps"] as const) delete brand[key];
   }
-  const chrome=builderChrome({owner:account,...profile,socialLinks:visibleSocial,showProfile:allowed,showContacts});
+  const brandingOwner = inheritedBrand ? {
+    ...account, ...inheritedBrand.legacy,
+    services_text: inheritedBrand.enabled ? inheritedBrand.services ?? null : null,
+  } : account;
+  const brandSections = inheritedBrand?.legacy?.sections ?? profile.landingSections;
+  const modernBranding = inheritedBrand ? !inheritedBrand.legacy : !!account.brand_settings;
+  const chrome = builderChrome({ owner: brandingOwner, landingSections: brandSections,
+    socialLinks: brand.social, showProfile: allowed, showContacts,
+  });
 
 
-  const publicUrl = publicPageUrl(page);
+  const standardUrl = publicPageUrl(page);
+  const {url:publicUrl,selector}=store?{url:standardUrl,selector:null}:await publishingDomain(pageId,standardUrl,page.slug);
 
   const normalizedProducts = (products ?? []).map((product) => ({
     ...product,
@@ -331,7 +365,7 @@ export default async function PageDetailsPage({
         .single();
       if (error) throw Error("Publish failed");
       revalidatePath("/dashboard/pages");
-      revalidatePath(new URL(publicUrl).pathname);
+      revalidatePath(new URL(standardUrl).pathname);
     }
   }
 
@@ -375,15 +409,6 @@ export default async function PageDetailsPage({
     "use server";
     await freezeLegacy();
     formData.set("page_id",String(pageId));
-    if (page.workspace === "links") {
-      const db = await createClient();
-      const { data, error } = await db.from("products").select("title,link")
-        .eq("page_id", pageId).eq("user_id", user.id);
-      if (error) throw Error("Could not check existing products. Please retry.");
-      const key = productKey({title: String(formData.get("title")), link: formData.getAll("product_link[]").filter(Boolean)});
-      if (data.some(row => productKey(row) === key))
-        throw Error("This product is already on this page. Edit the existing product instead.");
-    }
     await createProductAction(formData);
     revalidatePath(`/dashboard/pages/${pageId}`);
   }
@@ -418,20 +443,74 @@ export default async function PageDetailsPage({
 
   if (page.workspace === "direct") {
     const target = redirectLinks?.[0];
-    return <div className="mx-auto max-w-xl space-y-5">
-      <Link href="/dashboard/redirect-links" className="font-semibold text-primary">← My Links</Link>
-      <PageHeaderCard flags={flags} page={page} publicUrl={publicUrl}/>
-      {target && flags.redirects && <form action={updateRedirectLinkAction} className="space-y-4 rounded-xl bg-white p-5">
-        <input type="hidden" name="id" value={target.id}/>
-        <input type="hidden" name="page_id" value={pageId}/>
-        <input type="hidden" name="title" value={page.title}/>
-        <label className="block font-bold">Destination URL
-          <input type="url" required name="destination_url" defaultValue={target.destination_url} className="mt-2 w-full rounded-lg border p-3 font-normal"/>
-        </label>
-        <p>{target.clicks} clicks</p>
-        <button className="rounded-lg bg-primary px-4 py-2 font-bold text-white">Save destination</button>
-      </form>}
-    </div>;
+    const targetId = target?.id;
+
+    async function renameLink(formData: FormData) {
+      "use server";
+      await requireFeature("create");
+      const owner = await getCurrentUser();
+      if (!owner || owner.id !== user!.id) throw Error("Access denied");
+      const title = String(formData.get("title") ?? "").trim();
+      if (!title || title.length > 50) throw Error("Enter a link name of up to 50 characters.");
+
+      const db = await createClient();
+      const { error } = await db.from("pages")
+        .update({ title, updated_at: new Date().toISOString() })
+        .eq("id", pageId)
+        .eq("user_id", owner.id)
+        .eq("workspace", "direct")
+        .is("deleted_at", null)
+        .select("id")
+        .single();
+      if (error) throw Error("Could not rename this link.");
+      revalidatePath(`/dashboard/pages/${pageId}`);
+      revalidatePath("/dashboard/pages");
+      revalidatePath("/dashboard/redirect-links");
+    }
+
+    async function editDestination(formData: FormData) {
+      "use server";
+      await requireFeature("redirects");
+      const owner = await getCurrentUser();
+      if (!owner || owner.id !== user!.id || targetId == null) throw Error("Access denied");
+      let destination: string;
+      try {
+        destination = listingUrl(String(formData.get("destination_url") ?? "").trim()).href;
+      } catch {
+        throw Error("Enter a valid HTTP or HTTPS destination URL.");
+      }
+
+      const db = await createClient();
+      const { error } = await db.from("redirect_links")
+        .update({ destination_url: destination, updated_at: new Date().toISOString() })
+        .eq("id", targetId)
+        .eq("page_id", pageId)
+        .eq("user_id", owner.id)
+        .is("deleted_at", null)
+        .select("id")
+        .single();
+      if (error) throw Error("Could not save the destination.");
+      revalidatePath(`/dashboard/pages/${pageId}`);
+      revalidatePath("/dashboard/redirect-links");
+      revalidatePath(new URL(standardUrl).pathname);
+    }
+
+    return (
+      <DirectLinkSettings
+        pageId={pageId}
+        title={page.title}
+        pageNumber={page.page_number}
+        published={page.is_published}
+        publicUrl={publicUrl}
+        destination={target?.destination_url}
+        clicks={target?.clicks ?? 0}
+        active={target?.status === "active"}
+        domainSelector={selector}
+        qrRetry={(await searchParams).qr === "retry"}
+        renameAction={flags.create ? renameLink : undefined}
+        destinationAction={target && flags.redirects ? editDestination : undefined}
+      />
+    );
   }
   const productId = Number((await searchParams).product);
   const editing = flags.products && normalizedProducts.find(row => Number(row.id) === productId);
@@ -440,7 +519,7 @@ export default async function PageDetailsPage({
       <Link href={`/dashboard/pages/${pageId}`} className="font-bold text-primary">← {page.title}</Link>
       <h1 className="text-2xl font-bold">Edit product</h1>
       {flags.health && <LinkHealth status={editing.health_status} />}
-      <ProductForm pageId={pageId} countries={countries ?? []}
+      <ProductForm pageId={pageId} countries={countries ?? []} defaultCountry={defaultCountry}
         userStores={flags.store ? (userStores ?? []) : []}
         defaultShowPrice={user.show_price_pref ?? true} editing={editing}
         createAction={createProduct} updateAction={updateProduct} />
@@ -455,15 +534,16 @@ export default async function PageDetailsPage({
       initialPreview={(await searchParams).preview === "1"}
       qrColor={page.qr_color}
       hasQrLogo={!!page.qr_logo_path}
-      share={
+      share={<>
+        {selector}
         <PageHeaderCard
           flags={flags}
           page={{ ...page, is_published: true }}
           publicUrl={publicUrl}
         />
-      }
-      previewHeader={account.brand_settings?null:chrome.header}
-      previewSections={account.brand_settings?chrome.services:chrome.sections}
+      </>}
+      previewHeader={modernBranding ? null : chrome.header}
+      previewSections={modernBranding ? chrome.services : chrome.sections}
       previewServices={chrome.services}
       previewFooter={chrome.footer}
       publicAccess={publicAccess}
@@ -474,10 +554,10 @@ export default async function PageDetailsPage({
       pageId={pageId}
       pageNumber={page.page_number}
       library={page.workspace === "links" ? savedProducts(library ?? [], products ?? []) : library ?? []}
-      brand={brand} templateProfile={templateBrand(brand,account,profile.landingSections,allowed)}
+      brand={brand} templateProfile={modernBranding ? brand : templateBrand(brand,brandingOwner,brandSections,allowed)}
       savedProfile={{ logo, cover, name, category, tagline, bio }}
       profileAllowed={allowed}
-      modern={!!account.brand_settings}
+      modern={modernBranding}
 
       templateOptions={templateOptions} pro={pro}
       matchesPublication={!added.length && !!page.content_layout?.design &&
@@ -486,7 +566,7 @@ export default async function PageDetailsPage({
       freezeLegacy={freezeLegacy}
       saveLayout={saveLayout}
 
-      countries={countries ?? []}
+      countries={countries ?? []} defaultCountry={defaultCountry}
       userStores={flags.store ? (userStores ?? []) : []}
       defaultShowPrice={user!.show_price_pref ?? true}
       products={flags.products ? normalizedProducts : []}

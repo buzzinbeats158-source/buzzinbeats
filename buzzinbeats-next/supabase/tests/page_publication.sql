@@ -7,6 +7,8 @@ declare
   created public.pages;
   address_name text;
   address_slug text;
+  address_origin text;
+  brand uuid;
 begin
   select id, auth_user_id, name into owner
   from public.users where auth_user_id is not null order by id limit 1;
@@ -19,21 +21,27 @@ begin
   if created.is_published is distinct from false then
     raise exception 'New page must start as a draft';
   end if;
-  if created.public_username is distinct from owner.name then
+  if created.public_username is distinct from public.page_address_username(owner.name, owner.id) then
     raise exception 'Creation did not capture the permanent URL name';
   end if;
   address_name := created.public_username;
   address_slug := created.slug;
+  address_origin := created.public_origin;
+  insert into public.brand_profiles(user_id,branding)
+    values(owner.id,'{"name":"Publication test brand","enabled":true,"social":[],"hidden":[]}') returning id into brand;
+  update public.pages set brand_id = brand where id = created.id;
 
   update public.pages set is_published = false where id = created.id returning * into created;
   if created.is_published is distinct from false then raise exception 'Move to Draft failed'; end if;
-  if created.public_username is distinct from address_name or created.slug is distinct from address_slug then
+  if created.public_username is distinct from address_name or created.slug is distinct from address_slug
+    or created.public_origin is distinct from address_origin or created.brand_id is distinct from brand then
     raise exception 'Moving to draft changed the URL';
   end if;
 
   update public.pages set is_published = true where id = created.id returning * into created;
   if created.is_published is distinct from true then raise exception 'Republish failed'; end if;
-  if created.public_username is distinct from address_name or created.slug is distinct from address_slug then
+  if created.public_username is distinct from address_name or created.slug is distinct from address_slug
+    or created.public_origin is distinct from address_origin or created.brand_id is distinct from brand then
     raise exception 'Republishing changed the URL';
   end if;
 
@@ -47,7 +55,8 @@ begin
   update public.pages set deleted_at = now(), is_published = false
   where id = created.id returning * into created;
   if created.deleted_at is null or created.is_published then raise exception 'Deletion did not hide the page'; end if;
-  if created.public_username is distinct from address_name or created.slug is distinct from address_slug then
+  if created.public_username is distinct from address_name or created.slug is distinct from address_slug
+    or created.public_origin is distinct from address_origin or created.brand_id is distinct from brand then
     raise exception 'Deletion changed the saved URL';
   end if;
 

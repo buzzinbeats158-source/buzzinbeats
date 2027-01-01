@@ -8,17 +8,20 @@ import ImageCropField from "@/components/ImageCropField";
 import RichTextEditor from "@/components/RichTextEditor";
 import { parseStringArray } from "@/lib/public-page/store-configs";
 
-type Country = { id: number; name: string; code: string; currency_code: string | null; currency_symbol: string | null };
+type Country = { id: number | null; name: string; code: string; currency_code: string | null; currency_symbol: string | null };
 type StoreOption = { name: string };
 
 type Product = {
-  sourceId?: number;
+  sourceId?: number; link_revision?:number;
   id: number;
   title: string;
   description: string | null;
   starting_price: number | null;
   show_price: boolean;
   primary_country_id: number | null;
+  primary_country_name?: string | null;
+  currency_code?: string | null;
+  currency_symbol?: string | null;
   image_path: string | null;
   link: string;
   action_text?: string | null;
@@ -31,6 +34,7 @@ export default function ProductForm({
   pageId,
   compact = false,
   countries,
+  defaultCountry,
   userStores,
   defaultShowPrice,
   editing,
@@ -41,6 +45,7 @@ export default function ProductForm({
   pageId: number;
   compact?: boolean;
   countries: Country[];
+  defaultCountry: Country;
   userStores: StoreOption[];
   defaultShowPrice: boolean;
   editing: Product | null;
@@ -50,12 +55,10 @@ export default function ProductForm({
 }) {
   const router = useRouter();
   const onCancelEdit = cancel ?? (() => router.replace("/dashboard/pages/" + pageId));
-  const india = countries.find((c) => c.code === "IN") ?? countries[0];
   const editingLinks = editing ? parseStringArray(editing.link) : [];
   const editingPlatforms = editing ? parseStringArray(editing.store_platform) : [];
 
   const [title, setTitle] = useState(editing?.title ?? "");
-  const [countryId, setCountryId] = useState(editing?.primary_country_id ?? india?.id ?? 0);
   const [rows, setRows] = useState(
     editingLinks.length > 0
       ? editingLinks.map((link, i) => ({ platform: editingPlatforms[i] || DEFAULT_PLATFORMS[1], link }))
@@ -65,7 +68,9 @@ export default function ProductForm({
   const [submitting, setSubmitting] = useState(false);
   const [resetCount, setResetCount] = useState(0);
 
-  const selectedCountry = countries.find((c) => c.id === countryId);
+  const selectedCountry = countries.find((c) => c.id === editing?.primary_country_id) ?? defaultCountry;
+  const currencyCode = editing?.currency_code ?? selectedCountry.currency_code ?? "INR";
+  const currencySymbol = editing?.currency_symbol ?? selectedCountry.currency_symbol ?? currencyCode;
   const storeOptions = [...new Set([...DEFAULT_PLATFORMS, ...userStores.map((s) => s.name), ...editingPlatforms])];
 
   function updateRow(i: number, field: "platform" | "link", value: string) {
@@ -80,12 +85,14 @@ export default function ProductForm({
     const formData = new FormData(form);
     if (editing?.id === 0 && editing.sourceId) formData.set("source_id", String(editing.sourceId));
     formData.set("page_id", String(pageId));
-    formData.set("currency_code", selectedCountry?.currency_code ?? "INR");
-    formData.set("currency_symbol", selectedCountry?.currency_symbol ?? "₹");
-    formData.set("primary_country_name", selectedCountry?.name ?? "");
+    const countryId = editing?.primary_country_id ?? (editing?.currency_code ? null : selectedCountry.id);
+    if (countryId != null) formData.set("primary_country_id", String(countryId));
+    formData.set("currency_code", currencyCode);
+    formData.set("currency_symbol", currencySymbol);
+    formData.set("primary_country_name", editing?.primary_country_name ?? (editing?.currency_code && countryId == null ? "" : selectedCountry.name));
     try {
       if (editing?.id) {
-        formData.set("id", String(editing.id));
+        formData.set("id", String(editing.id)); formData.set("revision",String(editing.link_revision??0));
         await updateAction(formData);
         onCancelEdit();
       } else {
@@ -93,7 +100,6 @@ export default function ProductForm({
         if (editing) onCancelEdit();
         form.reset();
         setTitle("");
-        setCountryId(india?.id ?? 0);
         setRows([{ platform: DEFAULT_PLATFORMS[1], link: "" }]);
         setResetCount((n) => n + 1);
       }
@@ -111,6 +117,7 @@ export default function ProductForm({
       onSubmit={handleSubmit}
       className={compact ? "flex min-w-0 flex-col gap-4" : "mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"}
     >
+      {!!editing?.id && <p className="rounded-xl bg-orange-50 p-3 text-sm">Destination changes update every attached page immediately, including published pages.</p>}
       {compact && (
       <ImageCropField
         name="image"
@@ -123,14 +130,14 @@ export default function ProductForm({
       <div>
         <div className="mb-1 flex items-center justify-between">
           <label className="block text-sm font-medium text-slate-700">Product Title</label>
-          <span className="text-[10px] text-slate-400">{title.length}/50</span>
+          <span className="text-[10px] text-slate-400">{title.length}/100</span>
         </div>
         <input
           name="title"
           aria-label="Product title"
           value={title}
-          onChange={(e) => setTitle(e.target.value.slice(0, 50))}
-          maxLength={50}
+          onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+          maxLength={100}
           required
           placeholder="e.g. Limited Edition Vinyl"
           className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
@@ -207,9 +214,9 @@ export default function ProductForm({
         <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
           Starting Price (optional)
         </label>
-        <div className="relative">
-          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-slate-400">
-            {selectedCountry?.currency_symbol ?? "$"}
+        <div className="flex items-center rounded-lg border border-slate-200 bg-white focus-within:border-primary focus-within:ring-2 focus-within:ring-primary">
+          <span aria-hidden="true" className="flex shrink-0 items-center pl-3 text-sm text-slate-400">
+            {currencySymbol}
           </span>
           <input
             name="starting_price"
@@ -219,56 +226,27 @@ export default function ProductForm({
             step="0.01"
             defaultValue={editing?.starting_price ?? ""}
             placeholder="e.g. 199.00"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-7 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
+            className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm outline-none"
           />
         </div>
       </div>
-      <details open={!!editing && !compact} className="space-y-2">
-        <summary className="cursor-pointer font-bold text-primary">Additional Details</summary>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Description and product highlights</label>
-          <RichTextEditor
-            name="description"
-            defaultValue={editing?.description ?? ""}
-            placeholder="Briefly describe your product..."
-          />
-        </div>
-
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-col items-end gap-6 md:flex-row">
-            <label className="flex items-center gap-2 pb-2">
-              <input
-                type="checkbox"
-                name="show_price"
-                defaultChecked={editing?.show_price ?? defaultShowPrice}
-                className="h-5 w-9 accent-primary"
-              />
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Show price</span>
-            </label>
-
-            <div className="w-full flex-1">
-              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Currency</label>
-              <select
-                name="primary_country_id"
-                value={countryId}
-                onChange={(e) => setCountryId(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary"
-              >
-                {countries.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.currency_code ? ` (${c.currency_code})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <p className="border-t border-slate-100 pt-3 text-[10px] italic leading-relaxed text-slate-500">
-            <span className="material-symbols-outlined align-middle text-[12px]">info</span> If you are using affiliate
-            marketing, it&apos;s better not to show prices, as they may vary across sites.
-          </p>
-        </div>
-      </details>
+      <div>
+        <p className="mb-1 text-sm font-medium text-slate-700">Description and product highlights (optional)</p>
+        <RichTextEditor
+          name="description"
+          defaultValue={editing?.description ?? ""}
+          placeholder="Briefly describe your product..."
+        />
+      </div>
+      <label className="flex items-center gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          name="show_price"
+          defaultChecked={editing?.show_price ?? defaultShowPrice}
+          className="size-5 accent-primary"
+        />
+        Show price
+      </label>
       {saveError && (
         <p role="alert">
           {saveError}{" "}

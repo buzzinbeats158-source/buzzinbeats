@@ -28,6 +28,7 @@ export default function ForgotPasswordPage() {
     setError("");
     setNotice("");
     try {
+      if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") throw Error("Recovery email is disabled in staging.");
       const supabase = createClient();
       // The recovery email contains {{ .Token }}. verifyOtp creates a
       // recovery session on this browser's origin without opening a link.
@@ -56,6 +57,7 @@ export default function ForgotPasswordPage() {
     setBusy(true);
     setError("");
     try {
+      if (process.env.NEXT_PUBLIC_BB_STAGING === "yes") throw Error("Recovery email is disabled in staging.");
       const supabase = createClient();
       const { data, error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "recovery" });
       if (error || !data.session) {

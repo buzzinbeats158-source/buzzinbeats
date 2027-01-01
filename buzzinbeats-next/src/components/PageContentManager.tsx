@@ -64,6 +64,7 @@ export default function PageContentManager({
 
 
   countries,
+  defaultCountry,
   userStores,
   defaultShowPrice,
   products,
@@ -107,6 +108,7 @@ export default function PageContentManager({
 
 
   countries: AnyRow[];
+  defaultCountry: React.ComponentProps<typeof ProductForm>["defaultCountry"];
   userStores: AnyRow[];
   defaultShowPrice: boolean;
   products: AnyRow[];
@@ -141,7 +143,7 @@ export default function PageContentManager({
     );
     for (const [key, value] of Object.entries({
       page_id: pageId,
-      source_id: id,
+      source_id: id, attach: "yes",
       title: row.title,
       description: row.description,
       action_text: row.action_text,
@@ -435,7 +437,7 @@ export default function PageContentManager({
       }
       if (await save(design)) {
         router.push(
-          "/profile/branding?back=" + encodeURIComponent(location.pathname),
+          "/dashboard/brands-domains?back=" + encodeURIComponent(location.pathname),
         );
       }
     }
@@ -658,7 +660,7 @@ export default function PageContentManager({
                               })
                             }
                           />
-                          {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+                          {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                         </label>
                         {b.refs.includes(key) &&
                           [-1, 1].map((step) => {
@@ -760,7 +762,7 @@ export default function PageContentManager({
                                   )
                                 }
                               />
-                              {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+                              {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                             </label>
                           ))}
                           <p>{problem}</p>
@@ -832,6 +834,7 @@ export default function PageContentManager({
                       <ProductForm
                         {...common}
                         countries={countries}
+                        defaultCountry={defaultCountry}
                         userStores={userStores}
                         defaultShowPrice={defaultShowPrice}
                         createAction={submit(createProduct)}
@@ -1117,7 +1120,7 @@ export default function PageContentManager({
                   {image ? <img src={image} alt="" /> : <QuickIcon name={kind ? "link" : "shopping_bag"} />}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
-                {flags.health && !kind && <LinkHealth issuesOnly status={row.health_status} />}
+                {flags.health && !kind && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                 <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
                   onClick={() => {
                     const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
@@ -1204,10 +1207,10 @@ export default function PageContentManager({
             <summary>Use a saved product</summary>
             <div className="grid gap-1 pt-2">{library.map(row => <button key={row.id} type="button"
               className="qe-button justify-start border border-slate-200" onClick={() => {
-                editListing(0, { ...row, id: 0, sourceId: row.id });
+                void submitQuick(async () => importSavedProduct(row))(new FormData()).catch(error => alert(error.message));
               }}>{row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}</button>)}</div>
           </details>}
-          {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} userStores={userStores}
+          {quickForm.kind === 0 ? <ProductForm pageId={pageId} countries={countries} defaultCountry={defaultCountry} userStores={userStores}
             key={quickForm.row?.sourceId ?? quickForm.row?.id ?? "new"} defaultShowPrice={defaultShowPrice} editing={quickForm.row} onCancelEdit={closeForm}
             createAction={submitQuick(createProduct)} updateAction={submitQuick(updateProduct)} compact />
             : <RedirectLinkForm pageId={pageId} editing={quickForm.row} onCancelEdit={closeForm}
@@ -1227,10 +1230,10 @@ export default function PageContentManager({
           </> : <>
             <button onClick={exit} aria-label="Back to Dashboard"><QuickIcon name="arrow_back" /><span className="qe-desktop">Dashboard</span></button>
             <input aria-label="Page title" maxLength={50} value={design.title} onChange={event => change({ title: event.target.value })} />
-            <span className="qe-draft qe-status">{live ? "Published" : "Draft"}</span>
-            <span className="qe-status" role="status">{status === "Failed · Retry" ? "Unable to save" : dirty && !design.title.trim() ? "Title required" : pendingWrites || dirty ? "Saving…" : "All changes saved"}</span>
-            {status === "Failed · Retry" && <button onClick={() => save(design)}>Retry</button>}
-            <div className="qe-spacer" />
+            <label className="qe-page-url">
+              Page URL
+              <input readOnly value={publicUrl} title={publicUrl} onClick={event => event.currentTarget.select()} />
+            </label>
             <div className="qe-desktop flex">
               {icon("undo", "Undo", () => history(false), !past.length)}
               {icon("redo", "Redo", () => history(true), !future.length)}
@@ -1248,13 +1251,27 @@ export default function PageContentManager({
               setPreview(true);
             }}>Preview</button>
             <button className="qe-desktop" onClick={() => openSection("share")}>Share</button>
+            <span className="qe-status">{live ? "Published" : "Draft"}</span>
+            <span className="qe-status" role="status">
+              {pendingWrites ? status : dirty && !design.title.trim() ? "Title required"
+                : status === "Failed · Retry" ? "Unable to save"
+                : dirty ? "Unsaved changes" : "All changes saved"}
+            </span>
+            <button
+              aria-label="Save draft"
+              title={status === "Failed · Retry" ? "Retry save" : "Save draft"}
+              disabled={busy || pendingWrites > 0 || !design.title.trim() || (!dirty && status !== "Failed · Retry")}
+              onClick={() => save(design)}
+            >
+              <QuickIcon name="save" />
+            </button>
             <button className="qe-primary whitespace-nowrap disabled:opacity-50" disabled={busy || unchanged || formDirty || !design.title.trim()} onClick={async () => {
               if (quickWrite.current) return;
               quickWrite.current = true;
               setBusy(true);
               try { await save(design, true); }
               finally { quickWrite.current = false; setBusy(false); }
-            }}>{unchanged ? "Published" : <>Publish<span className="qe-desktop">{live ? " Changes" : " Page"}</span></>}</button>
+            }}>Publish</button>
           </>}
         </>} />
       {showLibrary && <QuickDialog title="Saved Products" close={() => {
@@ -1265,7 +1282,7 @@ export default function PageContentManager({
           {pickerProducts.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
               onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
-            {row.title} {flags.health && <LinkHealth issuesOnly status={row.health_status} />}
+            {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
           </label>)}
           {problem && <p role="alert">{problem}</p>}
           <div className="sticky bottom-0 flex justify-between bg-white py-2">
@@ -1544,7 +1561,7 @@ export default function PageContentManager({
                     {!brandActions(brand).length && <p className="text-xs text-slate-500">No contact methods are configured yet.</p>}
                   </fieldset>
                 </details>}
-                <a href="/profile/branding" target="_blank" rel="noopener">Manage Branding ↗</a>
+                <a href="/dashboard/brands-domains" target="_blank" rel="noopener">Manage Branding ↗</a>
                 {design.blocks.some(b => b.kind > 2) && <p>Custom sections are preserved. Open Advanced Editor to edit them.</p>}
                 {["Affiliate Products","External Links","Digital Products"].map((label,kind) =>
                   [flags.products,flags.redirects,flags.digital][kind] &&

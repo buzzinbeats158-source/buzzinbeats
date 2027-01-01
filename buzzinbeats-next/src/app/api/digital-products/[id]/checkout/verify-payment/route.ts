@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { razorpayClient, verifyPaymentSignature } from "@/lib/razorpay";
+import { productClient, verifyPaymentSignature } from "@/lib/razorpay";
 import {recordDigitalCapture} from "@/lib/digital-settlement";
 
 /** Mirrors DigitalProductPaymentController::verifyPayment() — step 4. */
@@ -26,14 +26,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Email not verified for this checkout session." }, { status: 422 });
   }
 
-  if (!verifyPaymentSignature({ orderId: razorpay_order_id, paymentId: razorpay_payment_id, signature: razorpay_signature })) {
+  if (!await verifyPaymentSignature({ orderId: razorpay_order_id, paymentId: razorpay_payment_id, signature: razorpay_signature }, true)) {
     // An invalid callback must never downgrade a completed purchase.
     return NextResponse.json({ error: "Payment verification failed. Please contact support if amount was deducted." }, { status: 422 });
   }
 
   if (sale.status!=="pending" && sale.status!=="paid") return NextResponse.json({error:"Checkout closed."},{status:409});
   try {
-    const payment=await (await razorpayClient()).payments.fetch(razorpay_payment_id);
+    const payment=await (productClient()).payments.fetch(razorpay_payment_id);
     if(payment.id!==razorpay_payment_id || payment.order_id!==sale.razorpay_order_id ||
         !await recordDigitalCapture(payment,razorpay_signature))
       return NextResponse.json({error:"Waiting for confirmed payment."},{status:409});
