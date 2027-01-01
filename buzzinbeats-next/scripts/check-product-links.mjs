@@ -21,13 +21,16 @@ const db = new Pool({
   max: 1,
 });
 
-import { run } from "./link-worker.mjs";
-import { deliver } from "./link-mail.mjs";
+import { run, runRedirect } from "./link-worker.mjs";
+import { deliver, deliverRedirects } from "./link-mail.mjs";
 const cache = new Map();
 try {
   for (let i = 0; i < 10 && (await run(db, cache)); i++) {}
-  if (process.env.BREVO_API_KEY && process.env.LINK_APP_ORIGIN)
+  for (let i = 0; i < 3 && (await runRedirect(db, cache)); i++) {}
+  if (process.env.BREVO_API_KEY && process.env.LINK_APP_ORIGIN) {
     await deliver(db);
+    await deliverRedirects(db);
+  }
 } finally {
   await db.end();
 }

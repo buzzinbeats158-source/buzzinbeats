@@ -1,5 +1,6 @@
 "use client";
 
+import { linksProductsPath, linksProductsUrl } from "@/lib/links-products";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { keys, visible, type Flags } from "@/lib/features";
@@ -17,13 +18,11 @@ const NAV_ITEMS = [
   { href: "/dashboard", icon: "dashboard", label: "Overview" },
   { href: "/dashboard/broadcast", icon: "sensors", label: "Broadcast" },
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
-  { href: "/dashboard/redirect-links", icon: "link", label: "My Links" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
+  { href: linksProductsPath, icon: "link", label: "Links & Products" },
   { href: "/dashboard/brands-domains", icon: "palette", label: "Brands & Domains" },
   { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
-  { href: "/dashboard/products", icon: "inventory_2", label: "Affiliate Products" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
-  { href: "/dashboard/link-monitor", icon: "link_off", label: "Link Health" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
 ];
 
@@ -147,8 +146,8 @@ export default function DashboardSidebar({
       {items.filter((item) => visible(flags, item.href)).map((item) => {
         const active = isActive(pathname, item.href);
         return (
+          <div key={item.href} className="relative">
           <Link
-            key={item.href}
             href={item.href}
             aria-label={item.label}
             aria-current={active ? "page" : undefined}
@@ -158,14 +157,15 @@ export default function DashboardSidebar({
           >
             <span className="material-symbols-outlined shrink-0">{item.icon}</span>
             {!compact && <span className="whitespace-nowrap text-sm font-bold">{item.label}</span>}
-            {item.href === "/dashboard/link-monitor" && brokenLinkCount > 0 && (
-              <span
-                className={`rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white ${compact ? "absolute right-1 top-1" : "ml-auto"}`}
-              >
-                {brokenLinkCount}
-              </span>
-            )}
           </Link>
+          {item.href === linksProductsPath && flags.health && brokenLinkCount > 0 && (
+            <Link href={linksProductsUrl({ filter: "attention" })}
+              aria-label={`${brokenLinkCount} broken links need attention`}
+              className={`absolute right-1 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white ${compact ? "top-1" : "top-3"}`}>
+              {brokenLinkCount}
+            </Link>
+          )}
+          </div>
         );
       })}
     </nav>

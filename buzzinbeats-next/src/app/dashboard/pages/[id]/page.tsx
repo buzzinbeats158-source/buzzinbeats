@@ -35,44 +35,12 @@ import {
 } from "@/lib/data/digital-products";
 import { normalizeDescriptionToHtml } from "@/lib/richtext";
 import DirectLinkSettings from "@/components/DirectLinkSettings";
-import { listingUrl } from "@/lib/listing-url";
+import { editItem } from "../../links-products/actions";
 import PageHeaderCard from "@/components/PageHeaderCard";
 import PageContentManager from "@/components/PageContentManager";
+import { freezeLegacyLinkPage, readSnapshot } from "@/lib/data/page-snapshots";
 import { publicPageUrl } from "@/lib/public-page-url";
 import {landingBrand,pageBrand,publicBrand, readBrand, templateBrand} from "@/lib/brand"
-
-async function readSnapshot(db: ReturnType<typeof createAdminClient>, ownerId: number, pageId: number) {
-  const results = await Promise.all(
-    ["products", "redirect_links", "digital_products"].map(async (table, i) => {
-      async function query(includeIcon: boolean) {
-        let q = db
-          .from(table)
-          .select(
-            [
-              "id,title,description,image_path,show_price,starting_price,currency_symbol,action_text,store_platform,link,created_at",
-              "id,title,description,image_path,button_text,open_in_new_tab,destination_url,created_at" + (includeIcon ? ",icon_name" : ""),
-              "id,title,price,currency_code,description,cover_image_path,currency_symbol,delivery_note,created_at",
-            ][i],
-          )
-          .eq("page_id", pageId)
-          .eq("user_id", ownerId)
-          .order("serial_number");
-        if (i) q = q.is("deleted_at", null).eq("status", "active");
-        return q;
-      }
-      const result = await query(i === 1);
-      // Older installations predate the optional redirect icon column.
-      if (i === 1 && result.error?.code === "42703" && result.error.message.includes("icon_name")) {
-        return query(false);
-      }
-      return result;
-    }),
-  );
-  if (results.some((r) => r.error)) throw Error("Could not read content");
-  return results.map(
-    (r) => (r.data ?? []) as unknown as { id: number }[],
-  );
-}
 
 function draftHash(layout: Design) {
   const json = JSON.stringify(layout, (_, value) => {
@@ -86,7 +54,7 @@ export default async function PageDetailsPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ product?: string; preview?: string; studio?:string; qr?:string }>;
+  searchParams: Promise<{ product?: string; add?: string; preview?: string; studio?:string; qr?:string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
@@ -375,30 +343,14 @@ export default async function PageDetailsPage({
     await requireFeature("pages");
     const owner = await getCurrentUser();
     if (owner?.id !== user!.id) throw Error("Access denied");
-    const db = createAdminClient();
-    const { data } = await db
-      .from("pages")
-      .select("content_layout, is_published")
-      .eq("id", pageId)
-      .eq("user_id", owner.id)
-      .single();
-    if (!data) throw Error("Could not read the published page.");
-    if (!data.is_published || data.content_layout?.design || data.content_layout?.legacyRecords) return;
     if (page.workspace === "links") {
-      const legacyRecords = await readSnapshot(db, owner.id, pageId);
-      let write = db.from("pages")
-        .update({ content_layout: { ...data.content_layout, legacyRecords } })
-        .eq("id", pageId)
-        .eq("user_id", owner.id)
-        .eq("is_published", true)
-        .is("deleted_at", null);
-      write = data.content_layout === null
-        ? write.is("content_layout", null)
-        : write.eq("content_layout", JSON.stringify(data.content_layout));
-      const { data: savedSnapshot, error } = await write.select("id").maybeSingle();
-      if (error || !savedSnapshot) throw Error("The published page changed. Refresh before editing content.");
+      await freezeLegacyLinkPage(owner.id, pageId);
       return;
     }
+    const { data } = await createAdminClient().from("pages").select("content_layout,is_published")
+      .eq("id", pageId).eq("user_id", owner.id).single();
+    if (!data) throw Error("Could not read the published page.");
+    if (!data.is_published || data.content_layout?.design || data.content_layout?.legacyRecords) return;
     await saveLayout(
       initial(page.title, page.description, groups, legacyLayout),
       true,
@@ -444,6 +396,10 @@ export default async function PageDetailsPage({
   if (page.workspace === "direct") {
     const target = redirectLinks?.[0];
     const targetId = target?.id;
+    const editableTarget = targetId != null && flags.redirects
+      ? (await createAdminClient().from("dashboard_link_items").select("edit_token, destinations")
+        .eq("user_id", user.id).eq("item_key", "redirect:" + targetId).maybeSingle()).data
+      : null;
 
     async function renameLink(formData: FormData) {
       "use server";
@@ -465,34 +421,15 @@ export default async function PageDetailsPage({
       if (error) throw Error("Could not rename this link.");
       revalidatePath(`/dashboard/pages/${pageId}`);
       revalidatePath("/dashboard/pages");
-      revalidatePath("/dashboard/redirect-links");
+      revalidatePath("/dashboard/links-products");
     }
 
     async function editDestination(formData: FormData) {
       "use server";
-      await requireFeature("redirects");
-      const owner = await getCurrentUser();
-      if (!owner || owner.id !== user!.id || targetId == null) throw Error("Access denied");
-      let destination: string;
-      try {
-        destination = listingUrl(String(formData.get("destination_url") ?? "").trim()).href;
-      } catch {
-        throw Error("Enter a valid HTTP or HTTPS destination URL.");
-      }
-
-      const db = await createClient();
-      const { error } = await db.from("redirect_links")
-        .update({ destination_url: destination, updated_at: new Date().toISOString() })
-        .eq("id", targetId)
-        .eq("page_id", pageId)
-        .eq("user_id", owner.id)
-        .is("deleted_at", null)
-        .select("id")
-        .single();
-      if (error) throw Error("Could not save the destination.");
-      revalidatePath(`/dashboard/pages/${pageId}`);
-      revalidatePath("/dashboard/redirect-links");
-      revalidatePath(new URL(standardUrl).pathname);
+      if (targetId == null || !editableTarget) throw Error("Destination unavailable.");
+      formData.set("value", String(formData.get("destination_url") ?? ""));
+      const result = await editItem("redirect", targetId, editableTarget.edit_token, "destination_url", formData);
+      if (result.error) throw Error(result.error);
     }
 
     return (
@@ -502,7 +439,7 @@ export default async function PageDetailsPage({
         pageNumber={page.page_number}
         published={page.is_published}
         publicUrl={publicUrl}
-        destination={target?.destination_url}
+        destination={editableTarget ? JSON.parse(editableTarget.destinations)[0] : target?.destination_url}
         clicks={target?.clicks ?? 0}
         active={target?.status === "active"}
         domainSelector={selector}
@@ -512,7 +449,8 @@ export default async function PageDetailsPage({
       />
     );
   }
-  const productId = Number((await searchParams).product);
+  const { product, add } = await searchParams;
+  const productId = Number(product);
   const editing = flags.products && normalizedProducts.find(row => Number(row.id) === productId);
   if (editing) {
     return <div className="mx-auto max-w-2xl space-y-4">
@@ -531,6 +469,7 @@ export default async function PageDetailsPage({
       studioReady={!!process.env.STUDIO_PROVIDER_URL?.startsWith("https://") && !!process.env.STUDIO_PROVIDER_TOKEN}
       startStudio={(await searchParams).studio==="1"}
       workspace={page.workspace}
+      initialAdd={add === "product" && flags.products ? 0 : add === "external" && flags.redirects ? 1 : undefined}
       initialPreview={(await searchParams).preview === "1"}
       qrColor={page.qr_color}
       hasQrLogo={!!page.qr_logo_path}

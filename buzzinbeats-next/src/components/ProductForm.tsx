@@ -6,6 +6,7 @@ import { useState } from "react";
 import { publicStorageUrl } from "@/lib/storage";
 import ImageCropField from "@/components/ImageCropField";
 import RichTextEditor from "@/components/RichTextEditor";
+import { findCompatibleProducts } from "@/lib/data/products";
 import { parseStringArray } from "@/lib/public-page/store-configs";
 
 type Country = { id: number | null; name: string; code: string; currency_code: string | null; currency_symbol: string | null };
@@ -66,6 +67,9 @@ export default function ProductForm({
   );
   const [saveError, setSaveError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [matches, setMatches] = useState<Awaited<ReturnType<typeof findCompatibleProducts>>>([]);
+  const [reuse, setReuse] = useState<string>("");
+  const [matchKey, setMatchKey] = useState("");
   const [resetCount, setResetCount] = useState(0);
 
   const selectedCountry = countries.find((c) => c.id === editing?.primary_country_id) ?? defaultCountry;
@@ -96,7 +100,27 @@ export default function ProductForm({
         await updateAction(formData);
         onCancelEdit();
       } else {
+        if (!editing?.sourceId) {
+          const destinations = formData.getAll("product_link[]").map(String).filter(Boolean);
+          const platforms = formData.getAll("store_platform[]").map(String).filter(Boolean);
+          const key = JSON.stringify([title.trim(), destinations, platforms, currencyCode]);
+          if (matchKey !== key) {
+            const candidates = await findCompatibleProducts(pageId, title.trim(), destinations, platforms, currencyCode);
+            if (candidates.length) {
+              setMatches(candidates);
+              setReuse(String(candidates[0].id));
+              setMatchKey(key);
+              return;
+            }
+          } else if (reuse) {
+            formData.set("source_id", reuse);
+            formData.set("attach", "yes");
+          }
+        }
         await createAction(formData);
+        setMatches([]);
+        setMatchKey("");
+        setReuse("");
         if (editing) onCancelEdit();
         form.reset();
         setTitle("");
@@ -117,6 +141,13 @@ export default function ProductForm({
       onSubmit={handleSubmit}
       className={compact ? "flex min-w-0 flex-col gap-4" : "mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"}
     >
+      {matches.length > 0 && <label className="grid gap-1 rounded-xl bg-orange-50 p-3 text-sm font-semibold">
+        A compatible product already exists
+        <select className="rounded-lg border border-orange-200 bg-white p-2" value={reuse} onChange={(event) => setReuse(event.target.value)}>
+          {matches.map((item) => <option key={item.id} value={item.id}>Reuse {item.title} (#{item.master})</option>)}
+          <option value="">Create a separate product</option>
+        </select>
+      </label>}
       {!!editing?.id && <p className="rounded-xl bg-orange-50 p-3 text-sm">Destination changes update every attached page immediately, including published pages.</p>}
       {compact && (
       <ImageCropField

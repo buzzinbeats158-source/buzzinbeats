@@ -68,7 +68,7 @@ export async function createRedirectLinkAction(formData: FormData) {
   if (updateError) throw new Error(updateError.message);
 
   revalidatePath(`/dashboard/pages/${pageId}`);
-  revalidatePath("/dashboard/redirect-links");
+  revalidatePath("/dashboard/links-products");
 }
 
 export async function updateRedirectLinkAction(formData: FormData) {
@@ -113,7 +113,7 @@ export async function updateRedirectLinkAction(formData: FormData) {
   if (error) throw new Error(error.message);
 
   revalidatePath(`/dashboard/pages/${pageId}`);
-  revalidatePath("/dashboard/redirect-links");
+  revalidatePath("/dashboard/links-products");
 }
 
 export async function deleteRedirectLinkAction(id: number, pageId: number) {
@@ -126,5 +126,5 @@ export async function deleteRedirectLinkAction(id: number, pageId: number) {
   if (error) throw new Error(error.message);
 
   revalidatePath(`/dashboard/pages/${pageId}`);
-  revalidatePath("/dashboard/redirect-links");
+  revalidatePath("/dashboard/links-products");
 }

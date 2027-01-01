@@ -141,7 +141,7 @@ export async function importByAsin(
       .eq("id", data.id)
       .eq("user_id", user.id);
     revalidatePath("/dashboard/pages/" + pageId);
-    revalidatePath("/dashboard/products");
+    revalidatePath("/dashboard/links-products");
     return {
       saved: true,
       warning: details.error ? "Product saved. Check its store label." : "",

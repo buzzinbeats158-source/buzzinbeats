@@ -1,3 +1,5 @@
+import { linksProductsPath } from "./links-products";
+
 export const features = {
   broadcast: ["Broadcast", "Schedule and publish social posts."],
   pages: ["My Pages", "Manage existing pages, edit content and download QR codes."],
@@ -36,6 +38,9 @@ export function routeFeature(path: string): Feature | undefined {
 }
 
 export function visible(flags: Flags, path: string) {
+  if (path === linksProductsPath || path.startsWith(linksProductsPath + "/")) {
+    return flags.products || flags.redirects || flags.health;
+  }
   const key = routeFeature(path);
   return !key || flags[key];
 }

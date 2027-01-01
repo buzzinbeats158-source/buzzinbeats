@@ -1,4 +1,5 @@
 "use client";
+import { redirectIcons } from "@/lib/links-products";
 import {suggestLink} from "@/lib/listing-url";
 
 import { useState } from "react";
@@ -161,13 +162,7 @@ export default function RedirectLinkForm({
         </label>}
         <label className="text-sm">Icon (optional)
           <select name="icon_name" defaultValue={editing?.icon_name ?? "open_in_new"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            <option value="open_in_new">Default link</option>
-            <option value="language">Website</option>
-            <option value="shopping_bag">Shopping</option>
-            <option value="play_circle">Video</option>
-            <option value="article">Article</option>
-            <option value="download">Download</option>
-            <option value="map">Location</option>
+            {Object.entries(redirectIcons).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
           </select>
         </label>
         {!compact && (

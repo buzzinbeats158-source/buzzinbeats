@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { getCurrentUser } from "@/lib/data/current-user";
 import { publicStorageUrl } from "@/lib/storage";
 import { getPlanUsage } from "@/lib/data/pages";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import DashboardSidebar from "@/components/DashboardSidebar";
 
@@ -23,16 +24,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .update(user.email.trim().toLowerCase())
       .digest("hex")}?d=mp&s=200`;
 
-  const supabase = await createClient();
-  const [{ activeCount, limit: pageLimit, planName }, flags, { count: brokenLinkCount }] = await Promise.all([
+  const [{ activeCount, limit: pageLimit, planName }, flags] = await Promise.all([
     getPlanUsage(user.id, user.bypass_subscription ?? false),
     customerFeatures(),
-    supabase
-      .from("product_masters")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("status", "broken"),
   ]);
+  const brokenLinkCount = flags.health ? (await createAdminClient().from("dashboard_link_items")
+    .select("item_key", { count: "exact", head: true }).eq("user_id", user.id).eq("health", "broken")
+    .in("kind", flags.redirects ? ["products", "direct", "external"] : ["products"])).count : 0;
   const usagePct =
     pageLimit > 0 && Number.isFinite(pageLimit) ? Math.min(100, Math.round((activeCount / pageLimit) * 100)) : 0;
 

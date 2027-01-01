@@ -1,5 +1,6 @@
 "use server";
 import {parseStringArray} from "@/lib/public-page/store-configs";
+import { dashboardRows } from "./dashboard-rows";
 import {commit} from "./commit-links";
 import {listingUrl} from "@/lib/listing-url";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -140,7 +141,7 @@ export async function createProductAction(formData: FormData) {
     .eq("id", product.id);
   if (detailsError) throw new Error("Product created. Edit it to retry saving button and store details.");
 
-  revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/links-products");
   return product;
 }
 
@@ -208,8 +209,7 @@ export async function updateProductAction(formData: FormData) {
   }
 
   revalidatePath("/dashboard/pages");
-  revalidatePath("/dashboard/link-monitor");
-  revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/links-products");
 }
 
 export async function deleteProductAction(productId: number) {
@@ -221,5 +221,27 @@ export async function deleteProductAction(productId: number) {
   const { error } = await supabase.from("products").delete().eq("id", productId).eq("user_id", user.id);
   if (error) throw new Error(error.message);
 
-  revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/links-products");
+}
+
+export async function findCompatibleProducts(pageId: number, title: string, links: string[], platforms: string[], currency: string) {
+  await requireFeature("products");
+  const user = await getCurrentUser();
+  if (!user || !title || !links.length || links.length > 20) return [];
+  const db = await createClient();
+  const { data: page } = await db.from("pages").select("id").eq("id", pageId)
+    .eq("user_id", user.id).is("deleted_at", null).maybeSingle();
+  if (!page) return [];
+  const [candidates, existing] = await Promise.all([
+    dashboardRows((from, to) => db.from("products").select("id,master_id,title,link,store_platform", { count: "exact" })
+      .eq("user_id", user.id).eq("title", title).eq("currency_code", currency).order("id").range(from, to)),
+    dashboardRows((from, to) => db.from("products").select("master_id", { count: "exact" })
+      .eq("user_id", user.id).eq("page_id", pageId).order("id").range(from, to)),
+  ]);
+  const exact = candidates.filter((item) => JSON.stringify(parseStringArray(item.link)) === JSON.stringify(links) &&
+    JSON.stringify(parseStringArray(item.store_platform)) === JSON.stringify(platforms));
+  const attached = new Set(existing.map((item) => item.master_id));
+  return Array.from(new Map(exact.filter((item) => !attached.has(item.master_id)).map((item) => [
+    item.master_id, { id: item.id, master: item.master_id, title: item.title },
+  ])).values());
 }

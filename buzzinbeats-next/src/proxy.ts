@@ -1,6 +1,7 @@
+import { linksProductsPath } from "@/lib/links-products";
 import { staging, stagingGate, stagingSubdomains } from "@/lib/staging";
 import {creatorRoute, stagingSubdomainRoute} from "@/lib/premium/routing"
-import { routeFeature } from "@/lib/features";
+import { routeFeature, visible } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
@@ -25,7 +26,8 @@ export async function proxy(request: NextRequest) {
   if (result) return result;
   if (path.startsWith("/api/creator-view/")) return new NextResponse(null, { status: 404 });
   const feature = path === "/api/pages" && request.method === "PATCH" ? "pages" : routeFeature(path);
-  if (feature && !(await customerFeatures())[feature]) {
+  if (feature ? !(await customerFeatures())[feature] :
+    (path === linksProductsPath || path.startsWith(linksProductsPath + "/")) && !visible(await customerFeatures(), path)) {
     if (path.startsWith("/api/") || request.method !== "GET") {
       return NextResponse.json({ error: "Feature unavailable." }, { status: 404 });
     }

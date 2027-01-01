@@ -48,6 +48,7 @@ export default function PageContentManager({
   qrColor,
   hasQrLogo,
   initialPreview = false,
+  initialAdd,
   previewHeader,
   previewSections,
   previewServices,
@@ -92,6 +93,7 @@ export default function PageContentManager({
   qrColor?: string | null;
   hasQrLogo?: boolean;
   initialPreview?: boolean;
+  initialAdd?: 0 | 1;
   previewHeader: React.ReactNode;
   previewSections: React.ReactNode;
   previewServices?: React.ReactNode;
@@ -179,7 +181,9 @@ export default function PageContentManager({
     }
     await createProduct(fd);
   }
-  const [quickForm, setQuickForm] = useState<{ kind: number; row: AnyRow } | null>(null);
+  const [quickForm, setQuickForm] = useState<{ kind: number; row: AnyRow } | null>(
+    initialAdd == null ? null : { kind: initialAdd, row: null },
+  );
   const quickWrite = useRef(false);
   const dismissed = useRef(new Set<string>());
   const [quick, setQuick] = useState(redesigned || (!!workspace && initialLayout.blocks.every(b => b.kind < 3)));
@@ -660,7 +664,7 @@ export default function PageContentManager({
                               })
                             }
                           />
-                          {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
+                          {row.title} {flags.health && <a href={`/dashboard/links-products?filter=attention&product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                         </label>
                         {b.refs.includes(key) &&
                           [-1, 1].map((step) => {
@@ -762,7 +766,7 @@ export default function PageContentManager({
                                   )
                                 }
                               />
-                              {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
+                              {row.title} {flags.health && <a href={`/dashboard/links-products?filter=attention&product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                             </label>
                           ))}
                           <p>{problem}</p>
@@ -1120,7 +1124,7 @@ export default function PageContentManager({
                   {image ? <img src={image} alt="" /> : <QuickIcon name={kind ? "link" : "shopping_bag"} />}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium" title={row.title}>{row.title}</span>
-                {flags.health && !kind && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
+                {flags.health && !kind && <a href={`/dashboard/links-products?filter=attention&product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
                 <button className="qe-icon" aria-label={"Show " + row.title} aria-pressed={isVisible(b, ref)}
                   onClick={() => {
                     const hiddenRefs = b.hidden ? b.refs : (b.hiddenRefs ?? []);
@@ -1268,7 +1272,7 @@ export default function PageContentManager({
           {pickerProducts.map(row => <label key={row.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <input type="checkbox" disabled={busy} checked={checked.includes(row.id)}
               onChange={event => check(event.target.checked ? [...checked, row.id] : checked.filter(id => id !== row.id))} />
-            {row.title} {flags.health && <a href={`/dashboard/link-monitor?product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
+            {row.title} {flags.health && <a href={`/dashboard/links-products?filter=attention&product=${row.master_id}`} target="_blank" rel="noopener"><LinkHealth issuesOnly status={row.health_status} /></a>}
           </label>)}
           {problem && <p role="alert">{problem}</p>}
           <div className="sticky bottom-0 flex justify-between bg-white py-2">

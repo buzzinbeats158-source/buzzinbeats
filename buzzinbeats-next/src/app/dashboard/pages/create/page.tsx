@@ -50,6 +50,7 @@ export default function CreatePageScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
+  const requestedDirect = !editId && searchParams.get("mode") === "direct";
 
   const [page, setPage] = useState<PageRecord | null>(null);
   const [loaded, setLoaded] = useState(!editId);
@@ -136,12 +137,12 @@ export default function CreatePageScreen() {
         catch { /* Creation works without browser storage. */ }
         const savedMode = purpose === "links" && preference === "direct" ? "direct" : purpose;
         setRemember(preference === savedMode);
-        setMode(current => current || savedMode);
+        setMode(current => current || (requestedDirect && purpose === "links" ? "direct" : savedMode));
         if ((!d.publicUsername || !d.publicOrigin) && !editId) setAlert({ type: "error", message: "Your page address could not be loaded. Refresh to retry." });
       }).catch(() => {
         if (!editId) setAlert({ type: "error", message: "Your account could not be loaded. Refresh to retry." });
       });
-  }, [editId]);
+  }, [editId, requestedDirect]);
 
   useEffect(() => {
     if (!editId) return;

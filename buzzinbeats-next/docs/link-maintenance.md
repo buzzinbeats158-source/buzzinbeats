@@ -56,3 +56,38 @@ The local Next.js webpack build passed with dummy loopback Supabase settings and
 ## Hosted staging results
 
 The Supabase ledger records master_links as 20261229170321. Schema checks verified RLS on all four new tables and the service-role restriction on replacement. In a rolled-back transaction using the existing synthetic reviewer, create_workspace_page and create_product created four published pages and a product. Three saved attachments produced one scheduled master. A two-store repair changed all four snapshots, retained the draft marker, slugs, publication state and click counts, and recorded four affected pages. The manual queue rejected duplicate and over-limit requests. A synthetic two-credit plan allowed one two-credit discovery, rejected the second, and consumed zero editor uses. The post-test query found zero fixture pages, masters, plans, messages or ledger entries. These are database integration checks. They do not verify a browser login or live delivery.
+
+## Links & Products dashboard
+
+The dashboard uses the owner-filtered `dashboard_link_items` view from
+`20261231120000_links_products.sql`. Apply that migration before running the
+matching app or cron. The staging schema and ledger were inspected read-only.
+The hosted ledger uses some different timestamps for brand changes. Compare
+the target definitions and ledger before applying the new migration, and
+avoid replaying earlier migrations.
+
+Product destination updates still use `replace_links`. Shared title,
+description and image edits are separate transactions. They compare the
+placement metadata token, require explicit confirmation when existing values
+differ for the edited field, and write the prior values to
+`product_metadata_events`. The snapshot update affects only the edited
+field of existing records. New attachments go into the page draft. The
+dashboard can detach draft-only placements without click history. Published
+or historical placements are managed in the existing editor.
+
+Redirect health is independent of product capacity. The worker monitors the
+first 10 eligible active, published direct or external links per owner, in
+redirect ID order, on plans with monitoring enabled. This is an additional
+fixed allowance. A redirect check uses the plan check interval and a separate
+per-redirect daily manual allowance derived from the plan manual setting.
+Product capacity, premium product add-ons and product manual quotas are
+unaffected. Redirects outside the automatic allowance show Not monitored.
+The existing cron reserves up to three additional redirect jobs per run,
+after the existing product batch. It uses the same probe and classification
+rules and honors shared alert, reminder and digest preferences. Redirect
+email is delivered through the existing Brevo transport.
+
+Run `node scripts/test-links-products.mjs` and
+`node scripts/test-master-links.mjs` locally. They use synthetic databases,
+probes and email delivery. Keep scheduled workers and live delivery disabled
+on private staging.

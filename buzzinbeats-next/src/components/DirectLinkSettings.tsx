@@ -89,7 +89,7 @@ export default function DirectLinkSettings({
 }) {
   const [copied, setCopied] = useState(false);
   const qr = `/api/pages/${pageId}/qr-code`;
-  const back = "/dashboard/redirect-links";
+  const back = "/dashboard/links-products?filter=direct";
   const shareUrl = encodeURIComponent(publicUrl);
   const live = published && active;
 

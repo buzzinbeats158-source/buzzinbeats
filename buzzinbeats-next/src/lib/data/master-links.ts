@@ -25,7 +25,7 @@ export async function recheck(mid: number | null) {
     await createClient()
   ).rpc("request_checks", { mid });
   if (error) throw Error("Unable to queue checks");
-  revalidatePath("/dashboard/link-monitor");
+  revalidatePath("/dashboard/links-products");
   return Number(data);
 }
 type Candidate = {
