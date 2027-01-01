@@ -1,15 +1,9 @@
 "use client";
-import {
-  useEffect,
-  useActionState,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import BrandCategory from "./BrandCategory";
+import { useActionState, useRef, useState, type ReactNode } from "react";
 import { FiGlobe } from "react-icons/fi";
 import { paymentReceipt, saveDomain, updateBrand } from "./actions";
 export function Modal({
-  autoOpen = false,
   title,
   children,
   style,
@@ -18,20 +12,11 @@ export function Modal({
   title: string;
   children: ReactNode;
   style?: string;
-  autoOpen?: boolean;
   subtitle?: string;
 }) {
-  const domain = [
-    "Get New Domain",
-    "Renew Domain",
-    "Activate Subdomain",
-    "Check Payment",
-  ].includes(title);
-  const [opened, open] = useState(autoOpen);
+  const domain = title === "Get New Domain" || title === "Renew Domain";
+  const [opened, open] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (autoOpen) ref.current?.showModal();
-  }, [autoOpen]);
   return (
     <>
       <button
@@ -146,20 +131,14 @@ export function Identity({
               accept="image/png,image/webp,image/jpeg"
             />
           </label>
-          <label>
-            Category (optional)
-            <input
-              name="category"
-              className="mt-1 block w-full rounded-lg border p-3"
-            />
-          </label>
+          <BrandCategory />
         </>
       )}
       {children}
       {deleting && (
         <label>
-          <input required type="checkbox" name="confirm" /> I confirm archival
-          of this brand.
+          <input required type="checkbox" name="confirm" /> I confirm removal of
+          this brand.
         </label>
       )}
       <p role="alert">
@@ -178,7 +157,7 @@ export function Identity({
         {pending
           ? "Saving…"
           : deleting
-            ? "Archive Brand"
+            ? "Delete Brand"
             : operation === "create"
               ? "Create Brand"
               : "Save"}

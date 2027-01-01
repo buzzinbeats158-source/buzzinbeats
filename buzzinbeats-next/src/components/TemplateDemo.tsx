@@ -3,18 +3,6 @@ import PageTemplate from "./PageTemplate";
 import { initial } from "@/lib/builder";
 import type { Metadata, Template } from "@/lib/templates";
 
-function art(background: string, body: string) {
-  return (
-    "data:image/svg+xml," +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="${background}"/>${body}</svg>`,
-    )
-  );
-}
-const logo = art(
-  "#143f45",
-  '<text x="300" y="263" font-size="190" font-family="Georgia" fill="#ffdfb2" text-anchor="middle">FS</text>',
-);
 const products = [
   ["Ceramic mug", "mug", "Matte white finish • Rounded handle"],
   [
@@ -78,8 +66,8 @@ export function TemplateDemo({ id, brand }: { id: Template; brand?: Brand }) {
       <PageTemplate
         d={{
           ...initial(
-            brand?.name || "Everyday favourites",
-            "",
+            "Discover Your Next Favourite",
+            "My picks for home, work and weekends.",
             [products, links],
             null,
           ),
@@ -99,12 +87,12 @@ export function TemplateDemo({ id, brand }: { id: Template; brand?: Brand }) {
                 label: null,
               }),
             ),
-            phone: "+12025550123",
-            email: "studio@example.org",
-            website: "https://example.org/studio",
-            logo,
-            name: "Field Studio",
-            bio: "Simple picks for home, work and weekends.",
+            category: "Creator tools",
+            email: "support@buzzinbeats.com",
+            website: "https://buzzinbeats.com",
+            logo: "/images/logo.png",
+            name: "BuzzinBeats",
+            bio: "Create landing pages for your products and links.",
           }
         }
         products={products}

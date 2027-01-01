@@ -1,7 +1,6 @@
 "use client";
-import Image from "next/image";
-import Link from "next/link";
-import { useState, useEffect } from "react";
+import BrandCategory from "./BrandCategory";
+import { useState, useEffect, useRef } from "react";
 
 import { TemplateDemo } from "@/components/TemplateDemo";
 import {
@@ -22,66 +21,69 @@ import ImageCropField from "@/components/ImageCropField";
 import SocialIcon from "@/components/SocialIcon";
 
 const visibilityIcons = {
-  logo: "person",
-  cover: "image",
-  name: "text_fields",
-  category: "sell",
-  tagline: "format_quote",
-  bio: "notes",
-  social: "share",
-  contact: "call",
-  address: "location_on",
-  hours: "schedule",
+  logo: "person", cover: "image", name: "text_fields", category: "sell",
+  tagline: "format_quote", bio: "notes", social: "share", contact: "call",
+  address: "location_on", hours: "schedule",
 };
 
+import { useRouter } from "next/navigation";
+import BrandNav, { brandSections, brandTabs } from "./BrandNav";
 export default function Editor({
-  appearance,
-  brandId,
-  draft,
+  base, section,
   initial,
-  otherNames = [],
+  otherNames=[],
   save,
 }: {
-  appearance: boolean;
-  brandId: string;
-  draft: string;
-  otherNames?: string[];
+  base: string;
+  section: string;
+  otherNames?:string[];
   initial: Brand & { uid: number; accountPhoto?: string | null };
   save: (
     b: Brand,
     images: FormData,
-  ) => Promise<{ first?: boolean; error?: string; brand?: Brand }>;
+  ) => Promise<{ error?: string; brand?: Brand }>;
 }) {
   const [b, edit] = useState<Brand>(initial),
     [saved, commit] = useState<Brand>(initial);
   const [status, notify] = useState(""),
     [busy, loading] = useState(false),
     [query, search] = useState("");
-  const [prompt, showPrompt] = useState(false);
-  const context = draft ? "&draft=" + draft : "";
+  const [editingSocialId, setEditingSocialId] = useState<number | null>(null);
+  const [activeSection, setActiveSection] = useState<(typeof brandSections)[number]["id"]>(brandSections.find(item => item.id === section)?.id ?? "profile");
+  const router = useRouter();
+  const panel = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(b) !== JSON.stringify(saved);
   useEffect(() => {
     if (!dirty) return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
     }
-    function guard(e: MouseEvent) {
-      if (
-        e.target instanceof Element &&
-        e.target.closest("a[href]:not([target])") &&
-        !window.confirm("Discard unsaved branding changes?")
-      ) {
+    function guard(e: MouseEvent){
+      if(e.target instanceof Element && e.target.closest("a[href]:not([target])") &&
+         !window.confirm("Discard unsaved branding changes?")){
         e.preventDefault();
         e.stopPropagation();
       }
     }
-    document.addEventListener("click", guard, true);
+    document.addEventListener("click",guard,true);
     window.addEventListener("beforeunload", warn);
     return () => {
-      document.removeEventListener("click", guard, true);
+      document.removeEventListener("click",guard,true);
       window.removeEventListener("beforeunload", warn);
     };
   }, [dirty]);
+  const sectionIndex = brandSections.findIndex((section) => section.id === activeSection);
+  function moveSection(index: number) {
+    if (index >= brandSections.length) {
+      router.push(base + "?tab=" + brandTabs[index].id);
+      return;
+    }
+    setActiveSection(brandSections[index].id);
+    requestAnimationFrame(() => {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "start" });
+    });
+  }
   function patch(v: Partial<Brand>) {
     edit({ ...b, ...v });
     notify("");
@@ -93,94 +95,77 @@ export default function Editor({
         <div className="grid min-w-0 gap-1">
           {title}
           <span className="flex items-center gap-3 rounded-xl border border-slate-200 p-2">
-            <input
-              aria-label={title}
-              type="color"
-              className="h-10 min-w-0 flex-1 cursor-pointer rounded-lg p-0"
-              style={{ backgroundColor: color }}
-              value={color}
-              onChange={(e) => patch({ [k]: e.target.value })}
-            />
-            <span className="font-mono uppercase">
-              {b[k] ? color : "Default"}
-            </span>
+            <input aria-label={title} type="color" className="h-10 min-w-0 flex-1 cursor-pointer rounded-lg p-0" style={{ backgroundColor: color }} value={color} onChange={e => patch({ [k]: e.target.value })} />
+            <span className="font-mono uppercase">{b[k] ? color : "Default"}</span>
           </span>
-          <button
-            type="button"
-            disabled={!b[k]}
-            className="justify-self-start font-semibold text-orange-700 disabled:text-slate-400"
-            onClick={() => patch({ [k]: "" })}
-          >
-            Use theme color
-          </button>
+          <button type="button" disabled={!b.primary} className="justify-self-start font-semibold text-violet-700 disabled:text-slate-400" onClick={() => patch({ primary: "" })}>Use theme color</button>
         </div>
       );
     }
     const props = {
-      className:
-        "w-full rounded-lg border border-slate-300 px-3 py-2 font-normal",
+      className: "w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-900 transition focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100",
       value: String(b[k] ?? ""),
-      maxLength: k === "bio" ? 4000 : 200,
+      maxLength: k === "bio" ? 500 : 200,
       onChange: (e: { target: { value: string } }) =>
         patch({ [k]: e.target.value }),
     };
     return (
       <label className="grid min-w-0 gap-1">
         {title}
-        {type === "textarea" ? (
+      {type === "textarea" ? (
+        <span className="grid gap-1">
           <textarea {...props} />
+          {k === "bio" && <span className="text-right text-xs text-slate-500">{String(b.bio ?? "").length} / 500</span>}
+        </span>
         ) : (
           <input
             {...props}
             type={type}
-            list={k === "category" ? "categories" : undefined}
+            
           />
         )}
       </label>
     );
   }
-  function pic(k: "logo" | "photo" | "cover" | "favicon", label: string) {
+  function pic(k: "logo" | "cover" | "favicon", label: string) {
     return (
-      <div className="min-w-0">
+      <div className="@container min-w-0">
         <ImageCropField
           key={k + ":" + saved.revision}
           name={k}
           label={label}
           aspectRatio={k === "cover" ? 3 : 1}
-          outputWidth={
-            k === "cover" ? 1200 : k === "logo" || k === "photo" ? 480 : 96
-          }
-          shape={k === "logo" || k === "photo" ? "circle" : "square"}
-          sizeClassName={
-            k === "cover"
-              ? "w-full aspect-[3/1]"
-              : k === "logo" || k === "photo"
-                ? "size-20"
-                : "size-12"
-          }
+          outputWidth={k === "cover" ? 1200 : k === "logo" ? 480 : 96}
+          shape={k === "logo" ? "circle" : "square"}
+          sizeClassName={k === "cover" ? "w-full aspect-[3/1]" : k === "logo" ? "size-32" : "size-12"}
+          applyButtonClassName="min-h-10 rounded-xl border border-orange-400 bg-white px-2 font-bold text-orange-700 transition hover:bg-orange-50"
+          previewStageClassName="flex items-center" horizontalActions
           existingImageUrl={b[k]}
           onApply={(url) => patch({ [k]: url })}
         />
       </div>
     );
   }
-  async function submit() {
+  function navigate(index: number) {
+    if (busy || index === sectionIndex) return;
+    if (panel.current?.closest("form")?.reportValidity()) void submit(index);
+  }
+
+  async function submit(destination?: number) {
+    if (busy) return;
+    if (!dirty) {
+      if (destination !== undefined) moveSection(destination);
+      return;
+    }
     loading(true);
     try {
-      if (
-        b.name !== saved.name &&
-        otherNames.some(
-          (n) => n.trim().toLowerCase() === b.name?.trim().toLowerCase(),
-        )
-      )
-        throw Error(
-          "A brand with this name already exists. Please choose a different name.",
-        );
+      if(b.name!==saved.name&&otherNames.some(n=>n.trim().toLowerCase()===b.name?.trim().toLowerCase()))
+        throw Error("A brand with this name already exists. Please choose a different name.");
       const data = validate(structuredClone(b));
       const images = new FormData();
-      for (const k of ["logo", "photo", "cover", "favicon"] as const) {
+      for (const k of ["logo", "cover", "favicon"] as const) {
         const url = data[k];
-        if (!url?.startsWith("data:")) continue;
+        if (!url?.startsWith("data:") || url === saved[k]) continue;
         images.set(k, await (await fetch(url)).blob(), k + ".webp");
         data[k] = "";
       }
@@ -189,7 +174,7 @@ export default function Editor({
       edit(result.brand);
       commit(result.brand);
       notify("Changes saved");
-      showPrompt(!!result.first);
+      if (destination !== undefined) moveSection(destination);
     } catch (e) {
       notify(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -198,466 +183,380 @@ export default function Editor({
   }
   return (
     <div className="@container text-slate-900">
-      {prompt && (
-        <section className="mb-4 flex flex-wrap gap-4 rounded-xl bg-orange-50 p-5 font-semibold">
-          <strong className="w-full">Your brand is ready!</strong>
-          <Link
-            href={"/dashboard/domains?acquire=1&brand=" + brandId + context}
-          >
-            Get New Domain
-          </Link>
-          <Link href={"?tab=domains&filter=Unassigned" + context}>
-            Connect Existing Domain
-          </Link>
-          <Link href={"/dashboard/pages/create?brand=" + brandId + context}>
-            Continue with Free Address
-          </Link>
-          <button onClick={() => showPrompt(false)}>Dismiss</button>
-        </section>
-      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
-        className="grid items-start gap-4 text-sm @min-[740px]:grid-cols-[minmax(0,1fr)_310px]"
+        className="grid items-start gap-5 text-sm @min-[740px]:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <header className="col-span-full flex flex-wrap items-center gap-4 py-2">
-          <div className="mr-auto">
-            <h1 className="text-2xl font-extrabold">Edit Branding</h1>
-            <p className="text-slate-600">
-              Manage your brand identity across your landing pages.
-            </p>
-          </div>
-          <label className="flex cursor-pointer items-center gap-3 font-semibold">
-            <span
-              className={
-                b.enabled
-                  ? "rounded-full bg-green-100 px-3 py-1 text-green-800"
-                  : "text-slate-500"
-              }
-            >
-              {b.enabled ? "Branding active" : "Branding off"}
-            </span>
-            <input
-              aria-label="Enable brand profile"
-              disabled={busy}
-              type="checkbox"
-              role="switch"
-              className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-orange-700 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600"
-              checked={b.enabled}
-              onChange={(e) => patch({ enabled: e.target.checked })}
-            />
-          </label>
-          <div className="flex flex-wrap gap-3 items-center text-xs">
-            <span role="status" aria-live="polite">
-              {busy
-                ? "Saving…"
-                : status || (dirty ? "Unsaved changes" : "Saved")}
-            </span>
-            <button
-              disabled={!dirty}
-              className="ml-auto rounded-xl bg-orange-700 px-5 py-3 font-bold text-sm text-white disabled:opacity-60"
-            >
-              Save Changes
-            </button>
-            {!dirty && (
-              <button
-                type="button"
-                onClick={() => {
-                  const back = new URLSearchParams(location.search).get("back");
-                  location.assign(
-                    back?.match(/^\/dashboard\/pages\/\d+$/)
-                      ? back
-                      : "/dashboard/pages",
-                  );
-                }}
-              >
-                Return to pages
-              </button>
+        <BrandNav base={base} active={activeSection} select={navigate} busy={busy} />
+        <fieldset disabled={busy} className="grid min-w-0 content-start gap-4">
+          <div ref={panel} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">
+          <div className="grid min-w-0 gap-4 [&_input]:max-w-full [&_textarea]:rounded-xl [&_textarea]:border-slate-200 [&_textarea]:bg-white [&_textarea]:p-3 [&_textarea]:focus:border-orange-500 [&_textarea]:focus:outline-none [&_textarea]:focus:ring-4 [&_textarea]:focus:ring-orange-100 [&_select]:min-h-11 [&_select]:rounded-xl [&_select]:border [&_select]:border-slate-200 [&_select]:bg-white [&_select]:px-3 [&_select]:focus:border-orange-500 [&_select]:focus:outline-none [&_select]:focus:ring-4 [&_select]:focus:ring-orange-100">
+          {activeSection === "profile" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">person</span>Profile Identity</h2>
+            <div className="grid gap-4 mt-5">
+              <div className="grid min-w-0 gap-5 divide-y divide-slate-100 [&>div]:pb-4">
+                {pic("logo", "Profile Logo")}
+                {pic("cover", "Cover Image")}
+                {pic("favicon", "Favicon")}
+              </div>
+              {initial.accountPhoto && initial.accountPhoto !== b.logo && (
+                <button
+                  type="button"
+                  className="justify-self-start rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 font-semibold text-violet-800 hover:bg-violet-100"
+                  onClick={() => patch({ logo: initial.accountPhoto! })}
+                >
+                  Use account photo as public logo
+                </button>
+              )}
+              <div className="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-2">
+              {field("name", "Brand / Display Name")}
+              <BrandCategory value={b.category ?? ""} onChange={(category) => patch({ category })} />
+              </div>
+              
+              {field("tagline", "Tagline")}
+              {field("bio", "Bio / About", "textarea")}
+              <div className="text-sm text-slate-500">
+                Public username · @{b.username}
+              </div>
+            </div>
+          </section>}
+          {activeSection === "contact" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">call</span>Contact &amp; Business Information</h2>
+            <div className="mt-5 grid gap-4 @min-[560px]:grid-cols-2">
+              {field("email", "Public email", "email")}
+              {field("phone", "Public phone with country code", "tel")}
+              {field("whatsapp", "WhatsApp with country code", "tel")}
+              {field("website", "Website")}
+              {field("address", "Business address", "textarea")}
+              {field("hours", "Business hours", "textarea")}
+              {field("maps", "Google Maps link")}
+            </div>
+          </section>}
+          {activeSection === "social" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">share</span>Social Media Profiles</h2>
+            {!b.social.length && (
+              <p className="py-4">No social profiles yet.</p>
             )}
-          </div>
-        </header>
-        <fieldset disabled={busy} className="grid min-w-0 items-start gap-4">
-          <div className="grid min-w-0 gap-3 [&_details]:rounded-2xl [&_details]:border [&_details]:border-slate-200 [&_details]:bg-white [&_details]:p-4 [&_summary]:cursor-pointer [&_summary]:font-bold [&_summary]:text-base [&_input]:max-w-full">
-            {!appearance && (
-              <>
-                <details open>
-                  <summary className="flex items-center gap-3">
-                    <span className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-800">
-                      person
-                    </span>
-                    Profile Identity
-                  </summary>
-                  <div className="grid gap-4 mt-5">
-                    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-3">
-                      {pic("logo", "Profile Logo")}
-                      {pic("cover", "Cover Image")}
-                      {pic("photo", "Profile Image")}
-                    </div>
-                    {initial.accountPhoto &&
-                      initial.accountPhoto !== b.logo && (
-                        <button
-                          type="button"
-                          className="justify-self-start rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 font-semibold text-orange-800 hover:bg-orange-100"
-                          onClick={() => patch({ logo: initial.accountPhoto! })}
-                        >
-                          Use account photo as public logo
-                        </button>
-                      )}
-                    <div className="grid grid-cols-2 gap-3">
-                      {field("name", "Brand / Display Name")}
-                      {field("category", "Category")}
-                    </div>
-                    <datalist id="categories">
-                      {"Artist,Beauty,Business,Coach,Creator,Designer,Education,Fashion,Fitness,Food,Gaming,Health,Music,Photography,Restaurant,Software,Travel,Writer"
-                        .split(",")
-                        .map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                    </datalist>
-                    {field("tagline", "Tagline")}
-                    {field("bio", "Bio / About", "textarea")}
-                    <div className="text-sm text-slate-500">
-                      Public username · @{b.username}
-                    </div>
-                    {pic("favicon", "Favicon")}
-                  </div>
-                </details>
-                <details>
-                  <summary className="flex items-center gap-3">
-                    <span className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-800">
-                      call
-                    </span>
-                    Social &amp; Contact Information
-                  </summary>
-                  <div className="grid gap-4 mt-5">
-                    {field("email", "Public email", "email")}
-                    {field("phone", "Public phone with country code", "tel")}
-                    {field("whatsapp", "WhatsApp with country code", "tel")}
-                    {field("website", "Website")}
-                    {field("address", "Business address", "textarea")}
-                    {field("hours", "Business hours", "textarea")}
-                    {field("maps", "Google Maps link")}
-                  </div>
-                </details>
-                <details>
-                  <summary className="flex items-center gap-3">
-                    <span className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-800">
-                      share
-                    </span>
-                    Social Media Profiles
-                  </summary>
-                  {!b.social.length && (
-                    <p className="py-4">No social profiles yet.</p>
-                  )}
-                  {b.social.map((s, i) => {
-                    function update(v: Partial<typeof s>) {
-                      patch({
-                        social: b.social.map((t) =>
-                          t === s ? { ...t, ...v } : t,
-                        ),
-                      });
-                    }
-                    return (
-                      <div
-                        className="grid gap-2 border-b py-4"
-                        key={s.id}
-                        draggable
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData(
-                            "application/x-profile-index",
-                            String(i),
-                          )
-                        }
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          if (
-                            !e.dataTransfer.types.includes(
-                              "application/x-profile-index",
-                            )
-                          )
-                            return;
-                          const rows = b.social.slice();
-                          rows.splice(
-                            i,
-                            0,
-                            ...rows.splice(
-                              +e.dataTransfer.getData(
-                                "application/x-profile-index",
-                              ),
-                              1,
-                            ),
-                          );
-                          patch({ social: rows });
-                        }}
-                      >
-                        <label className="flex gap-2 items-center">
-                          <span className="material-symbols-outlined">
-                            <SocialIcon
-                              platform={s.platform}
-                              fallback={socialLinkIcon(s)}
-                            />
-                          </span>
-                          {socialLinkLabel(s)}
-                          <input
-                            className="ml-auto"
-                            type="checkbox"
-                            checked={s.is_enabled}
-                            onChange={(e) =>
-                              update({ is_enabled: e.target.checked })
-                            }
-                          />
-                        </label>
-                        {s.platform === "custom" && (
-                          <input
-                            placeholder="Link name"
-                            value={s.label ?? ""}
-                            onChange={(e) => update({ label: e.target.value })}
-                          />
-                        )}
-                        <input
-                          className="border p-2 rounded-lg"
-                          aria-label={socialLinkLabel(s)}
-                          placeholder={
-                            ["website", "custom", "discord"].includes(
-                              s.platform,
-                            )
-                              ? "https://example.com/profile"
-                              : s.platform === "whatsapp"
-                                ? "International phone or URL"
-                                : "Username or profile URL"
-                          }
-                          value={s.url}
-                          onChange={(e) => update({ url: e.target.value })}
-                        />
-                        <div className="flex flex-wrap gap-4">
-                          <button
-                            type="button"
-                            disabled={!i}
-                            onClick={() => {
-                              const rows = b.social.slice();
-                              rows.splice(i - 1, 0, ...rows.splice(i, 1));
-                              patch({ social: rows });
-                            }}
-                          >
-                            Move up
-                          </button>
-                          <button
-                            type="button"
-                            disabled={i === b.social.length - 1}
-                            onClick={() => {
-                              const rows = b.social.slice();
-                              rows.splice(i + 1, 0, ...rows.splice(i, 1));
-                              patch({ social: rows });
-                            }}
-                          >
-                            Move down
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patch({ social: b.social.filter((t) => t !== s) })
-                            }
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
+            {b.social.map((s, i) => {
+              function update(v: Partial<typeof s>) {
+                patch({
+                  social: b.social.map((t) => (t === s ? { ...t, ...v } : t)),
+                });
+              }
+              return (
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-3 gap-y-2 border-b border-slate-100 py-3 last:border-b-0"
+                  key={s.id}
+                  draggable
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData(
+                      "application/x-profile-index",
+                      String(i),
+                    )
+                  }
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (
+                      !e.dataTransfer.types.includes(
+                        "application/x-profile-index",
+                      )
+                    )
+                      return;
+                    const rows = b.social.slice();
+                    rows.splice(
+                      i,
+                      0,
+                      ...rows.splice(
+                        +e.dataTransfer.getData("application/x-profile-index"),
+                        1,
+                      ),
                     );
-                  })}
-                  <button
-                    type="button"
-                    className="text-orange-600 py-3"
-                    onClick={() => {
-                      search("");
-                      document
-                        .querySelector<HTMLDialogElement>("#networks")
-                        ?.showModal();
-                    }}
-                  >
-                    + Add Social Profile
-                  </button>
-                  <dialog
-                    id="networks"
-                    className="m-auto p-6 rounded-2xl backdrop:bg-black/40"
-                  >
+                    patch({ social: rows });
+                  }}
+                >
+                  <label className="col-span-2 flex min-h-8 items-center gap-2 font-bold">
+                    <span className="flex size-8 items-center justify-center rounded-full" style={{ color: SOCIAL_PLATFORMS[s.platform]?.color ?? "#607D8B", backgroundColor: `${SOCIAL_PLATFORMS[s.platform]?.color ?? "#607D8B"}14` }}>
+                      <span className="material-symbols-outlined">
+                      <SocialIcon platform={s.platform} fallback={socialLinkIcon(s)} />
+                      </span>
+                    </span>
+                    {socialLinkLabel(s)}
+                    <input
+                      aria-label={`Show ${socialLinkLabel(s)} on storefront`}
+                      className="ml-auto h-6 w-11 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition before:block before:size-[18px] before:rounded-full before:bg-white before:shadow checked:bg-orange-600 checked:before:translate-x-5"
+                      type="checkbox"
+                      role="switch"
+                      checked={s.is_enabled}
+                      onChange={(e) => update({ is_enabled: e.target.checked })}
+                    />
+                  </label>
+                  {editingSocialId === s.id && s.platform === "custom" && (
+                    <input
+                      aria-label={`${socialLinkLabel(s)} display label`}
+                      className="min-h-11 rounded-xl border border-slate-200 px-3"
+                      placeholder="Link name"
+                      value={s.label ?? ""}
+                      onChange={(e) => update({ label: e.target.value })}
+                    />
+                  )}
+                  {editingSocialId === s.id && <input
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-medium focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
+                    aria-label={socialLinkLabel(s)}
+                    placeholder={
+                      ["website", "custom", "discord"].includes(s.platform)
+                        ? "https://example.com/profile"
+                        : s.platform === "whatsapp"
+                          ? "International phone or URL"
+                          : "Username or profile URL"
+                    }
+                    value={s.url}
+                    onChange={(e) => update({ url: e.target.value })}
+                  />}
+                  <div className="col-span-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
                     <button
                       type="button"
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 font-bold text-orange-700 transition hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-orange-600"
+                      aria-expanded={editingSocialId === s.id}
+                      onClick={() => setEditingSocialId(editingSocialId === s.id ? null : s.id)}
+                    >
+                      <span className="material-symbols-outlined text-base">edit</span>
+                      {editingSocialId === s.id ? "Done" : "Edit"}
+                    </button>
+                    <button
+                      type="button"
+                      className="min-h-9 shrink-0 rounded-lg px-2 hover:bg-slate-50 disabled:opacity-40"
+                      disabled={!i}
+                      onClick={() => {
+                        const rows = b.social.slice();
+                        rows.splice(i - 1, 0, ...rows.splice(i, 1));
+                        patch({ social: rows });
+                      }}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      className="min-h-9 shrink-0 rounded-lg px-2 hover:bg-slate-50 disabled:opacity-40"
+                      disabled={i === b.social.length - 1}
+                      onClick={() => {
+                        const rows = b.social.slice();
+                        rows.splice(i + 1, 0, ...rows.splice(i, 1));
+                        patch({ social: rows });
+                      }}
+                    >
+                      Move down
+                    </button>
+                    <button
+                      type="button"
+                      className="min-h-9 shrink-0 rounded-lg px-2 text-red-600 hover:bg-red-50"
                       onClick={() =>
-                        document
-                          .querySelector<HTMLDialogElement>("#networks")
-                          ?.close()
+                        { setEditingSocialId(editingSocialId === s.id ? null : editingSocialId); patch({ social: b.social.filter((t) => t !== s) }); }
                       }
                     >
-                      Close
+                      Remove
                     </button>
-                    <input
-                      className="border rounded-lg p-2 m-2"
-                      placeholder="Search platforms"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                    />
-                    <div className="grid gap-3 grid-cols-2">
-                      {Object.entries(SOCIAL_PLATFORMS)
-                        .filter(([k, v]) =>
-                          (k + v.label)
-                            .toLowerCase()
-                            .includes(query.toLowerCase()),
-                        )
-                        .map(([platform, v]) => (
-                          <button
-                            type="button"
-                            key={platform}
-                            className="flex items-center gap-2"
-                            onClick={(e) => {
-                              patch({
-                                social: [
-                                  ...b.social,
-                                  {
-                                    id: -Date.now(),
-                                    platform,
-                                    label: null,
-                                    url: "",
-                                    icon: null,
-                                    is_enabled: true,
-                                  },
-                                ],
-                              });
-                              e.currentTarget.closest("dialog")?.close();
-                            }}
-                          >
-                            <span
-                              style={{ color: v.color }}
-                              className="material-symbols-outlined"
-                            >
-                              <SocialIcon
-                                platform={platform}
-                                fallback={v.icon}
-                              />
-                            </span>
-                            {v.label}
-                          </button>
-                        ))}
-                    </div>
-                  </dialog>
-                </details>
-              </>
-            )}
-            {appearance && (
-              <>
-                <details open>
-                  <summary className="flex items-center gap-3">
-                    <span className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-800">
-                      palette
-                    </span>
-                    Brand Appearance
-                  </summary>
-                  <div className="grid gap-4 mt-4">
-                    {field(
-                      "primary",
-                      "Primary color (brand name only)",
-                      "color",
-                    )}
-
-                    {field("secondary","Secondary color","color")}
-                    {(["font", "shape"] as const).map((k) => (
-                      <label key={k}>
-                        {k === "font" ? "Preferred font" : "Logo shape"}{" "}
-                        <select
-                          value={b[k]}
-                          onChange={(e) => patch({ [k]: e.target.value })}
-                        >
-                          {(k === "font"
-                            ? [
-                                "inherit",
-                                "Arial",
-                                "Georgia",
-                                "Verdana",
-                                "monospace",
-                              ]
-                            : ["Circle", "Rounded", "Square"]
-                          ).map((v) => (
-                            <option key={v}>{v}</option>
-                          ))}
-                        </select>
-                      </label>
-                    ))}
                   </div>
-                </details>
-
-                <section className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <h2 className="flex items-center gap-2 text-base font-bold">
-                    <span className="material-symbols-outlined text-orange-700">
-                      visibility
-                    </span>
-                    Public Visibility (Default)
-                  </h2>
-                  <p className="my-4">
-                    Choose which details can appear on your landing pages.
-                  </p>
-                  {keys.map((k) => (
-                    <label
-                      className="flex cursor-pointer items-center justify-between gap-2 border-t border-slate-100 py-2.5 font-medium"
-                      key={k}
-                    >
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-green-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600"
-                        checked={!b.hidden.includes(k)}
-                        onChange={(e) =>
-                          patch({
-                            hidden: e.target.checked
-                              ? b.hidden.filter((x) => x !== k)
-                              : [...b.hidden, k],
-                          })
-                        }
-                      />{" "}
-                      <span className="order-first flex items-center gap-2">
-                        <span className="material-symbols-outlined rounded-full bg-slate-100 p-1 text-base">
-                          {visibilityIcons[k]}
-                        </span>
-                        {elements[k]}
-                      </span>
-                    </label>
-                  ))}
-                </section>
-              </>
-            )}
-            <Link
-              href="/dashboard/pages"
-              className="rounded-xl border border-orange-300 bg-orange-50 p-4 text-center font-bold text-orange-800"
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-orange-300 px-4 font-bold text-orange-700 transition hover:bg-orange-50"
+              onClick={() => {
+                search("");
+                document
+                  .querySelector<HTMLDialogElement>("#networks")
+                  ?.showModal();
+              }}
             >
-              Open page builder ↗
-            </Link>
-          </div>
-        </fieldset>
-        <aside
-          id="preview"
-          className="@min-[740px]:sticky top-0 min-w-0 rounded-2xl border border-slate-200 bg-white p-3"
-        >
-          <div className="flex items-center gap-2 text-base text-slate-900 pb-3">
-            {b.favicon && (
-              <Image
-                unoptimized
-                width={18}
-                height={18}
-                alt="Favicon preview"
-                src={b.favicon}
+              + Add Social Profile
+            </button>
+            <dialog
+              id="networks"
+              className="m-auto p-6 rounded-2xl backdrop:bg-black/40"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .querySelector<HTMLDialogElement>("#networks")
+                    ?.close()
+                }
+              >
+                Close
+              </button>
+              <input
+                className="border rounded-lg p-2 m-2"
+                placeholder="Search platforms"
+                value={query}
+                onChange={(e) => search(e.target.value)}
               />
-            )}
-            <span className="material-symbols-outlined text-orange-700">
-              smartphone
-            </span>
-            <strong>Live Preview – Storefront</strong>
+              <div className="grid gap-3 grid-cols-2">
+                {Object.entries(SOCIAL_PLATFORMS)
+                  .filter(([k, v]) =>
+                    (k + v.label).toLowerCase().includes(query.toLowerCase()),
+                  )
+                  .map(([platform, v]) => (
+                    <button
+                      type="button"
+                      key={platform}
+                      className="flex items-center gap-2"
+                      onClick={(e) => {
+                        const id = -Date.now();
+                        patch({
+                          social: [
+                            ...b.social,
+                            {
+                              id,
+                              platform,
+                              label: null,
+                              url: "",
+                              icon: null,
+                              is_enabled: true,
+                            },
+                          ],
+                        });
+                        setEditingSocialId(id);
+                        e.currentTarget.closest("dialog")?.close();
+                      }}
+                    >
+                      <span
+                        style={{ color: v.color }}
+                        className="material-symbols-outlined"
+                      >
+                        <SocialIcon platform={platform} fallback={v.icon} />
+                      </span>
+                      {v.label}
+                    </button>
+                  ))}
+              </div>
+            </dialog>
+          </section>}
+          {activeSection === "appearance" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">palette</span>Brand Appearance</h2>
+            <div className="mt-5 grid gap-x-5 gap-y-4 @min-[680px]:grid-cols-[1.25fr_0.9fr_1fr]">
+              <label className="grid min-w-0 content-start gap-2 text-sm font-medium text-slate-700">
+                <span>Primary color (brand theme)</span>
+                <span className="flex min-h-11 min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 transition focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-100">
+                  <input
+                    aria-label="Primary color (brand theme)"
+                    type="color"
+                    className="h-8 w-12 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0"
+                    value={b.primary || "#000000"}
+                    onChange={(e) => patch({ primary: e.target.value })}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-wide text-slate-700">
+                    {b.primary || "Theme default"}
+                  </span>
+                  {!b.primary && (
+                    <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Default
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  disabled={!b.primary}
+                  className="min-h-8 justify-self-start rounded-md text-xs font-semibold text-orange-700 underline decoration-orange-200 underline-offset-4 transition hover:text-orange-800 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                  onClick={() => patch({ primary: "" })}
+                >
+                  Use theme color
+                </button>
+              </label>
+              {(["shape", "font"] as const).map((k) => (
+                <label
+                  key={k}
+                  className="grid min-w-0 content-start gap-2 text-sm font-medium text-slate-700"
+                >
+                  <span>{k === "font" ? "Preferred font" : "Logo shape"}</span>
+                  <select
+                    className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-900 transition focus:border-orange-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
+                    value={b[k]}
+                    onChange={(e) => patch({ [k]: e.target.value })}
+                  >
+                    {(k === "font"
+                      ? ["inherit", "Arial", "Georgia", "Verdana", "monospace"]
+                      : ["Circle", "Rounded", "Square"]
+                    ).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </section>}
+          {activeSection === "visibility" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="flex min-h-11 items-center gap-3 text-base font-extrabold"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-orange-100 p-2 text-orange-700">visibility</span>Public Visibility</h2>
+            <p className="mb-3 mt-1 text-sm text-slate-600">Choose what appears on your landing pages.</p>
+            <label className="mb-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-orange-50 p-4">
+              <span>
+                <strong className="block">Products only</strong>
+                <span className="text-sm text-slate-700">Hide the brand header, cover and all brand details at once.</span>
+              </span>
+              <input type="checkbox" role="switch" aria-label="Products only"
+                className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] before:block before:size-[18px] before:rounded-full before:bg-white checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600"
+                checked={!b.enabled || keys.every(key => b.hidden.includes(key))}
+                onChange={event => patch({ enabled: true, hidden: event.target.checked ? [...keys] : [] })}
+              />
+            </label>
+            {keys.map((k) => (
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-slate-100 py-2 font-semibold" key={k}>
+                <span className="flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined rounded-full bg-slate-50 p-1 text-base text-slate-700">{visibilityIcons[k]}</span>{elements[k]}</span>
+                <input type="checkbox" role="switch" aria-label={`Show ${elements[k]} on storefront`} className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-orange-600" checked={b.enabled && !b.hidden.includes(k)} onChange={(e) => patch({ enabled: true, hidden: e.target.checked ? (b.enabled ? b.hidden : keys).filter((x) => x !== k) : [...b.hidden, k] })} />
+              </label>
+            ))}
+          </section>}
           </div>
-          <div
-            className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-y-auto overscroll-contain rounded-[36px] border-[7px] border-slate-900 bg-white shadow-lg"
-            tabIndex={0}
-            aria-label="Storefront preview with sample products"
-          >
+          </div>
+          <p role="status" className="text-sm font-medium text-slate-700 empty:hidden">
+            {busy ? "Saving…" : status}
+          </p>
+          <nav aria-label="Brand sections" className="mt-4 flex justify-between gap-3">
+            <button
+              type="button"
+              disabled={sectionIndex === 0}
+              onClick={() => navigate(sectionIndex - 1)}
+              className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 font-semibold hover:bg-slate-50 disabled:opacity-40"
+            >
+              ← Previous
+            </button>
+            {sectionIndex === brandSections.length - 1 ? (
+              <button
+                type="submit"
+                disabled={!dirty || busy}
+                className="min-h-12 rounded-xl bg-orange-700 px-4 py-3 text-base font-bold text-white shadow-sm hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
+              >
+                {busy ? "Saving…" : "Save Changes"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate(sectionIndex + 1)}
+                className="min-h-11 rounded-xl bg-primary px-5 font-semibold text-white"
+              >
+                Next →
+              </button>
+            )}
+          </nav>
+        </fieldset>
+      <aside
+        id="preview"
+        className="@min-[740px]:sticky top-4 min-w-0 space-y-4"
+      >
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 pb-3 text-base text-slate-900">
+          {b.favicon && (
+            <img width={18} height={18} alt="Favicon preview" src={b.favicon} />
+          )}
+          <span className="material-symbols-outlined text-orange-600">smartphone</span>
+          <strong>Live Preview – Storefront</strong>
+        </div>
+        <div className="mx-auto h-[min(70dvh,620px)] min-h-96 max-w-[340px] overflow-hidden rounded-[36px] border-[7px] border-slate-900 bg-slate-900 shadow-lg">
+          <div className="phone-preview-scroll h-full w-full overflow-y-auto overscroll-contain rounded-[28px] bg-white" tabIndex={0} aria-label="Storefront preview with sample products">
             <TemplateDemo
               id="storefront"
               brand={eligible({
@@ -672,10 +571,12 @@ export default function Editor({
               })}
             />
           </div>
-          <p className="mt-2 text-center text-xs text-slate-600">
-            {!b.enabled && "Brand profile is off. "}Sample products and links
-          </p>
-        </aside>
+        </div>
+        <p className="mt-2 text-center text-xs text-slate-600">
+          {!b.enabled && "Brand profile is off. "}Sample products and links
+        </p>
+        </section>
+      </aside>
       </form>
     </div>
   );

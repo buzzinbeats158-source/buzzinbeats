@@ -73,11 +73,12 @@ export default async function Templates() {
               </div>
               <h2 className="text-lg font-bold">{item.name}</h2>
               <p className="grow text-sm text-slate-600">{item.description}</p>
+              <div className="flex flex-wrap gap-2">
               <button
                 name="template"
                 value={item.id}
                 disabled={current || !selectable(item, pro)}
-                className="rounded-xl border border-primary py-2 font-semibold text-primary enabled:hover:bg-primary/10 disabled:border-slate-200 disabled:bg-slate-50"
+                className="grow rounded-xl border border-primary px-2 py-2 font-semibold text-primary enabled:hover:bg-primary/10 disabled:border-slate-200 disabled:bg-slate-50"
               >
                 {current
                   ? "✓ Default template"
@@ -87,6 +88,16 @@ export default async function Templates() {
                       ? "Pro only"
                       : "Set as default"}
               </button>
+              <Link
+                href={`/templates/${item.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Preview ${item.name} in a new tab`}
+                className="rounded-xl border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-50"
+              >
+                Preview
+              </Link>
+              </div>
             </form>
           );
         })}

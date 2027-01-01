@@ -17,6 +17,9 @@ export default function ImageCropField({
   onApply,
   outputWidth = OUTPUT_WIDTH,
   hoverIcon = "edit",
+  applyButtonClassName,
+  horizontalActions = false,
+  previewStageClassName,
 }: {
   name: string;
   label: string;
@@ -32,6 +35,10 @@ export default function ImageCropField({
   onApply?: (url: string) => void;
   outputWidth?: number;
   hoverIcon?: string;
+  applyButtonClassName?: string;
+  /** Optional shared preview stage for keeping neighboring upload actions aligned. */
+  horizontalActions?: boolean;
+  previewStageClassName?: string;
 }) {
   const [preview, setPreview] = useState<string | null>(existingImageUrl ?? null);
   const [error, setError] = useState("");
@@ -170,15 +177,22 @@ export default function ImageCropField({
       <input ref={pickerInputRef} type="file" accept={onApply ? "image/png,image/jpeg,image/webp" : "image/*"} className="hidden" onChange={handlePick} />
 
       {onApply ? (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {currentPreview && <div className="w-full"><img src={currentPreview} alt={label} className={sizeClassName + " object-cover " + (shape === "circle" ? "rounded-full" : "rounded-lg")} /></div>}
-          <button type="button" className="rounded-lg bg-violet-700 px-2 py-2 font-semibold text-white hover:bg-violet-800" onClick={() => pickerInputRef.current?.click()}>
+        <div className={horizontalActions ? "flex items-center gap-4 text-xs" : "flex flex-wrap items-center gap-1.5 text-xs"}>
+          {previewStageClassName ? (
+            <div className={`${horizontalActions ? "w-2/5 max-w-96 shrink-0" : "w-full"} ${previewStageClassName}`}>
+              {currentPreview && <img src={currentPreview} alt={label} className={sizeClassName + " object-cover " + (shape === "circle" ? "rounded-full" : "rounded-lg")} />}
+            </div>
+          ) : currentPreview ? (
+            <div className="w-full"><img src={currentPreview} alt={label} className={sizeClassName + " object-cover " + (shape === "circle" ? "rounded-full" : "rounded-lg")} /></div>
+          ) : null}
+          <div className={horizontalActions ? "flex min-w-0 flex-wrap items-center gap-2" : "contents"}><button type="button" className={applyButtonClassName ?? "rounded-lg bg-violet-700 px-2 py-2 font-semibold text-white hover:bg-violet-800"} onClick={() => pickerInputRef.current?.click()}>
             {currentPreview ? "Replace image" : "Upload image"}
           </button>
           {currentPreview && <>
             <button type="button" className="rounded-lg border border-slate-300 px-2 py-2 font-semibold hover:bg-slate-50" onClick={() => openEditor(original.current || currentPreview)}>Edit</button>
             <button type="button" className="rounded-lg border border-red-200 px-2 py-2 text-red-700" onClick={() => { original.current = ""; onApply(""); }}>Remove</button>
           </>}
+          </div>
         </div>
       ) : (
       <button

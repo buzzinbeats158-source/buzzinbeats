@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import PublicLandingPageFooter, { CommissionNotice } from "./PublicLandingPageFooter";
 import type { Design, Block } from "@/lib/builder";
-import { type Brand } from "@/lib/brand";
+import { keys, type Brand } from "@/lib/brand";
 import { templatePreferences, type Template } from "@/lib/templates";
 import {
   socialLinkLabel,
@@ -32,6 +32,7 @@ export interface TemplateData {
   extra?: (block: Block) => Node;
 }
 function Header({ d, brand: b }: TemplateData) {
+  if (b && keys.every(key => b.hidden.includes(key))) return <header className="py-4 text-center"><h1>{d.title}</h1>{d.description && <p>{d.description}</p>}</header>;
   const p = d.brand ?? {};
   const name = p.name !== false && b?.name;
   const logo =
@@ -55,7 +56,7 @@ function Header({ d, brand: b }: TemplateData) {
       </nav>
     ) : null;
   return (
-    <header>
+    <div className="pt-heading"><header>
       <div className="pt-cover">
         {p.cover !== false && b?.cover && (
           <img src={b.cover} alt="" fetchPriority="high" />
@@ -65,15 +66,15 @@ function Header({ d, brand: b }: TemplateData) {
         {logo && <img className="pt-avatar" src={logo} alt={name || d.title} />}
         <div className="pt-copy">
           {p.category !== false && b?.category && <small>{b.category}</small>}
-          <h1>{name || d.title}</h1>
-          {name && name !== d.title && <strong>{d.title}</strong>}
+          {name && name !== d.title && <strong>{name}</strong>}
           {p.tagline !== false && b?.tagline && <p>{b.tagline}</p>}
-          {p.bio !== false && b?.bio && <p>{b.bio}</p>}
-          {d.description && (p.bio === false || d.description !== b?.bio) && <p>{d.description}</p>}
+          {p.bio !== false && b?.bio && d.description !== b.bio && <p>{b.bio}</p>}
         </div>
         {networks && <div className="pt-actions">{networks}</div>}
       </div>
     </header>
+      <div className="pt-page-heading"><h1>{d.title}</h1>{d.description && <p>{d.description}</p>}</div>
+    </div>
   );
 }
 function Description({ text }: { text: string | null }) {

@@ -170,7 +170,7 @@ export function readBrand(u: Owner, links: Link[]): Brand {
 }
 export function eligible(b: Brand): Brand {
   const result: Brand = { enabled: b.enabled, hidden: b.hidden, social: [] };
-  if (!b.enabled) return result;
+  if (!b.enabled || keys.every(key => b.hidden.includes(key))) return result;
   for (const k of [
     ...keys,
     "email",

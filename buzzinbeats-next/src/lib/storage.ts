@@ -6,7 +6,7 @@
  */
 export function publicStorageUrl(path: string | null | undefined) {
   if (!path) return null;
-  if (/^(https?:\/\/|blob:|data:)/i.test(path)) return path;
+  if (/^(https?:\/\/|blob:|data:|\/api\/local-brand-assets\/)/i.test(path)) return path;
   const base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
   return `${base}/${path}`;
 }
