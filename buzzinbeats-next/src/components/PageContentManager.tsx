@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffectEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import AffiliateDisclosure from "./AffiliateDisclosure";
 import PreviewViewport from "./PreviewViewport";
 import LinkPaste from "./LinkPaste";
@@ -1232,6 +1233,9 @@ export default function PageContentManager({
               {templateOptions.filter(x=>x.enabled || x.id===design.template).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
             </select>}
           </> : <>
+            <Link href="/dashboard" aria-label="BuzzinBeats dashboard" title="Back to Dashboard" className="flex shrink-0 items-center rounded-md p-1 hover:bg-slate-100">
+              <Image src="/images/logo.png" alt="BuzzinBeats" width={28} height={28} className="size-7 object-contain" />
+            </Link>
             <button onClick={exit} aria-label="Back to Dashboard"><QuickIcon name="arrow_back" /><span className="qe-desktop">Dashboard</span></button>
             <input aria-label="Page title" maxLength={50} value={design.title} onChange={event => change({ title: event.target.value })} />
             <span className="qe-draft qe-status">{live ? "Published" : "Draft"}</span>

@@ -161,14 +161,14 @@ export default function ProductForm({
       <div>
         <div className="mb-1 flex items-center justify-between">
           <label className="block text-sm font-medium text-slate-700">Product Title</label>
-          <span className="text-[10px] text-slate-400">{title.length}/50</span>
+          <span className="text-[10px] text-slate-400">{title.length}/100</span>
         </div>
         <input
           name="title"
           aria-label="Product title"
           value={title}
-          onChange={(e) => setTitle(e.target.value.slice(0, 50))}
-          maxLength={50}
+          onChange={(e) => setTitle(e.target.value.slice(0, 100))}
+          maxLength={100}
           required
           placeholder="e.g. Limited Edition Vinyl"
           className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"

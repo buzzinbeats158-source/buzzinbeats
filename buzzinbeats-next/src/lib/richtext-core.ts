@@ -63,3 +63,14 @@ export function normalizeDescriptionToHtml(raw: string | null | undefined): stri
   const html = LOOKS_LIKE_HTML.test(raw) ? raw : legacyPlainTextToHtml(raw);
   return sanitizeDescriptionHtml(html);
 }
+
+/** Preserve default bullets in isolated page-preview iframes where list-marker CSS may lag. */
+export function addVisibleDefaultBullets(html: string): string {
+  return html.replace(/<ul\b([^>]*)>([\s\S]*?)<\/ul>/gi, (_list, attributes: string, contents: string) => {
+    const items = contents.replace(/<li\b([^>]*)>/gi, (item, itemAttributes: string) => {
+      if (/\bdata-marker\s*=/.test(itemAttributes)) return item;
+      return `<li${itemAttributes} style="list-style:none;padding-left:1em;text-indent:-1em">• `;
+    });
+    return `<ul${attributes} style="list-style:none;padding-left:1.25em">${items}</ul>`;
+  });
+}

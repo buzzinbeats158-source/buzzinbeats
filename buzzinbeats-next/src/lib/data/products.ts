@@ -84,8 +84,9 @@ export async function createProductAction(formData: FormData) {
   links.forEach(listingUrl);
 
   const sourceId = Number(formData.get("source_id"));
-  if (!title || links.length === 0 || (!sourceId && !imageFile?.size)) {
-    throw new Error("Title, at least one store link, and image are required");
+  if (!title || title.length > 100) throw new Error("Product title must be 100 characters or fewer.");
+  if (links.length === 0 || (!sourceId && !imageFile?.size)) {
+    throw new Error("At least one store link and image are required");
   }
 
   const supabase = await createClient();
@@ -168,7 +169,8 @@ export async function updateProductAction(formData: FormData) {
   links.forEach(listingUrl);
   const imageFile = formData.get("image") as File | null;
 
-  if (!title || links.length === 0) throw new Error("Title and at least one store link are required");
+  if (!title || title.length > 100) throw new Error("Product title must be 100 characters or fewer.");
+  if (links.length === 0) throw new Error("At least one store link is required");
 
   const supabase = await createClient();
   const { data: current, error: readError } = await supabase.from("products")

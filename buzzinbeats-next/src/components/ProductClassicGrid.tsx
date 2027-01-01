@@ -1,7 +1,7 @@
 import MarketplaceTabs from "./MarketplaceTabs";
 import { parseStringArray, storeConfigFor } from "@/lib/public-page/store-configs";
 import { publicStorageUrl } from "@/lib/storage";
-import { normalizeDescriptionToHtml } from "@/lib/richtext-core";
+import { addVisibleDefaultBullets, normalizeDescriptionToHtml } from "@/lib/richtext-core";
 
 type Product = {
   id: number;
@@ -43,7 +43,7 @@ export default function ProductClassicGrid({
           const links = parseStringArray(product.link);
           const imageUrl = publicStorageUrl(product.image_path);
           const price = product.starting_price !== null ? Number(product.starting_price) : null;
-          const descriptionHtml = normalizeDescriptionToHtml(product.description);
+          const descriptionHtml = addVisibleDefaultBullets(normalizeDescriptionToHtml(product.description));
 
           const buttons = links.map((url, i) => {
             if (!url) return null;
@@ -89,7 +89,7 @@ export default function ProductClassicGrid({
                 <h3 className="mb-2 text-xl font-bold text-slate-900">{product.title}</h3>
                 {descriptionHtml && (
                   <div
-                    className="showcase-description rt-content mb-4 line-clamp-3 flex-grow text-sm leading-snug text-slate-500"
+                    className="showcase-description rt-content mb-4 flex-grow text-sm leading-snug text-slate-500"
                     dangerouslySetInnerHTML={{ __html: descriptionHtml }}
                   />
                 )}

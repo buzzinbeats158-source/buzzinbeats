@@ -9,7 +9,7 @@ import {
 } from "@/lib/public-page/social-platforms";
 import { parseStringArray } from "@/lib/public-page/store-configs";
 import { publicStorageUrl } from "@/lib/storage";
-import { normalizeDescriptionToHtml } from "@/lib/richtext-core";
+import { addVisibleDefaultBullets, normalizeDescriptionToHtml } from "@/lib/richtext-core";
 import type ProductClassicGrid from "./ProductClassicGrid";
 import type RedirectLinkSection from "./RedirectLinkSection";
 import SocialIcon from "./SocialIcon";
@@ -80,7 +80,7 @@ function Description({ text }: { text: string | null }) {
   return text ? (
     <div
       className="pt-details"
-      dangerouslySetInnerHTML={{ __html: normalizeDescriptionToHtml(text) }}
+      dangerouslySetInnerHTML={{ __html: addVisibleDefaultBullets(normalizeDescriptionToHtml(text)) }}
     />
   ) : null;
 }
