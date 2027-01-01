@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import GoogleAuth from "@/components/GoogleAuth";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -69,7 +70,8 @@ export default function RegisterPage() {
         body: JSON.stringify({ email: email.trim(), otp }),
       });
       if (!response.ok) throw new Error((await response.json()).message);
-      router.replace("/dashboard");
+      const next = new URL(window.location.href).searchParams.get("next");
+      router.replace(safeReturnTo(next) ?? "/dashboard");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification failed. Try again.");

@@ -107,6 +107,7 @@ export default function DashboardSidebar({
           ["/profile/subscription", "credit_card", "Subscription & Billing"],
           ["/profile/security", "shield", "Security"],
           ["/support", "help", "Support"],
+          ["/landing", "public", "View Website"],
         ]
           .filter(([href]) => visible(flags, href))
           .map(([href, icon, label]) => (
