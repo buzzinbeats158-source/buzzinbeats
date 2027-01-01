@@ -34,6 +34,8 @@ export async function createProfile(user: User, name: string, phone: string, pho
       console.error("Registration profile insert failed", insertError.code);
       return NextResponse.json({ message: "Could not save your profile. Please retry or contact support." }, { status: 503 });
     }
+    const {error}=await admin.rpc("ensure_default_brand",{owner_id:existing.id});
+    if(error)return NextResponse.json({message:"Could not finish account setup. Retry registration."},{status:503});
   }
   return NextResponse.json({ status: "ok" });
 }

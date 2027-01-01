@@ -296,7 +296,7 @@ export default function DashboardTable({ items, counts, filter, sort, page, size
                         <h2 className="font-bold">Connected pages</h2>
                         {item.kind === "direct" && firstPage?.url && <p className="break-all">Permanent address · <a href={firstPage.url} className={action}>{firstPage.url}</a></p>}
                         {item.preferredAddress && <p className="break-all">Preferred branded address · <a href={item.preferredAddress} className={action}>{item.preferredAddress}</a></p>}
-                        {flags.branding && <Link href="/dashboard/brands-domains" className={action}>Manage domains</Link>}
+                        {flags.branding && <Link href="/dashboard/domains" className={action}>Manage domains</Link>}
                         {flags.pages && flags.branding && <AssignSelection items={item.pages.map((ref) => ({ id: ref.id, title: ref.title }))}
                           brands={brands} domains={domains} />}
                         {!item.pages.length && <p>No connected pages.</p>}

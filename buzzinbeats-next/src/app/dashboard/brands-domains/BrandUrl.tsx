@@ -15,6 +15,7 @@ import {
 } from "./actions";
 
 type Props = {
+  recovery?: string;
   initial?: string;
   renew?: string;
   now: number;
@@ -43,6 +44,7 @@ const button =
 const field =
   "mt-2 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 font-medium outline-orange-600";
 export default function BrandUrl({
+  recovery,
   initial,
   renew,
   prices: purchaseTerms,
@@ -63,9 +65,9 @@ export default function BrandUrl({
   const renewal = renew || "";
   const renewalRequest = useRef<{ key: string; token: string } | null>(null);
   const [years, setYears] = useState(
-    (renew ? renewalPrices : prices).findIndex(Boolean) + 1,
+    orders.find(o=>recovery&&o.label===recovery&&!o.refunded&&o.activationPending)?.years ?? (renew ? renewalPrices : prices).findIndex(Boolean) + 1,
   );
-  const [label, setLabel] = useState("");
+  const [label, setLabel] = useState(recovery || "");
   const [brandName, setBrandName] = useState("");
   const [brandId, setBrandId] = useState(initial || "later");
   const [makePrimary, setPrimary] = useState(false);
@@ -237,7 +239,11 @@ export default function BrandUrl({
             e.preventDefault();
             if (activated) {
               e.currentTarget.closest("dialog")?.close();
-              router.push("/dashboard/brands-domains?tab=domains");
+              const draft = new URLSearchParams(location.search).get("draft");
+              router.push(
+                "/dashboard/domains" +
+                  (draft ? "?draft=" + encodeURIComponent(draft) : ""),
+              );
               router.refresh();
             } else if (verified || matchingOrder?.paid)
               void run(() => activate(pendingId || matchingOrder!.order_id));

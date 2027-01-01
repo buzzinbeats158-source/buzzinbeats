@@ -97,7 +97,7 @@ function manage(label: string) {
   return (
     <a
       className="inline-flex min-h-10 items-center text-xs font-semibold text-orange-800 underline"
-      href="/dashboard/brands-domains"
+      href="/dashboard/brands"
       target="_blank"
       rel="noopener"
     >

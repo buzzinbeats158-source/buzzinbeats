@@ -43,9 +43,10 @@ async function saveAssignment(id: number, _: string, form: FormData) {
     const user = await getBrandOwner();
     const choice = String(form.get("brandDomain") || "");
     const brandId = String(form.get("brand") || "");
+    if(!brandId)return "Choose an active brand.";
     if(choice==="keep"){
       await createAdminClient().rpc("manage_identity",{owner_id:user.id,operation:"assign",ids:[id],destination:brandId||null}).throwOnError();
-      revalidatePath("/dashboard/pages","layout");
+      revalidatePath("/dashboard","layout");
       return "Brand saved. Address retained.";
     }
     const domain = await validatedBrandDomain(user.id, brandId, choice);
@@ -59,7 +60,7 @@ async function saveAssignment(id: number, _: string, form: FormData) {
       return error.message + ". Enter a different branded path or choose another domain.";
     if (error) return "Could not save. Check that the brand and domain are available.";
     revalidatePath("/dashboard/pages/" + id);
-    revalidatePath("/dashboard/pages");
+    revalidatePath("/dashboard","layout");
     return "Assignment saved.";
   } catch {
     return "Could not save. Check that the brand and domain are available.";

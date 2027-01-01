@@ -1,10 +1,13 @@
-import Domains from "../branding/Domains";
-import { getCurrentUser } from "@/lib/data/current-user";
-import { requireFeature } from "@/lib/data/features";
+import { redirect } from "next/navigation";
 
-export default async function DomainsPage({ searchParams }: { searchParams: Promise<{ domain?: string }> }) {
-  await requireFeature("branding");
-  const user = await getCurrentUser();
-  if (!user) throw Error("Sign in required");
-  return <Domains uid={user.id} message={(await searchParams).domain} />;
+export default async function LegacyDomainsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined) query.append(key, item);
+    }
+  }
+  redirect("/dashboard/domains" + (query.size ? "?" + query.toString() : ""));
 }

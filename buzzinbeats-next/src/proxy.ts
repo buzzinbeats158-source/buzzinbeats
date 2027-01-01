@@ -1,5 +1,7 @@
 import { linksProductsPath } from "@/lib/links-products";
 import { staging, stagingSubdomains } from "@/lib/staging";
+import { brandedSubdomainsEnabled } from "@/lib/data/brand-profiles";
+import { resolveCustomDomain } from "@/lib/data/custom-domain";
 import {creatorRoute, stagingSubdomainRoute} from "@/lib/premium/routing"
 import { routeFeature, visible } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
@@ -12,7 +14,12 @@ export async function proxy(request: NextRequest) {
     const path = request.nextUrl.pathname;
     if (path.startsWith("/_next/static/") || path === "/_next/image") return NextResponse.next();
     const unavailable = () => new NextResponse("Page not found", { status: 404 });
-    if (path !== "/" || !["GET", "HEAD"].includes(request.method)) return unavailable();
+    if (!["GET", "HEAD"].includes(request.method)) return unavailable();
+    // Legacy slots own only the root. Keep their current destination ahead of
+    // wildcard routing where an older purchase overlaps a branded address.
+    if (brandedSubdomainsEnabled() && (path !== "/" || !await resolveCustomDomain(hostname)))
+      return (await creatorRoute(request)) ?? unavailable();
+    if (path !== "/") return unavailable();
     const label = hostname.slice(0, -".15bzz.com".length);
     if (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) && !["www", "api", "admin"].includes(label)) {
       const url = request.nextUrl.clone();
@@ -39,7 +46,7 @@ export async function proxy(request: NextRequest) {
   const result = await creatorRoute(request);
   if (result) return result;
   if (path.startsWith("/api/creator-view/")) return new NextResponse(null, { status: 404 });
-  const feature = path === "/api/pages" && request.method === "PATCH" ? "pages" : routeFeature(path);
+  const feature = path === "/api/pages/creation-draft" ? "create" : path === "/api/pages" && request.method === "PATCH" ? "pages" : routeFeature(path);
   if (feature ? !(await customerFeatures())[feature] :
     (path === linksProductsPath || path.startsWith(linksProductsPath + "/")) && !visible(await customerFeatures(), path)) {
     if (path.startsWith("/api/") || request.method !== "GET") {

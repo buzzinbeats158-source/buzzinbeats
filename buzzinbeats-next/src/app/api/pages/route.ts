@@ -1,5 +1,7 @@
+import { publishingInventory } from "@/lib/data/domain-inventory";
 import { stagingSubdomains } from "@/lib/staging";
 import {
+  ensureDefaultBrand,
   brandProfiles,
   brandDomainOptions,
   validatedBrandDomain,
@@ -18,19 +20,10 @@ export async function GET(request: Request) {
     const flags = await customerFeatures();
     if (user.is_blocked || !flags.branding)
       return Response.json({ brands: [], domains: [] });
-    const [profiles, domains, { data: preference }] = await Promise.all([
-      brandProfiles(user.id),
-      brandDomainOptions(user.id),
-      createAdminClient()
-        .from("creation_brand_preferences")
-        .select("brand_id")
-        .eq("user_id", user.id)
-        .maybeSingle()
-        .throwOnError(),
-    ]);
+    await ensureDefaultBrand(user.id);
+    const { profiles, domains } = await publishingInventory(user.id);
     return Response.json(
       {
-        savedBrand: preference ? preference.brand_id || "" : null,
         defaultBrand: profiles.find((p) => p.isDefault)?.id,
         brands: profiles.map(({ id, brand }) => ({
           id,
@@ -94,6 +87,8 @@ export async function POST(request: Request) {
     const host = String(form.get("domain") || "");
     if (host && (form.has("brand") || form.has("brandDomain")))
       throw Error("Choose a single public domain.");
+    if (host && host !== "standard" && form.get("mode") !== "store")
+      throw Error("Select an address belonging to your brand.");
     if (host && host !== "standard") {
       const { account, activeHosts } = await import("@/lib/premium/service");
       if (
@@ -104,7 +99,7 @@ export async function POST(request: Request) {
         throw Error("Choose an active domain.");
     }
     const page = await createPageAction(form);
-    if (host)
+    if (host && form.get("mode") === "store")
       await createAdminClient()
         .from("page_domain_choices")
         .insert({ page_id: page.id, host });
@@ -147,7 +142,8 @@ export async function PATCH(request: Request) {
     ids.some((id) => !Number.isSafeInteger(id) || id < 1) ||
     new Set(ids).size !== ids.length ||
     typeof brand !== "string" ||
-    (brand && !/^[0-9a-f-]{36}$/.test(brand)) ||
+    !brand ||
+    !/^[0-9a-f-]{36}$/.test(brand) ||
     (domain !== null && typeof domain !== "string")
   )
     return Response.json({ error: "Invalid assignment." }, { status: 422 });

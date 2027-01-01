@@ -442,7 +442,7 @@ export default function PageContentManager({
       }
       if (await save(design)) {
         router.push(
-          "/dashboard/brands-domains?back=" + encodeURIComponent(location.pathname),
+          "/dashboard/brands?back=" + encodeURIComponent(location.pathname),
         );
       }
     }
@@ -1570,7 +1570,7 @@ export default function PageContentManager({
                     {!brandActions(brand).length && <p className="text-xs text-slate-500">No contact methods are configured yet.</p>}
                   </fieldset>
                 </details>}
-                <a href="/dashboard/brands-domains" target="_blank" rel="noopener">Manage Branding ↗</a>
+                <a href="/dashboard/brands" target="_blank" rel="noopener">Manage Branding ↗</a>
                 {design.blocks.some(b => b.kind > 2) && <p>Custom sections are preserved. Open Advanced Editor to edit them.</p>}
                 {["Affiliate Products","External Links","Digital Products"].map((label,kind) =>
                   [flags.products,flags.redirects,flags.digital][kind] &&

@@ -62,6 +62,7 @@ export type Brand = Partial<
   hidden: Key[];
   enabled: boolean;
   revision?: string;
+  configured?: boolean;
   legacy?: {
     name: string;
     business_title: string | null;

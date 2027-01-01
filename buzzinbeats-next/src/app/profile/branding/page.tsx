@@ -9,5 +9,9 @@ export default async function LegacyBrandingPage({ searchParams }: {
       if (item !== undefined) query.append(key, item);
     }
   }
-  redirect("/dashboard/brands-domains" + (query.size ? "?" + query.toString() : ""));
+  const brand=query.get("brand");
+  if(query.get("tab")==="branding")query.set("tab","profile");
+  const target=brand&&/^[0-9a-f-]{36}$/i.test(brand)?"/dashboard/brands/"+brand:
+    query.get("tab")==="domains"?"/dashboard/domains":"/dashboard/brands";
+  redirect(target + (query.size ? "?" + query.toString() : ""));
 }

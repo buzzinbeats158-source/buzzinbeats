@@ -35,7 +35,7 @@ export async function purchase(uid: number): Promise<{
     created_at: string;
     activated_at: string | null;
   }[];
-  names: { name: string; expires_at: string; brand_id: string | null; is_primary: boolean; disconnected_at: string | null }[];
+  names: { management_id: string; page_id:number|null; name: string; expires_at: string; brand_id: string | null; is_primary: boolean; disconnected_at: string | null }[];
 }> {
   const db = createAdminClient();
   const [orders, names] = await Promise.all([
@@ -46,7 +46,7 @@ export async function purchase(uid: number): Promise<{
       .order("created_at", { ascending: false }),
     db
       .from("brand_urls")
-      .select("name,expires_at,brand_id,is_primary,disconnected_at")
+      .select("management_id,page_id,name,expires_at,brand_id,is_primary,disconnected_at")
       .eq("user_id", uid)
       .order("expires_at"),
   ]);
@@ -83,6 +83,19 @@ export async function settle(payment: {
     .update(refunded ? { payment_id: payment.id, refunded_at: new Date().toISOString() } : { payment_id: payment.id })
     .eq("order_id", payment.order_id).eq("paise", Number(payment.amount)).is("payment_id", null);
   if (error && error.code !== "PGRST205") throw error;
+  if (!refunded && !error) {
+    // Settle first. Failure to activate must never roll back a verified credit.
+    const {data:order}=await db.from("brand_orders").select("user_id,activation")
+      .eq("order_id",payment.order_id).eq("payment_id",payment.id)
+      .eq("paise",Number(payment.amount)).is("refunded_at",null).is("activated_at",null)
+      .maybeSingle().throwOnError();
+    if(order?.activation?.manual===false){
+      const {error:activationError}=await db.rpc("complete_brand_order",{
+        owner_id:order.user_id,purchase_id:payment.order_id
+      });
+      if(activationError)console.warn("Paid domain awaiting activation",activationError.code);
+    }
+  }
   if (refunded && !error) {
     await db.from("brand_orders").update({ refunded_at: new Date().toISOString() })
       .eq("order_id", payment.order_id).eq("paise", Number(payment.amount))

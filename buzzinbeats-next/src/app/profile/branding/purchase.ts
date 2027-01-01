@@ -1,13 +1,13 @@
 "use server"
+import {getBrandOwner} from "@/lib/data/brand-profiles"
 import {annualPrice} from "@/components/DomainPrice"
 import {createAdminClient} from "@/lib/supabase/admin"
-import {getCurrentUser} from "@/lib/data/current-user"
 import {getActiveRazorpayKeyId} from "@/lib/payment-gateway"
 import {razorpayClient} from "@/lib/razorpay"
 import {settleDomains} from "@/lib/domain-payment"
 
 export async function start(input:string,quote:number){
- const user=await getCurrentUser()
+ const user=await getBrandOwner()
  const key=await getActiveRazorpayKeyId()
  if(!key || !user) return "Checkout unavailable."
  if(typeof input!=="string" || input.length>1500) return "Invalid input."
@@ -18,7 +18,8 @@ export async function start(input:string,quote:number){
  const hosts=names.map(name=>name+".15bzz.com")
  const db=createAdminClient()
  const table="custom_domain_purchases"
- await db.from(table).delete().in("hostname",hosts).lt("expires_at",new Date().toISOString()).throwOnError()
+ // Keep expired purchases and gateway-bound orders for reconciliation.
+ await db.from(table).delete().in("hostname",hosts).eq("payment_status","pending").is("verified_at",null).is("capture_id",null).not("checkout_id","like","order_%").lt("expires_at",new Date().toISOString()).throwOnError()
  const amount=price*100*hosts.length
  const receipt=crypto.randomUUID()
  const {error}=await db.from(table).insert(hosts.map(hostname=>({
@@ -34,7 +35,7 @@ export async function start(input:string,quote:number){
 }
 
 export async function confirmPayment(order:string,id:string){
- const user=await getCurrentUser()
+ const user=await getBrandOwner()
  if(!user || !/^pay_[a-zA-Z0-9]+$/.test(id)) return false
  const payment=await (await razorpayClient()).payments.fetch(id)
  return payment.order_id===order && settleDomains(payment,user.id)

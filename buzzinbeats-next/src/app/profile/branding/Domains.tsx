@@ -1,44 +1,161 @@
-import DomainCheckout from "./DomainCheckout"
-import {annualPrice} from "@/components/DomainPrice"
-import {createAdminClient} from "@/lib/supabase/admin"
-import {getCurrentUser} from "@/lib/data/current-user"
-import {redirect} from "next/navigation"
+import DomainCheckout from "./DomainCheckout";
+import { annualPrice } from "@/components/DomainPrice";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getBrandOwner } from "@/lib/data/brand-profiles";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { DomainForm } from "@/app/dashboard/brands-domains/Controls";
+import type { domainInventory } from "@/lib/data/domain-inventory";
 
-const path="/profile/domains"
-async function activate(form:FormData){
- "use server"
- const user=await getCurrentUser()
- if(!user) throw Error("Sign in required")
- const db=createAdminClient()
-
- if(form.has("slot")){
- const page=Number(form.get("page"))
- if(page){
- const {data}=await db.from("pages").select("id").eq("user_id",user.id).eq("id",page).is("deleted_at",null).maybeSingle()
- if(!data) redirect(path+"?domain=error")
- }
- const {data}=await db.from("custom_domain_purchases").update({page_id:page||null}).eq("user_id",user.id).eq("id",Number(form.get("slot"))).eq("payment_status","paid").not("verified_at","is",null).gt("expires_at",new Date().toISOString()).select("id").single()
- if(!data) redirect(path+"?domain=error")
- }
- redirect(path+"?domain=saved")
+type Slot = Awaited<ReturnType<typeof domainInventory>>["slots"][number];
+async function activate(form: FormData) {
+  "use server";
+  const user = await getBrandOwner();
+  const id = Number(form.get("slot"));
+  const draft = String(form.get("draft") || "");
+  const { error } = await createAdminClient().rpc("change_slot_homepage", {
+    owner_id: user.id,
+    slot_id: id,
+    expected_home: form.get("previous") || null,
+    destination: form.get("page") || null,
+    confirmed: form.has("confirm"),
+  });
+  revalidatePath("/dashboard", "layout");
+  redirect(
+    "/dashboard/domains/purchase_" +
+      id +
+      "?tab=pages&domain=" +
+      (error ? "error" : "saved") +
+      (draft ? "&draft=" + encodeURIComponent(draft) : ""),
+  );
 }
 
-export default async function Domains({uid,message}:{uid:number,message?:string}){
- const db=createAdminClient()
- const [price,slots,pages]=await Promise.all([annualPrice(),db.from("custom_domain_purchases").select("id,hostname,page_id,expires_at").eq("user_id",uid).eq("payment_status","paid").not("verified_at","is",null).gt("expires_at",new Date().toISOString()),db.from("pages").select("id,title,is_published").eq("user_id",uid).is("deleted_at",null)])
- const button="rounded-lg bg-violet-700 px-4 py-2 font-semibold text-white"
- return <section className="mb-5 space-y-4 rounded-2xl border bg-white p-5 text-sm">
- <h2 className="text-lg font-bold">Custom domains · ₹{price} per domain / year</h2>
- <p>Available on every plan. Choose up to 20 names per order, separated by commas. Each gets a .15bzz.com address.</p>
- {message==="saved"?<p role="status">Saved successfully.</p>:message==="taken"?<p role="alert">A name is taken or repeated. Choose unique names.</p>:message==="error"?<p role="alert">Check the current price and names. Use letters, numbers and internal hyphens. Try again.</p>:null}
- {slots.error||pages.error?<p>Domain setup is unavailable.</p>:<>
- <DomainCheckout price={price}/>
- <a className="block text-violet-700 underline" href="/dashboard/pages">Build or publish in My Pages</a>
- {slots.data.map(slot=><form key={slot.id} action={activate} className="flex flex-wrap items-center gap-3 border-t pt-3">
- <input type="hidden" name="slot" value={slot.id}/>
- <div className="mr-auto"><a href={"https://"+slot.hostname} className="font-semibold">{slot.hostname}</a><p>Expires {slot.expires_at.slice(0,10)}</p></div>
- <select aria-label={slot.hostname} className="rounded-lg border p-2" name="page" defaultValue={slot.page_id??""}><option value="">Unassigned</option>{pages.data.map(page=><option key={page.id} value={page.id}>{page.title}{page.is_published?"":" (draft)"}</option>)}</select>
- <button className={button}>Save page</button></form>)}
- </>}
- </section>
+export default async function Domains({
+  uid,
+  message,
+  slot,
+  panel,
+  brands = [],
+  draft,
+  selected,
+}: {
+  uid: number;
+  message?: string;
+  slot?: Slot;
+  panel?: string;
+  brands?: { id: string; name: string }[];
+  draft?: string;
+  selected?: string;
+}) {
+  if (!slot) {
+    const price = await annualPrice();
+    return (
+      <section className="space-y-3 pt-4">
+        <p>
+          One homepage per address · ₹{price} per year. Enter up to 20 names
+          separated by commas.
+        </p>
+        {message === "saved" && <p role="status">Payment verified.</p>}
+        <DomainCheckout price={price} />
+      </section>
+    );
+  }
+  const { data: pages } = await createAdminClient()
+    .from("pages")
+    .select("id,title,is_published,brand_id,workspace")
+    .eq("user_id", uid)
+    .is("deleted_at", null)
+    .throwOnError();
+  const home = pages.find((p) => p.id === slot.page_id);
+  const active =
+    slot.payment_status === "paid" &&
+    slot.verified_at &&
+    Date.parse(slot.expires_at) > new Date().getTime();
+  const button = "rounded-lg bg-primary px-4 py-2 font-semibold";
+  return (
+    <section className="space-y-4">
+      <p>
+        Homepage ·{" "}
+        {home?.title || (slot.page_id ? "Unavailable page" : "Unassigned")}{" "}
+        {home && !home.is_published && " (draft)"}
+      </p>
+      {panel === "Renewal" ? (
+        <p>
+          {slot.currency} {Number(slot.amount_minor) / 100} ·{" "}
+          {slot.payment_status} · Valid until {slot.expires_at.slice(0, 10)}
+        </p>
+      ) : panel === "Overview" ? (
+        <DomainForm hostname={"slot:" + slot.id}>
+          <input type="hidden" name="source" value={slot.brand_id || ""} />
+          <input type="hidden" name="expectedHome" value={slot.page_id || ""} />
+          <select
+            name="targetBrand"
+            aria-label="Target brand"
+            defaultValue={selected || ""}
+          >
+            <option value="">Select brand</option>
+            {brands
+              .filter((b) => b.id !== slot.brand_id)
+              .map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+          </select>
+          <label>
+            <input type="checkbox" name="reviewed" required /> Keep the existing
+            homepage. Clear it first if it belongs to another brand.
+          </label>
+          <button className={button} name="operation" value="transfer">
+            Connect Brand
+          </button>
+          {slot.brand_id && (
+            <button name="operation" value="unassign">
+              Unassign Domain
+            </button>
+          )}
+        </DomainForm>
+      ) : active ? (
+        <form action={activate} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="slot" value={slot.id} />
+          <input type="hidden" name="previous" value={slot.page_id || ""} />
+          <input type="hidden" name="draft" value={draft || ""} />
+          <select
+            aria-label={slot.hostname}
+            name="page"
+            defaultValue={slot.page_id ?? ""}
+          >
+            <option value="">Unassigned</option>
+            {pages
+              .filter(
+                (p) =>
+                  !slot.brand_id ||
+                  p.brand_id === slot.brand_id ||
+                  p.id === slot.page_id,
+              )
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                  {p.is_published ? "" : " (draft)"}
+                </option>
+              ))}
+          </select>
+          <label>
+            <input type="checkbox" name="confirm" required /> Confirm changing
+            the destination of {slot.hostname}
+          </label>
+          <button className={button}>Save homepage</button>
+          {message && (
+            <p role="status">
+              {message === "saved"
+                ? "Saved successfully."
+                : "Review the homepage and try again."}
+            </p>
+          )}
+        </form>
+      ) : (
+        <p>Homepage changes require an active, verified purchase.</p>
+      )}
+    </section>
+  );
 }

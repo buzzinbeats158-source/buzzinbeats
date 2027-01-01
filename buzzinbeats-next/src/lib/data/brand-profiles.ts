@@ -7,6 +7,11 @@ import { requireFeature } from "@/lib/data/features";
 import { publicStorageUrl } from "@/lib/storage";
 import type { Brand } from "@/lib/brand";
 
+export async function ensureDefaultBrand(userId:number){
+  const {data}=await createAdminClient().rpc("ensure_default_brand",{owner_id:userId}).throwOnError();
+  return data as string;
+}
+
 export async function brandProfiles(userId: number) {
   const { data } = await createAdminClient().from("brand_profiles")
     .select("id, branding, updated_at,is_default").eq("user_id", userId)
@@ -25,8 +30,12 @@ function storedBrand(branding: Brand, revision?: string): Brand {
   };
 }
 
-export async function assignedBrand(page: { brand_id?: string | null; user_id: number; workspace: string }) {
+export async function assignedBrand(page: { id?:number; brand_id?: string | null; user_id: number; workspace: string }) {
   if (!page.brand_id || page.workspace !== "links") return null;
+  if(page.id){
+    const {data:legacy}=await createAdminClient().from("legacy_page_branding").select("page_id").eq("page_id",page.id).maybeSingle().throwOnError();
+    if(legacy)return null;
+  }
   const { data } = await createAdminClient().from("brand_profiles").select("branding")
     .eq("id", page.brand_id).eq("user_id", page.user_id).eq("status", "active").maybeSingle();
   return data ? storedBrand(data.branding) : null;

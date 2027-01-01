@@ -20,12 +20,12 @@ export default function BrandAssignment({ brands, domains, brandId, domain, slug
   return (
     <div className="flex flex-wrap items-end gap-3">
       <label>Assigned brand
-        <select name="brand" value={selected} className="block rounded-lg border p-2" onChange={event => {
+        <select name="brand" required value={selected} className="block rounded-lg border p-2" onChange={event => {
           const id = event.target.value;
           setSelected(id);
-          setHost("keep");
+          setHost("");
         }}>
-          <option value="">Unassigned</option>
+          <option disabled value="">Choose a brand</option>
           {brands.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>

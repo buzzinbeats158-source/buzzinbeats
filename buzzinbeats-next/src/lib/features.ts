@@ -28,6 +28,7 @@ export function routeFeature(path: string): Feature | undefined {
     "/dashboard/orders":"digital", "/dashboard/inventory":"digital", "/dashboard/digital-products": "digital", "/dashboard/analytics": "analytics",
     "/dashboard/store": "settings", "/dashboard/link-monitor": "health",
     "/dashboard/landing-layouts": "layouts", "/dashboard/settings": "settings",
+    "/dashboard/brands": "branding", "/dashboard/domains": "branding",
     "/dashboard/brands-domains": "branding",
     "/profile/branding": "branding", "/profile/domains": "branding",
     "/profile/integrations": "settings", "/profile/notifications": "settings",

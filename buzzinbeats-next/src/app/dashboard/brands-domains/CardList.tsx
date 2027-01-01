@@ -3,13 +3,13 @@
 import { useState, type ReactNode } from "react";
 
 export default function CardList({
-  cards,
+  detail=false, cards,
   kind,
   initialSearch = "",
   initialSort = "",
   empty,
 }: {
-  cards: { label: string; pages?: number; card: ReactNode }[];
+  detail?: boolean; cards: { label: string; pages?: number; card: ReactNode }[];
   kind: "brands" | "domains";
   initialSearch?: string;
   initialSort?: string;
@@ -33,7 +33,7 @@ export default function CardList({
 
   return (
     <div className="space-y-4">
-      {!!cards.length && (
+      {!detail && !!cards.length && (
         <div className="flex flex-wrap gap-2">
           <input
             type="search"
@@ -66,7 +66,7 @@ export default function CardList({
       )}
       {visible.length ? (
         <div
-          className={`grid gap-4 md:grid-cols-2 ${kind === "brands" ? "xl:grid-cols-3" : ""}`}
+          className={detail?"block":`grid gap-4 md:grid-cols-2 ${kind === "brands" ? "xl:grid-cols-3" : ""}`}
         >
           {visible.map(({ card }) => card)}
         </div>

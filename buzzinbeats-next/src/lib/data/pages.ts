@@ -63,7 +63,8 @@ export async function createPageAction(formData: FormData) {
     const subscription = await activeSubscription(user.id);
     startingId = (await startingTemplate(user.id, subscription?.plan === "pro")).selected?.id;
   }
-  const brandId = String(formData.get("brand") || "");
+  const requestedBrand=String(formData.get("brand")||"");
+  const brandId=mode==="store"?"":requestedBrand||await (await import("./brand-profiles")).ensureDefaultBrand(user.id);
   const brandDomain = String(formData.get("brandDomain") || "");
   const newAssignment = mode !== "store" && (brandId || formData.has("brandDomain"));
   let validatedDomain;
@@ -73,12 +74,13 @@ export async function createPageAction(formData: FormData) {
     if(formData.has("displayedDomain") && formData.get("displayedDomain")!==(validatedDomain||""))
       throw Error("The public domain changed. Refresh and review the address before creating your page.");
   }
-  if (newAssignment) await requireFeature("branding");
+  if (newAssignment && (requestedBrand||brandDomain)) await requireFeature("branding");
   const creationClient = newAssignment
     ? createAdminClient()
     : supabase;
-  const rememberChoice=newAssignment && formData.has("brandPreference");
-  const { data: page, error } = await creationClient.rpc(rememberChoice?"create_with_brand_preference":newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
+  const draftId=newAssignment && formData.get("draftId");
+  const rememberChoice=!draftId && newAssignment && formData.has("brandPreference");
+  const { data: page, error } = await creationClient.rpc(draftId?"create_from_link_draft":rememberChoice?"create_with_brand_preference":newAssignment ? "create_branded_workspace_page" : "create_workspace_page", {
     p_mode: mode,
     p_url: destination,
     p_remember: formData.has("remember"),
@@ -87,6 +89,7 @@ export async function createPageAction(formData: FormData) {
     p_description: description,
     ...(newAssignment ? {
       ...(rememberChoice?{p_remember_brand:formData.get("brandPreference")==="yes"}:{}),
+      ...(draftId?{p_draft_id:draftId}:{}),
       p_owner_id: user.id,
       p_page_limit: Number.isFinite(limit) ? limit : null,
       p_brand: brandId || null,
