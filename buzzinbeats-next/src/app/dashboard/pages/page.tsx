@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { stagingSubdomains } from "@/lib/staging";
 import { paidSubdomainUrl, brandedHostname } from "@/lib/public-page-url";
 import { brandDomainOptions, brandProfiles } from "@/lib/data/brand-profiles";
@@ -29,8 +30,11 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
     .order("id", { ascending: false }).range(from, to));
 
   const db = createAdminClient();
-  const { data: columnPreference } = await db.from("page_table_preferences")
+  const { data: columnPreference, error: preferenceError } = await db.from("page_table_preferences")
     .select("hidden_columns").eq("user_id", user!.id).maybeSingle();
+  const fallback = preferenceError?.code === "PGRST205" || preferenceError?.code === "42P01"
+    ? (await cookies()).get("page-columns-" + user!.id)?.value
+    : undefined;
   const [profiles, { data: assignedDomains }, { data: premiumChoices }, domains] = flags.branding ? await Promise.all([
     brandProfiles(user!.id),
     db.from("brand_page_addresses").select("page_id,domain_name,path").eq("user_id", user!.id),
@@ -179,7 +183,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
         pages={rows}
         planLimit={limit}
         initialActiveCount={activeCount}
-        initialHiddenColumns={columnPreference?.hidden_columns ?? ["content", "links", "brand", "domain", "url", "preview"]}
+        initialHiddenColumns={columnPreference?.hidden_columns ?? fallback?.split(".").filter(Boolean) ?? ["content", "links", "brand", "domain", "url", "preview"]}
         activateAll={activateAll}
         deactivateAll={deactivateAll}
       />

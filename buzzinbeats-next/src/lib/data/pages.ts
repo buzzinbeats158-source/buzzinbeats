@@ -1,4 +1,5 @@
 "use server";
+import { cookies } from "next/headers";
 import { canUseModule } from "@/lib/data/modules";
 import { startingTemplate } from "./templates";
 import { activeSubscription, customerFeatures, requireFeature } from "@/lib/data/features";
@@ -228,6 +229,12 @@ export async function savePageTablePreferences(hiddenColumns: string[]) {
     hidden_columns: hidden,
     updated_at: new Date().toISOString(),
   }, { onConflict: "user_id" });
+  if (error?.code === "PGRST205" || error?.code === "42P01") {
+    (await cookies()).set("page-columns-" + user.id, hidden.join("."), {
+      path: "/dashboard/pages", httpOnly: true, sameSite: "lax", maxAge: 31536000,
+    });
+    return;
+  }
   if (error) throw new Error("Could not save column preferences.");
 }
 
