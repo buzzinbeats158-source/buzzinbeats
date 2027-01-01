@@ -51,29 +51,6 @@ test("branch build isolates Supabase, disables live keys and does not publish se
     undefined,
   );
 });
-test("private staging denies missing config, missing credentials and wrong password", () => {
-  const env = {
-    NEXT_PUBLIC_BB_STAGING: "yes",
-    NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
-  };
-  const { stagingGate } = load("src/lib/staging.ts", env);
-  const request = (p) =>
-    new Request("https://staging.buzzingbeats.com/dashboard", {
-      headers: p
-        ? {
-            Authorization:
-              "Basic " + Buffer.from("review:" + p).toString("base64"),
-          }
-        : {},
-    });
-  assert.equal(stagingGate(request()).status, 503);
-  env.STAGING_ACCESS_PASSWORD = "x".repeat(32);
-  env.STAGING_SUPABASE_SERVICE_ROLE_KEY = "test";
-  assert.equal(stagingGate(request()).status, 401);
-  assert.equal(stagingGate(request("y".repeat(32))).status, 401);
-  assert.match(stagingGate(request()).headers.get("X-Robots-Tag"), /noindex/);
-  assert.equal(stagingGate(request(env.STAGING_ACCESS_PASSWORD)), null);
-});
 test("mail and database-backed live payment settings cannot escape staging", async () => {
   const env = {
     NEXT_PUBLIC_BB_STAGING: "yes",
@@ -105,7 +82,7 @@ test("mail and database-backed live payment settings cannot escape staging", asy
 });
 
 
-test("feature deployment can use staging isolation before resolving branded routes", async () => {
+test("feature deployment resolves branded routes without a staging password gate", async () => {
   const stage = load("next.config.ts", {
     VERCEL_GIT_COMMIT_REF: "feature/brands-and-domains", BB_ENV: "staging",
     STAGING_SUPABASE_REF: "abcdefghijklmnopqrst",
@@ -118,12 +95,17 @@ test("feature deployment can use staging isolation before resolving branded rout
   assert.equal(stage.env.DOMAIN_ROUTING, "on");
   let resolved = false;
   const { proxy } = load("src/proxy.ts", {}, {
-    "@/lib/staging": { staging: true, stagingGate: () => new Response(null, { status: 401 }) },
-    "@/lib/premium/routing": { creatorRoute: () => { resolved = true; } },
+    "@/lib/staging": { staging: true, stagingSubdomains: false },
+    "@/lib/premium/routing": { creatorRoute: () => { resolved = true; return null; } },
+    "@/lib/features": { routeFeature: () => null, visible: () => true },
+    "@/lib/data/features": { customerFeatures: async () => ({}) },
+    "@/lib/links-products": { linksProductsPath: "/links-products" },
+    "next/server": { NextResponse: { next: () => new Response(null, { status: 200 }) } },
+    "@/lib/supabase/proxy": { updateSession: async () => new Response(null, { status: 200 }) },
   });
   const response = await proxy({ nextUrl: { pathname: "/mobiles" } });
-  assert.equal(response.status, 401);
-  assert.equal(resolved, false);
+  assert.equal(response.status, 200);
+  assert.equal(resolved, true);
 });
 
 test("free subdomain activation is scoped to the staging Supabase project", () => {

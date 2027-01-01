@@ -1,5 +1,5 @@
 import { linksProductsPath } from "@/lib/links-products";
-import { staging, stagingGate, stagingSubdomains } from "@/lib/staging";
+import { staging, stagingSubdomains } from "@/lib/staging";
 import {creatorRoute, stagingSubdomainRoute} from "@/lib/premium/routing"
 import { routeFeature, visible } from "@/lib/features";
 import { customerFeatures } from "@/lib/data/features";
@@ -9,8 +9,6 @@ import { updateSession } from "@/lib/supabase/proxy";
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   if (staging) {
-    const denied = stagingGate(request);
-    if (denied) return denied;
     if (stagingSubdomains && path.startsWith("/test-subdomains/")) return stagingSubdomainRoute(request);
     if (path.startsWith("/api/broadcast") || path.startsWith("/dashboard/broadcast"))
       return new NextResponse(null, {status: 404});
