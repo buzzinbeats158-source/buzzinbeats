@@ -172,9 +172,13 @@ const card =
 const button =
   "rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:border-primary";
 export default async function Dashboard({
+  section = "brands",
+  domainId,
   selected,
   query,
 }: {
+  section?: "brands" | "domains";
+  domainId?: string;
   selected?: string;
   query: Record<string, string>;
 }) {
@@ -275,9 +279,16 @@ export default async function Dashboard({
   const tabs = current
     ? ["Branding", "Domains", "Pages"]
     : ["My Brands", "My Domains"];
+  const defaultTab = current
+    ? section === "domains"
+      ? "Domains"
+      : "Branding"
+    : section === "domains"
+      ? "My Domains"
+      : "My Brands";
   const tab =
     tabs.find((t) => t.toLowerCase().replace("my ", "") === query.tab) ||
-    tabs[0];
+    defaultTab;
   const names = profiles.map((p) => ({
     id: p.id,
     name: p.brand.name || "Brand",
