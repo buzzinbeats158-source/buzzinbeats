@@ -9,7 +9,6 @@ import {
   checkPayment,
   claim,
   domainAvailable,
-  activateTestDomain,
   activateOrder,
   resumeOrder,
 } from "./actions";
@@ -19,7 +18,6 @@ type Props = {
   initial?: string;
   renew?: string;
   now: number;
-  testMode: boolean;
   purchaseCheckout: boolean;
   renewalCheckout: boolean;
   prices: (number | null)[];
@@ -53,15 +51,12 @@ export default function BrandUrl({
   brands,
   now,
   renewalPrices: renewalTerms,
-  testMode,
   purchaseCheckout,
   renewalCheckout,
 }: Props) {
   const router = useRouter();
-  const prices = testMode ? (Array(10).fill(1) as number[]) : purchaseTerms;
-  const renewalPrices = testMode
-    ? (Array(10).fill(1) as number[])
-    : renewalTerms;
+  const prices = purchaseTerms;
+  const renewalPrices = renewalTerms;
   const renewal = renew || "";
   const renewalRequest = useRef<{ key: string; token: string } | null>(null);
   const [years, setYears] = useState(
@@ -117,10 +112,10 @@ export default function BrandUrl({
 
   const address = renewal || label || "your-brand";
   const money = (fee: number) =>
-    testMode ? "Free" : "₹" + (fee / 100).toLocaleString("en-IN");
+    "₹" + (fee / 100).toLocaleString("en-IN");
   function savings(term: number, fee: number) {
     const base = (rates[0] ?? 0) * term;
-    return !testMode && base > fee && fee > 0
+    return base > fee && fee > 0
       ? Math.round((100 * (base - fee)) / base)
       : 0;
   }
@@ -132,9 +127,7 @@ export default function BrandUrl({
       await action();
     } catch {
       setMessage(
-        testMode
-          ? "Unable to complete test activation."
-          : "Unable to complete this step. Reload and check payment before retrying.",
+        "Unable to complete this step. Reload and check payment before retrying.",
       );
     } finally {
       setBusy(false);
@@ -170,7 +163,7 @@ export default function BrandUrl({
   }
 
   async function pay() {
-    if (!testMode && !checkoutEnabled) return;
+    if (!checkoutEnabled) return;
     if (!renewal && available !== "available") return;
     if (!token.current) token.current = crypto.randomUUID();
     const input = renewal
@@ -188,12 +181,6 @@ export default function BrandUrl({
           brandName: brandId ? "" : brandName.trim(),
           makePrimary: !!existing && makePrimary,
         };
-    if (testMode) {
-      const error = await activateTestDomain(years, input);
-      if (error) setMessage(error);
-      else setActivated(true);
-      return;
-    }
     openCheckout(await checkout(years, total, input));
   }
 
@@ -252,7 +239,7 @@ export default function BrandUrl({
             else void run(pay);
           }}
         >
-          {checkoutEnabled && !testMode && (
+          {checkoutEnabled && (
             <Script
               src="https://checkout.razorpay.com/v1/checkout.js"
               onReady={() => setReady(true)}
@@ -303,7 +290,7 @@ export default function BrandUrl({
                   Check Availability
                 </button>
               </div>
-              <p role="status" className="mt-2">
+              <p role="status" style={{ color: checking || !available ? undefined : available === "available" ? "#047857" : "#b42318" }} className="mt-2 font-semibold">
                 {checking
                   ? "Checking availability"
                   : available === "available"
@@ -490,7 +477,7 @@ export default function BrandUrl({
                         (available !== "available" ||
                           duplicate ||
                           (!brandId && !brandName.trim()))) ||
-                        (!testMode && (!checkoutEnabled || !ready)) ||
+                        !checkoutEnabled || !ready ||
                         total <= 0 ||
                         total > 2147483647))
                   }
@@ -503,20 +490,10 @@ export default function BrandUrl({
                         ? "Activate Subdomain"
                         : pendingId || matchingOrder
                           ? "Check Payment"
-                          : testMode
-                            ? renewal
-                              ? "Renew test subdomain"
-                              : "Activate test subdomain"
-                            : "Proceed to Make Payment")}
+                          : "Pay with Razorpay")}
                 </button>
               </div>
-              {testMode ? (
-                <p>Free staging test. No payment required.</p>
-              ) : (
-                !checkoutEnabled && (
-                  <p>New paid checkout is currently unavailable.</p>
-                )
-              )}
+              {!checkoutEnabled && <p>Checkout is currently unavailable.</p>}
             </div>
           </div>
           {total > 2147483647 && (

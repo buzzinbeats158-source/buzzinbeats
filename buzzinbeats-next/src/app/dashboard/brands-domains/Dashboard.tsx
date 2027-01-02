@@ -1,6 +1,7 @@
+import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { staging, stagingSubdomains } from "@/lib/staging";
+import { stagingSubdomains } from "@/lib/staging";
 import { Action as PremiumAction } from "@/components/PremiumActions";
 import { eligiblePremiumHost } from "@/lib/premium/public-destination";
 import { resizeToWebp } from "@/lib/image";
@@ -274,6 +275,7 @@ export default async function Dashboard({
       .throwOnError(),
     brandPrices(),
   ]);
+  const paidCheckout = !!(await getActiveRazorpayKeyId());
   const current = profiles.find((profile) => profile.id === selected);
   if (selected && !current) notFound();
   const base = current ? root + "/" + selected : root;
@@ -549,17 +551,8 @@ export default async function Dashboard({
     <BrandUrl
       initial={selected}
       renew={renew}
-      testMode={stagingSubdomains && process.env.BRAND_PAID_CHECKOUT !== "on"}
-      purchaseCheckout={
-        staging &&
-        process.env.BRAND_PAID_CHECKOUT === "on" &&
-        !pricing.purchasePaused
-      }
-      renewalCheckout={
-        staging &&
-        process.env.BRAND_PAID_CHECKOUT === "on" &&
-        !pricing.renewalPaused
-      }
+      purchaseCheckout={paidCheckout && !pricing.purchasePaused}
+      renewalCheckout={paidCheckout && !pricing.renewalPaused}
       now={timestamp}
       {...purchases}
       prices={brandedSubdomainsEnabled() && canPurchase ? prices : []}

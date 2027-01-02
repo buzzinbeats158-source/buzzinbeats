@@ -102,10 +102,9 @@ database before deploying the matching application. Re-run the duplicate-brand
 and migration-review queries above. Existing allocated hostnames and
 historical paths remain reserved.
 
-New paid orders require a staging build, `BRAND_PAID_CHECKOUT=on`, Razorpay
-test credentials and the corresponding purchase or renewal pause cleared in
-Premium Add-ons. Keep the flag unset in ordinary staging to exercise free
-test activation. Existing test orders can be checked and activated independently
+New orders require a connected Razorpay account (test on staging, live in production)
+and the corresponding purchase or renewal pause cleared in Premium Add-ons.
+Existing orders can be checked and activated independently
 of whether new checkout is paused. A checkout reference beginning with
 `brand_` is a reserved request awaiting a provider order. Check Payment uses
 its provider receipt to recover an order if the create request returned an

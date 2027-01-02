@@ -252,7 +252,6 @@ export async function checkout(
     throw Error("Invalid term");
   const pricing = await brandPrices();
   if (
-    process.env.BRAND_PAID_CHECKOUT === "off" ||
     (renewal ? pricing.renewalPaused : pricing.purchasePaused)
   )
     throw Error("Paid checkout is currently unavailable.");
@@ -429,7 +428,6 @@ export async function resumeOrder(id: string) {
     .throwOnError();
   const pricing = await brandPrices();
   if (
-    process.env.BRAND_PAID_CHECKOUT === "off" ||
     !order?.activation ||
     order.hold_released ||
     (order.activation.renewal ? pricing.renewalPaused : pricing.purchasePaused)
@@ -546,41 +544,6 @@ export async function manageDomain(form: FormData) {
       .throwOnError();
   }
   revalidatePath("/dashboard", "layout");
-}
-
-export async function activateTestDomain(
-  years: number,
-  input: {
-    label: string;
-    brandId: string;
-    brandName: string;
-    renewal?: boolean;
-    makePrimary?: boolean;
-    requestId?: string;
-  },
-) {
-  if (!stagingSubdomains || process.env.BRAND_PAID_CHECKOUT !== "off")
-    return "Test activation is only available on staging.";
-  const uid = await owner();
-  const label = input.label.trim().toLowerCase();
-  if (!input.renewal && !(await subdomainPurchaseAllowed(uid)))
-    return "Purchases are unavailable on this plan.";
-  const { error } = await createAdminClient().rpc("activate_test_domain_once", {
-    request_id: input.requestId,
-    make_primary: !!input.makePrimary,
-    owner_id: uid,
-    label,
-    years,
-    selected_brand: input.brandId || null,
-    new_name: input.brandName,
-    renewal: input.renewal === true,
-  });
-  if (error?.code === "23505") return "That name is already reserved.";
-  if (error?.code === "23514") return "Check the subdomain name and term.";
-  if (error)
-    return "Could not activate the test subdomain. Check the selected brand and your limits.";
-  revalidatePath("/dashboard", "layout");
-  return "";
 }
 
 export async function saveDomain(_previous: string, form: FormData) {
