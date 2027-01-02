@@ -20,11 +20,11 @@ const NAV_ITEMS = [
   { href: "/dashboard/broadcast", icon: "sensors", label: "Broadcast" },
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
-  { href: linksProductsPath, icon: "link", label: "Links & Products" },
   { href: "/dashboard/brands", icon: "palette", label: "My Brands" },
-  { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
-  { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
   { href: "/dashboard/domains", icon: "language", label: "My Domains" },
+  { href: linksProductsPath, icon: "link", label: "Links & Products" },
+  { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
+  { href: "/dashboard/analytics", icon: "analytics", label: "Analytics" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
 ];
 
@@ -160,7 +160,7 @@ export default function DashboardSidebar({
             } ${compact ? "justify-center" : ""}`}
           >
             <span className="material-symbols-outlined shrink-0">{item.icon}</span>
-            {!compact && <span className="whitespace-nowrap text-sm font-bold">{item.label}</span>}
+            {!compact && <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.label}</span>}
             {item.href === "/dashboard/link-monitor" && brokenLinkCount > 0 && (
               <span
                 className={`rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white ${compact ? "absolute right-1 top-1" : "ml-auto"}`}

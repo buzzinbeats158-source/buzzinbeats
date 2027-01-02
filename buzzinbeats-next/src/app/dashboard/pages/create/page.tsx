@@ -16,7 +16,7 @@ import {
   publicPageUrl,
 } from "@/lib/public-page-url";
 import DeletePageButton from "@/components/DeletePageButton";
-import PageTypeIllustration, { PageTypeIcon } from "@/components/PageTypeIllustration";
+import PageTypeIllustration, { PageTypeIcon, QrMark } from "@/components/PageTypeIllustration";
 
 type PageRecord = {
   id: number;
@@ -63,6 +63,7 @@ export default function CreatePageScreen() {
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState("");
   const [destination, setDestination] = useState("");
+  const [rememberBrand, setRememberBrand] = useState(false);
   const [remember, setRemember] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -87,7 +88,7 @@ export default function CreatePageScreen() {
   const eligibleDomains = brandOptions.domains.filter(
     (domain) => domain.brand_id === brandId,
   );
-  const brandPreview = brandDomain;
+  const brandPreview = brandDomain === "primary" ? eligibleDomains.find(domain => domain.is_primary)?.name : brandDomain;
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(!!editId);
   const [qrColor, setQrColor] = useState("#000000");
@@ -128,6 +129,15 @@ export default function CreatePageScreen() {
       const options = await response.json();
       let id = requestedBrand || options.defaultBrand,
         host = "";
+      if (!requestedBrand && !draftId) {
+        try {
+          const saved = localStorage.getItem("buzzinbeats.brand." + accountId);
+          if (options.brands.some((brand: AssignmentBrand) => brand.id === saved)) {
+            id = saved;
+            setRememberBrand(true);
+          }
+        } catch { /* Storage can be disabled. */ }
+      }
       if (draftId) {
         const res = await fetch(draftUrl(draftId));
         if (!res.ok) throw Error();
@@ -417,6 +427,11 @@ export default function CreatePageScreen() {
         if (accountId) {
           try {
             const key = "buzzinbeats.creation." + accountId;
+            if (mode !== "store" && brandOptions.brands.length) {
+              const brandKey = "buzzinbeats.brand." + accountId;
+              if (rememberBrand && brandId) localStorage.setItem(brandKey, brandId);
+              else localStorage.removeItem(brandKey);
+            }
             if (remember) localStorage.setItem(key, mode);
             else localStorage.removeItem(key);
           } catch {
@@ -495,24 +510,29 @@ export default function CreatePageScreen() {
       return () => cancelAnimationFrame(frame);
     }
   }, [loaded, editId, searchParams]);
-  if (!loaded)
-    return (
-      <div className="mx-auto max-w-2xl py-12 text-center text-slate-400">
-        Loading...
-      </div>
-    );
+  const creating = !editId && mode !== "store";
+  const [changeAddress, setChangeAddress] = useState(false);
+  const selectedBrand = brandOptions.brands.find(brand => brand.id === brandId);
+  const addressPrefix = brandPreview ? brandedHostname(brandPreview) + "/" : previewUrl.slice(0, previewUrl.lastIndexOf("/") + 1);
+  const hasBrands = creating && brandOptions.brands.length > 0;
+  if (!loaded) return <div className="mx-auto max-w-2xl py-12 text-center text-slate-400">Loading...</div>;
 
   return (
-    <div className={editId || mode === "store" ? "mx-auto max-w-2xl" : "mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-orange-50 via-white to-orange-50/70 p-3 sm:p-6 dark:from-slate-950 dark:via-slate-900 dark:to-orange-950/30"}>
-      <div className="mb-5 flex items-center justify-between rounded-2xl border border-orange-100 bg-white/90 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/90 sm:px-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{isEditMode ? "Edit Page Identity" : "Create New Page"}</h1>
+    <div className={creating ? "mx-auto max-w-3xl text-slate-900 dark:text-slate-100" : "mx-auto max-w-2xl"}>
+      <header className="relative mb-3 flex items-center gap-2 overflow-hidden border-b border-orange-100 py-5 dark:border-slate-700">
+        {creating && <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-100 text-3xl text-primary dark:bg-orange-950">+</span>}
+        <div className="z-10 sm:pr-32">
+          <h1 className="text-2xl font-extrabold tracking-tight">{isEditMode ? "Edit Page Identity" : "Create New Page"}</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {isEditMode ? "Update your page details and settings." : "Choose how your QR code should open for your audience."}
           </p>
         </div>
-      </div>
-
+        {creating && <div aria-hidden="true" className="absolute inset-y-0 right-0 hidden w-40 items-center justify-center rounded-bl-full bg-orange-50 sm:flex dark:bg-orange-950/50">
+          <div className="rotate-[15deg] rounded-lg bg-primary p-2.5 text-white shadow-md [&_path]:fill-white">
+            <QrMark className="size-8"/>
+          </div>
+        </div>}
+      </header>
       {alert && (
         <div
           className={`mb-6 flex items-center gap-2 rounded-xl border p-4 ${
@@ -528,25 +548,26 @@ export default function CreatePageScreen() {
         </div>
       )}
 
+
       {!editId && <section className="mb-4 space-y-3">
         {mode && <fieldset>
-          <legend className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><span className="material-symbols-outlined text-lg text-primary" aria-hidden="true">layers</span>Choose your page type</legend>
-          <div className="grid gap-3 md:grid-cols-2">
+          <legend className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="size-5 text-primary"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Choose Your Page Type</legend>
+          <div className="grid gap-3 min-[480px]:grid-cols-2">
           {(mode === "store"
             ? [["store", "storefront", "Quick Store", "Showcase products, downloads, services and courses."]]
             : [["direct", "link", "Direct Link", "Send people straight to a single target page (YouTube, Amazon, website, etc.)."],
                ["links", "layers", "Landing Page", "Open a branded page to showcase multiple products, affiliate links and other links."]]
           ).map(([value, icon, name, description]) => (
-            <label key={value} className={`group relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white p-3 shadow-sm transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-primary dark:bg-slate-900 ${value === "direct" ? "border-slate-200 dark:border-slate-700" : "border-orange-200 dark:border-orange-900"}`}>
+            <label key={value} className={`group relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border bg-white p-2.5 shadow-sm transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md has-checked:bg-gradient-to-br has-checked:from-orange-50/60 has-checked:via-white has-checked:to-orange-50 dark:has-checked:from-orange-950/40 dark:has-checked:via-slate-900 dark:has-checked:to-orange-950/40 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-primary dark:bg-slate-900 ${value === "direct" ? "border-slate-200 dark:border-slate-700" : "border-slate-200 dark:border-slate-700"}`}>
               <input className="peer sr-only" type="radio" name="method" checked={mode === value && !studio}
                 onChange={() => { setStudio(false); setMode(value); }} />
-              <span className="absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 border-slate-300 text-[12px] font-bold text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white dark:border-slate-600" aria-hidden>✓</span>
-              <span className="flex gap-3 pr-8">
+              <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full border-2 border-slate-300 text-[12px] font-bold text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white dark:border-slate-600" aria-hidden>✓</span>
+              <span className="flex gap-2 pr-5">
                 {value === "store" ? <span className="material-symbols-outlined text-primary">{icon}</span> : <PageTypeIcon type={value === "direct" ? "direct" : "landing"} />}
                 <span className="min-w-0"><strong className="block text-base tracking-tight text-slate-950 dark:text-white">{name}</strong>
-                <span className="mt-0.5 block text-xs leading-4 text-slate-600 dark:text-slate-300">{description}</span></span>
+                <span className="mt-0.5 block text-[11px] leading-[1.35] sm:text-xs text-slate-600 dark:text-slate-300">{description}</span></span>
               </span>
-              {value !== "store" && <div className="mt-2 flex min-h-[145px] items-center justify-center rounded-xl bg-orange-50/60 px-1 dark:bg-slate-800/70 sm:min-h-[160px]"><PageTypeIllustration type={value === "direct" ? "direct" : "landing"} /></div>}
+              {value !== "store" && <PageTypeIllustration type={value === "direct" ? "direct" : "landing"} />}
             </label>
           ))}
           </div>
@@ -569,25 +590,17 @@ export default function CreatePageScreen() {
           <span className="mt-1 block text-xs font-normal text-slate-500">Long Amazon links are okay. Paste the full URL (up to 4,096 characters).</span>
         </label>}
       </section>}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-        <div className={editId ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 [&_input]:dark:bg-slate-800 [&_select]:dark:bg-slate-800 [&_textarea]:dark:bg-slate-800 [&_label]:dark:text-slate-100">
+        {creating && <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="size-5 text-primary"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6"/></svg>Page Details
+        </h2>}
+        <div className={editId || hasBrands ? "grid gap-4 min-[480px]:grid-cols-2" : "grid gap-4"}>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label
-                htmlFor="page-name"
-                className="block text-sm font-medium text-slate-700"
-              >
-                {editId
-                  ? "Page name"
-                  : mode === "direct"
-                    ? "Link name"
-                    : mode === "store"
-                      ? "Store heading"
-                      : "Page title"}
+              <label htmlFor="page-name" className="block text-xs font-bold text-slate-900 dark:text-white">
+                {editId ? "Page name" : mode === "direct" ? "Link name" : mode === "store" ? "Store heading" : "Page Title"} <span aria-hidden="true" className="text-primary">*</span>
               </label>
-              <span className="text-[10px] text-slate-400">
-                {title.length}/50
-              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-300">{title.length}/50</span>
             </div>
             <input
               id="page-name"
@@ -602,20 +615,32 @@ export default function CreatePageScreen() {
               }}
               placeholder="e.g. My favourite products"
               required
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 font-medium dark:border-slate-600 outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary"
             />
           </div>
+          {hasBrands && <div className="min-w-0">
+            <label htmlFor="brand-choice" className="block text-xs font-bold">Select Brand</label>
+            <div className="relative mt-2 flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-primary dark:border-slate-600">
+              <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-100 font-bold text-orange-900">{selectedBrand?.name.slice(0,1) || "B"}</span>
+              <span className="min-w-0 text-xs"><strong className="block truncate">{selectedBrand?.name || "No Brand"}</strong>
+                <span className="block truncate text-[11px] text-slate-600 dark:text-slate-300">{brandPreview ? brandedHostname(brandPreview) : "buzzinbeats.com"}</span>
+              </span>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="ml-auto size-5"><path d="M6 9l6 6 6-6"/></svg>
+              <select id="brand-choice" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={brandId} onChange={event => {
+                setAvailable("");setBrandId(event.target.value);
+                setBrandDomain(event.target.value ? "primary" : "");
+              }}>
+                <option value="">No Brand — buzzinbeats.com</option>
+                {brandOptions.brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name} — {brandOptions.domains.filter(d=>d.brand_id===brand.id && d.is_primary).map(d=>brandedHostname(d.name))[0] || "buzzinbeats.com"}</option>)}
+              </select>
+            </div>
+          </div>}
           <div hidden={!editId && mode !== "store"} className="space-y-2">
             <div className="flex items-center justify-between">
-              <label
-                htmlFor="page-description"
-                className="block text-sm font-medium text-slate-700"
-              >
+              <label htmlFor="page-description" className="block text-sm font-medium text-slate-700">
                 Description (optional)
               </label>
-              <span className="text-[10px] text-slate-400">
-                {description.length}/150
-              </span>
+              <span className="text-[10px] text-slate-400">{description.length}/150</span>
             </div>
             <textarea
               id="page-description"
@@ -627,61 +652,59 @@ export default function CreatePageScreen() {
           </div>
         </div>
 
-        <div className="mt-4 text-sm">
-          <label>
-            Permanent URL slug
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 p-2"
+        <div className="mt-4">
+          {creating && brandStatus && <p role="status">{brandStatus}</p>}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <label htmlFor="page-address" className="text-xs font-bold">{creating ? "Public Page Address" : "Permanent URL slug"} <span aria-hidden="true" className="text-primary">*</span></label>
+            {creating && <button type="button" aria-expanded={changeAddress} onClick={() => setChangeAddress(!changeAddress)}
+              className="flex items-center gap-1 rounded-lg border border-orange-200 px-2 py-1 text-xs font-semibold text-orange-700 dark:text-orange-300">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="size-4"><path d="M4 16L17 3l4 4-13 13-5 1zM14 6l4 4"/></svg>{changeAddress ? "Done" : "Change Address"}
+            </button>}
+          </div>
+          {creating && changeAddress && <div className="mb-2 flex flex-wrap items-center gap-2">
+            {brandId && eligibleDomains.length>0 && <label>Page domain
+              <select className="max-w-full rounded-lg border p-2" value={brandDomain} onChange={event => {setAvailable("");setBrandDomain(event.target.value)}}>
+                <option value="">buzzinbeats.com</option>
+                {(brandDomain === "primary" || eligibleDomains.some(domain => domain.is_primary)) && <option value="primary">Follow brand’s primary domain</option>}
+                {eligibleDomains.map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
+              </select>
+            </label>}
+            <p className="text-xs">Use letters and numbers separated by single hyphens.</p>
+          </div>}
+          <div className="flex min-h-10 flex-wrap items-stretch overflow-hidden rounded-lg border border-slate-300 focus-within:ring-2 focus-within:ring-primary dark:border-slate-600">
+            {creating && <span className="flex w-full items-center break-all min-[520px]:w-auto max-w-full border-r border-orange-200 bg-orange-50 px-3 py-2 font-bold text-orange-900 dark:bg-orange-950 dark:text-orange-100">{addressPrefix}</span>}
+            <input id="page-address" className="min-w-0 flex-1 px-3 py-2 outline-none" required
               maxLength={editId ? undefined : 100}
               readOnly={!!editId}
               value={slug}
               onChange={(e) => {
                 setSlugTouched(true);
                 setAvailable("");
-                setSlug(
-                  e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
-                );
+                setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"));
               }}
             />
-          </label>
-          {!editId&&mode!=="store"&&brandStatus&&<p role="status">{brandStatus}</p>}
-          {mode !== "store" && !editId && brandOptions.brands.length > 0 && <div className="my-3 flex flex-wrap gap-3">
-            <label>Select Brand
-              <select className="ml-2 rounded-lg border p-2" value={brandId} onChange={event => {
-                setAvailable("");setBrandId(event.target.value);
-                setBrandDomain(event.target.value ? "primary" : "");
-              }}>
-                <option value="">No Brand — buzzinbeats.com</option>
-                {brandOptions.brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name} — {brandOptions.domains.filter(d=>d.brand_id===brand.id && d.is_primary).map(d=>brandedHostname(d.name))[0] || "buzzinbeats.com"}</option>)}
-              </select>
-            </label>
-            {brandId && eligibleDomains.length>0 && <label>Page domain
-              <select className="ml-2 rounded-lg border p-2" value={brandDomain} onChange={event => {setAvailable("");setBrandDomain(event.target.value)}}>
-                <option value="primary">Follow brand’s primary domain</option>
-                <option value="">buzzinbeats.com</option>
-                {eligibleDomains.map(domain => <option key={domain.name} value={domain.name}>{brandedHostname(domain.name)}</option>)}
-              </select>
-            </label>}
-          </div>}
-          <p className="break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">{mode!=="store"&&!editId&&brandPreview ? brandedHostname(brandPreview) + "/" + (slug || "...") : previewUrl}</p>
-          {!editId && mode!=="store" && brandPreview && brandDomain==="primary" && <p className="text-xs">Using your brand’s primary domain.</p>}
-          <p className="text-xs text-slate-600">
-            {editId
-              ? "Your permanent QR destination stays valid when your sharing address changes."
-              : "The QR preview is provisional. Your download uses a permanent QR destination after the page is created."}
-          </p>
-          <p className="mt-1 text-sm text-slate-600" aria-live="polite">
+            {creating && available === slug && slug && <span aria-label="Address available" className="mr-3 self-center font-bold text-green-600">✓</span>}
+          </div>
+          {creating ? <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="size-4"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>The slug becomes permanent once your page is created.</p> :
+            <p className="mt-2 break-all rounded-lg bg-orange-50 p-3 font-medium text-orange-900">{previewUrl}</p>}
+          {editId && <p className="text-xs text-slate-600">Your permanent QR destination stays valid when your sharing address changes.</p>}
+          <p className="text-xs text-slate-600 dark:text-slate-300" aria-live="polite">
             {available === "?"
               ? "We’ll check the address when you create the page."
               : available === "!"
                 ? "Address reserved. Choose another slug."
                 : available && available === slug
-                  ? "Address available"
-                  : !editId && slug && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
-                    ? "Checking address…"
-                    : ""}
+                  ? ""
+                  : !editId && slug && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ? "Checking address…" : ""}
           </p>
         </div>
+        {creating && <div className="mt-3 flex items-center gap-3 rounded-xl border border-orange-100 bg-orange-50 p-3 dark:border-orange-900 dark:bg-orange-950/50">
+          <QrMark className="size-11 shrink-0 rounded-xl border border-orange-200 p-1.5 text-primary"/>
+          <div className="border-l border-orange-200 pl-3">
+            <h3 className="font-bold">Permanent QR Code</h3>
+            <p className="text-xs text-slate-700 dark:text-slate-200">A QR code will be generated automatically. You can update your links and content anytime without changing the QR code.</p>
+          </div>
+        </div>}
         {(editId || mode === "direct") && (
           <div className="my-4 flex items-center gap-3 border-y border-slate-100 py-3">
             QR Code
@@ -847,17 +870,16 @@ export default function CreatePageScreen() {
             Use letters and numbers separated by single hyphens.
           </p>
         )}
-        {!editId && (
-          <label className="my-3 flex min-h-11 items-center gap-3 text-sm font-medium">
-            <input
-              type="checkbox"
-              className="size-4 accent-orange-600"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-            />
-            Remember this page type
-          </label>
-        )}
+        {!editId && <div className="my-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+          <h2 className="mb-2 flex items-center gap-2 font-extrabold"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="size-5 text-primary"><path d="M12 8a4 4 0 1 0 .01 0M10 2h4l1 3 3 1 3-1 2 4-3 2v3l2 2-2 4-3-1-2 1-1 3h-4l-1-3-3-1-3 1-2-4 2-2v-3L1 9l2-4 3 1 3-1z"/></svg>Creation Preferences</h2>
+          <div className="grid gap-2 text-xs font-medium min-[480px]:grid-cols-2">
+            {hasBrands && <label className="flex min-h-8 items-center gap-2"><input className="size-4 accent-orange-600" type="checkbox" checked={rememberBrand} onChange={e=>setRememberBrand(e.target.checked)}/>Remember this brand for future pages</label>}
+            <label className="flex min-h-8 items-center gap-2">
+              <input type="checkbox" className="size-4 accent-orange-600" checked={remember} onChange={event => setRemember(event.target.checked)} />
+              Remember this page type ({mode === "direct" ? "Direct Link" : mode === "store" ? "Quick Store" : "Landing Page"})
+            </label>
+          </div>
+        </div>}
         <button
           disabled={
             saving ||
@@ -869,7 +891,7 @@ export default function CreatePageScreen() {
               (!username || (available !== slug && available !== "?")))
           }
           onClick={handleSave}
-          className="min-h-12 w-full rounded-xl bg-[#FF6500] p-3 font-bold text-[#241308] disabled:opacity-50"
+          className="min-h-11 w-full rounded-lg bg-primary py-2 font-bold text-white disabled:cursor-not-allowed"
         >
           {saving
             ? "Saving…"
