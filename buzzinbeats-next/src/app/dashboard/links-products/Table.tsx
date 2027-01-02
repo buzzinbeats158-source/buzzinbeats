@@ -4,7 +4,7 @@ import "./workspace.css";
 
 import AssignSelection from "@/components/AssignSelection";
 import type { AssignmentBrand, AssignmentDomain } from "@/components/BrandAssignment";
-import { useId, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { linksProductsUrl, redirectIcons } from "@/lib/links-products";
@@ -58,53 +58,6 @@ function domain(url: string) {
   } catch {
     return "—";
   }
-}
-
-function RowActions({ title, children }: { title: string; children: React.ReactNode }) {
-  const id = useId();
-  const popup = useRef<HTMLDivElement>(null);
-  return (
-    <>
-      <button
-        aria-label={`Actions for ${title}`}
-        popoverTarget={id}
-        className="grid size-10 place-items-center rounded-lg hover:bg-orange-50"
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          const menu = popup.current!;
-          menu.style.right = Math.max(8, innerWidth - box.right) + "px";
-          menu.style.top = Math.max(8, Math.min(box.bottom, innerHeight - 380)) + "px";
-        }}
-      >
-        <Icon name="more_horiz" />
-      </button>
-      <div
-        ref={popup}
-        popover="auto"
-        id={id}
-        className="row-actions"
-        onToggle={(event) => {
-          if (event.currentTarget.matches(":popover-open")) event.currentTarget.querySelector("button")?.focus();
-        }}
-        onClick={() => popup.current?.hidePopover()}
-        onKeyDown={(event) => {
-          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-          event.preventDefault();
-          const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button,a"));
-          const index = entries.indexOf(document.activeElement as HTMLElement);
-          const next =
-            event.key === "Home"
-              ? 0
-              : event.key === "End"
-                ? entries.length - 1
-                : index + (event.key === "ArrowDown" ? 1 : -1);
-          entries[(next + entries.length) % entries.length]?.focus();
-        }}
-      >
-        {children}
-      </div>
-    </>
-  );
 }
 
 function useSaveLock() {
@@ -1282,7 +1235,6 @@ export default function DashboardTable({
                 const isOpen = !focused && expanded?.id === item.item_key;
                 const edit = editable(item);
                 const health = item.health;
-                const firstPage = item.pages[0];
                 const destination = item.links[0];
                 const panel = isOpen ? expanded?.panel : null;
                 const field = panel !== "health" && panel !== "pages" ? panel : null;
@@ -1341,13 +1293,9 @@ export default function DashboardTable({
                     </button>
                   ),
                   "Connected Pages": (
-                    <button
-                      type="button"
-                      className={action + " whitespace-nowrap"}
-                      onClick={() => open(item, "pages")}
-                    >
+                    <Link scroll={false} className={action + " whitespace-nowrap"} href={`/dashboard/manage/${item.kind === "products" ? "product" : "link"}/${item.id}#connected-pages`}>
                       {item.page_count} {item.page_count === 1 ? "page" : "pages"}
-                    </button>
+                    </Link>
                   ),
                   Clicks: item.clicks.toLocaleString("en"),
                   "Last Checked": <span className="text-xs">{displayDate(item.checked_at)}</span>,
@@ -1386,9 +1334,9 @@ export default function DashboardTable({
                               editor(item, field)
                             ) : (
                               <div className="flex items-center font-bold text-slate-950">
-                                <span className="block max-w-52 truncate" title={item.title}>
+                                <Link href={`/dashboard/manage/${item.kind === "products" ? "product" : "link"}/${item.id}`} className="block max-w-52 truncate hover:text-orange-800" title={item.title}>
                                   {item.title}
-                                </span>
+                                </Link>
                                 {pencil("Edit title", "title")}
                               </div>
                             )}
@@ -1402,54 +1350,9 @@ export default function DashboardTable({
                         </td>
                       ))}
                       <td className={cell}>
-                        <RowActions title={item.title}>
-                          <button onClick={() => open(item, "description")}>{edit ? "Edit details" : "View details"}</button>
-                          {flags.health && <button onClick={() => open(item, "health")}>Check link health</button>}
-                          {item.kind === "direct" && edit && (
-                            <button onClick={() => open(item, "status")}>Change activation</button>
-                          )}
-                          {destination && /^https?:\/\//i.test(destination) && (
-                            <>
-                              <a className={action} href={destination} target="_blank" rel="noreferrer">
-                                Open destination
-                              </a>
-                              <button
-                                className={action + " text-left"}
-                                onClick={() =>
-                                  void navigator.clipboard.writeText(destination).then(
-                                    () => setNotice("Destination copied."),
-                                    () => setNotice("Could not copy the destination."),
-                                  )
-                                }
-                              >
-                                Copy destination
-                              </button>
-                            </>
-                          )}
-                          <button className={action + " text-left"} onClick={() => open(item, "pages")}>
-                            Manage connected pages
-                          </button>
-                          {item.kind === "direct" && firstPage?.url && (
-                            <>
-                              <button
-                                className={action + " text-left"}
-                                onClick={() =>
-                                  void navigator.clipboard.writeText(firstPage.url!).then(
-                                    () => setNotice("Shareable URL copied."),
-                                    () => setNotice("Could not copy the shareable URL."),
-                                  )
-                                }
-                              >
-                                Copy permanent URL
-                              </button>
-                              {flags.pages && (
-                                <a className={action} href={`/api/pages/${firstPage.id}/qr-code`}>
-                                  Download QR
-                                </a>
-                              )}
-                            </>
-                          )}
-                        </RowActions>
+                        <Link href={`/dashboard/manage/${item.kind === "products" ? "product" : "link"}/${item.id}`} className="inline-flex items-center gap-1 rounded-lg bg-orange-700 px-3 py-2 text-xs font-bold text-white hover:bg-orange-800">
+                          <Icon name="settings" /> Manage {item.kind === "products" ? "Product" : "Link"}
+                        </Link>
                       </td>
                     </tr>
                 );
