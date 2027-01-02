@@ -1,10 +1,8 @@
 "use client";
 
-<<<<<<< HEAD
 =======
 import "./workspace.css";
 
->>>>>>> 3d2b8dec (Compose dashboard facets and edit links in place with an on-demand item drawer)
 import AssignSelection from "@/components/AssignSelection";
 import type { AssignmentBrand, AssignmentDomain } from "@/components/BrandAssignment";
 import { useId, useEffect, useRef, useState, useTransition } from "react";
@@ -262,7 +260,6 @@ export default function DashboardTable({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-<<<<<<< HEAD
   useEffect(() => {
     if (!flags.health) return;
     const timer = setInterval(() => { if (!document.hidden && !expanded) router.refresh(); }, 30_000);
@@ -369,7 +366,6 @@ export default function DashboardTable({
     if (focused) router.replace(linksProductsUrl(base), { scroll: false });
   }
   const editable = (item: LinkItem) => (item.kind === "products" ? flags.products : flags.redirects);
->>>>>>> 3d2b8dec (Compose dashboard facets and edit links in place with an on-demand item drawer)
   const open = (item: LinkItem, panel: Panel) => {
     if (saving.active() || (dirty && !confirm("Discard unsaved changes?"))) return;
     setDirty(false);
