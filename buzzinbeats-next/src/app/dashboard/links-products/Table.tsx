@@ -1,6 +1,5 @@
 "use client";
 
-=======
 import "./workspace.css";
 
 import AssignSelection from "@/components/AssignSelection";
@@ -270,7 +269,6 @@ export default function DashboardTable({
   const sortUrl = (first: string, second: string) => linksProductsUrl({ ...base, sort: sort === first ? second : first, page: "1" });
   const filterUrl = (value: string) => linksProductsUrl({ ...base, filter: value, page: "1" });
   const editable = (item: LinkItem) => item.kind === "products" ? flags.products : flags.redirects;
-=======
   const [navigating, navigate] = useTransition();
   const debounce = useRef<number | undefined>(undefined);
   const searchInput = useRef<HTMLInputElement>(null);
