@@ -10,8 +10,8 @@ async function updateSettingsAction(formData: FormData) {
 
   const entries = [];
   if (formData.has("module_links_mode")) {
-    for (const module of ["links","store"]) {
-      const key = "module_" + module;
+    for (const moduleName of ["links","store"]) {
+      const key = "module_" + moduleName;
       const mode = String(formData.get(key+"_mode"));
       const ids = String(formData.get(key+"_testers") ?? "").split(/[\s,]+/).filter(Boolean);
       if (!Object.hasOwn(labels,mode) || ids.some(id => !/^[1-9]\d*$/.test(id))) {
@@ -32,11 +32,31 @@ async function updateSettingsAction(formData: FormData) {
   revalidatePath("/manage-56buzzinbeats-qr-master-admin-page/system-settings");
 }
 
+async function updateAdminNavigationAction(formData: FormData) {
+  "use server";
+  await requireAdmin();
+  const allowed = new Set(["digital-products", "coupons", "system-update"]);
+  const hidden = formData.getAll("hidden_item").map(String).filter((item) => allowed.has(item));
+  const { error } = await createAdminClient().from("system_settings").upsert(
+    { key: "admin_nav_hidden", value: JSON.stringify([...new Set(hidden)]) },
+    { onConflict: "key" },
+  );
+  if (error) throw Error("Could not save administrator navigation settings.");
+  revalidatePath("/manage-56buzzinbeats-qr-master-admin-page", "layout");
+}
+
 export default async function AdminSystemSettingsPage() {
   await requireAdmin();
   const supabase = createAdminClient();
   const { data: settings } = await supabase.from("system_settings").select("key, value");
   const map = Object.fromEntries((settings ?? []).map((s) => [s.key, s.value]));
+  let hiddenItems: string[] = [];
+  try {
+    const value: unknown = JSON.parse(map.admin_nav_hidden ?? "[]");
+    if (Array.isArray(value)) hiddenItems = value.filter((item): item is string => typeof item === "string");
+  } catch {
+    hiddenItems = [];
+  }
 
   return (
     <div>
@@ -68,6 +88,22 @@ export default async function AdminSystemSettingsPage() {
           <input className="rounded-lg border p-2" name={`module_${module}_testers`} defaultValue={map[`module_${module}_testers`] ?? ""}/>
         </label>)}
         <button type="submit" className="mt-2 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90">Save module availability</button>
+      </form>
+      <form action={updateAdminNavigationAction} className="mt-6 max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-1 text-lg font-bold text-slate-800">Admin Navigation</h2>
+        <p className="mb-4 text-sm text-slate-500">Hide optional links from the sidebar. This does not disable features, change customer access, or protect a route from direct access.</p>
+        <div className="space-y-3">
+          {[
+            ["digital-products", "Digital Products"],
+            ["coupons", "Coupons"],
+            ["system-update", "System Update"],
+          ].map(([key, label]) => <label key={key} className="flex items-center gap-3 text-sm font-medium text-slate-700">
+            <input type="checkbox" name="hidden_item" value={key} defaultChecked={hiddenItems.includes(key)} className="h-4 w-4 rounded border-slate-300 accent-primary focus-visible:ring-2 focus-visible:ring-primary" />
+            Hide {label} from navigation
+          </label>)}
+          <p className="pt-1 text-xs text-slate-500"><span className="font-semibold text-slate-700">Analytics</span> remains unavailable until an administration analytics workspace is implemented.</p>
+        </div>
+        <button type="submit" className="mt-5 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Save navigation</button>
       </form>
     </div>
   );
