@@ -61,7 +61,6 @@ export default function Brands({entries, create, initialSearch="", initialSort="
   else visible.sort((a,b) => Number(b.isDefault)-Number(a.isDefault));
 
   return <section className="bb-brands">
-    <header><FiLayers/><div><h1>My Brands</h1>Manage your brand identities, pages and domains in one place.</div>{create}</header>
     <dl>{["Total Brands","Landing Pages","Direct Links","Connected Domains"].map((label,i) => {
       const Icon = icons[i];
       return <div key={label}><dt><Icon/>{label}</dt><dd>{i ? entries.reduce((sum,e)=>sum+e.counts[i-1],0) : entries.length}</dd></div>;

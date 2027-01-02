@@ -681,38 +681,23 @@ export default async function Dashboard({
           </div>
         </header>
       )}
-      {!current && !detail && (
-        <dl
-          className={
-            "grid grid-cols-1 gap-2 " +
-            (section === "brands" ? "sm:grid-cols-2" : "sm:grid-cols-3")
-          }
-        >
+      {!current && !detail && section === "domains" && (
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            ...(!current && section === "brands"
-              ? [{ label: "Total brands", count: profiles.length }]
-              : []),
-            ...(section === "domains"
-              ? [
-                  { label: "Total Domains", count: domains.length },
-                  { label: "Active Domains", count: active.length },
-                ]
-              : []),
-            ...(!current && section === "brands"
-              ? [{ label: "Connected pages", count: connected.length }]
-              : []),
-            ...(section === "domains"
-              ? [
-                  {
-                    label: "Expiring Soon",
-                    count: active.filter(
-                      (d) =>
-                        d.expiry &&
-                        Date.parse(d.expiry) - timestamp <= 2592000000,
-                    ).length,
-                  },
-                ]
-              : []),
+            { label: "Total Domains", count: domains.length },
+            { label: "Active Domains", count: active.length },
+            {
+              label: "Connected pages",
+              count: new Set(domains.flatMap((domain) => domain.connected)).size,
+            },
+            {
+              label: "Expiring Soon",
+              count: active.filter(
+                (d) =>
+                  d.expiry &&
+                  Date.parse(d.expiry) - timestamp <= 2592000000,
+              ).length,
+            },
           ].map(({ label, count }) => (
             <div
               className={card + " flex items-center justify-between gap-2 py-3"}
