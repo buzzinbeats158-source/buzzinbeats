@@ -18,7 +18,7 @@ import {
 } from "@/lib/data/brand-profiles";
 import { revalidatePath } from "next/cache";
 
-import BrandNav, { brandSections } from "./BrandNav";
+import BrandNav from "./BrandNav";
 import Editor from "./Editor";
 import { validate, type Brand } from "@/lib/brand";
 import { adminDefaultTemplate } from "@/lib/data/templates";
@@ -126,7 +126,8 @@ async function save(id: string, input: Brand, images: FormData) {
       .throwOnError();
     if (!data)
       return { error: "Brand changed elsewhere. Reload before saving." };
-    revalidatePath("/dashboard/brands-domains", "layout");
+    revalidatePath("/dashboard/brands", "layout");
+    revalidatePath("/dashboard/domains", "layout");
     return { brand: await load(id, user) };
   } catch (e) {
     if (typeof e === "object" && e && "code" in e && e.code === "23505")
@@ -166,7 +167,7 @@ import {
 } from "@/lib/public-page-url";
 import { rights, target } from "@/lib/premium/service";
 import AssignSelection from "@/components/AssignSelection";
-const root = "/dashboard/brands-domains";
+const root = "/dashboard/brands";
 const card =
   "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 const button =
@@ -241,7 +242,7 @@ export default async function Dashboard({
     db
       .from("creator_domains")
       .select(
-        "host,state,brand_id,brand_primary,homepage_id,original_root,code,challenge,activated_at,premium_addons(*)",
+        "management_id,host,state,brand_id,brand_primary,homepage_id,original_root,code,challenge,activated_at,premium_addons(*)",
       )
       .eq("user_id", user.id)
       .throwOnError(),
@@ -276,19 +277,11 @@ export default async function Dashboard({
   const current = profiles.find((profile) => profile.id === selected);
   if (selected && !current) notFound();
   const base = current ? root + "/" + selected : root;
-  const tabs = current
-    ? ["Branding", "Domains", "Pages"]
-    : ["My Brands", "My Domains"];
-  const defaultTab = current
-    ? section === "domains"
-      ? "Domains"
-      : "Branding"
-    : section === "domains"
-      ? "My Domains"
-      : "My Brands";
-  const tab =
-    tabs.find((t) => t.toLowerCase().replace("my ", "") === query.tab) ||
-    defaultTab;
+  const title = section === "domains" ? "My Domains" : "My Brands";
+  const tabs = ["Branding", "Domains", "Pages"];
+  const tab = current
+    ? tabs.find((item) => item.toLowerCase() === query.tab) ?? "Branding"
+    : title;
   const names = profiles.map((p) => ({
     id: p.id,
     name: p.brand.name || "Brand",
@@ -296,6 +289,7 @@ export default async function Dashboard({
   const all = pages ?? [];
   const domains = [
     ...purchases.names.map((d) => ({
+      id: "premium_" + d.management_id,
       key: d.name,
       brand: d.brand_id,
       primary: d.is_primary,
@@ -329,6 +323,7 @@ export default async function Dashboard({
           (eligible.some((domain) => domain.name === d.host) ||
             (await eligiblePremiumHost(user.id, d.host, addon)));
         return {
+          id: "creator_" + d.management_id,
           key: d.host,
           brand: d.brand_id,
           primary: d.brand_primary,
@@ -359,7 +354,9 @@ export default async function Dashboard({
       }),
     )),
   ];
-  const scoped = domains.filter((d) => !selected || d.brand === selected);
+  const detail = domains.find((domain) => domain.id === domainId);
+  if (domainId && !detail) notFound();
+  const scoped = detail ? [detail] : domains.filter((d) => !selected || d.brand === selected);
   const connected = all.filter((p) =>
     selected ? p.brand_id === selected : p.brand_id,
   );
@@ -535,6 +532,7 @@ export default async function Dashboard({
   }
   const filtered = scoped.filter(
     (d) =>
+      detail ||
       !query.filter ||
       query.filter === "All domains" ||
       query.filter === d.status ||
@@ -583,20 +581,22 @@ export default async function Dashboard({
         {current ? (
           <nav>
             <Link className="font-semibold text-primary" href={root}>
-              Brands &amp; Domains
+              {title}
             </Link>{" "}
             / {current.brand.name}
           </nav>
         ) : (
           <div>
-            <h1 className="text-2xl font-extrabold">Brands &amp; Domains</h1>
+            <h1 className="text-2xl font-extrabold">{title}</h1>
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <Modal style={button} title="Get New Domain">
-            {purchaseForm()}
-          </Modal>
-          {!current && (
+          {(section === "domains" || current) && (
+            <Modal style={button} title="Get New Domain">
+              {purchaseForm()}
+            </Modal>
+          )}
+          {tab === "My Brands" && (
             <Modal
               style="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black"
               title="Create Brand"
@@ -626,16 +626,8 @@ export default async function Dashboard({
           ))}
         </dl>
       )}
-      {current ? (
-        tab !== "Branding" && <BrandNav base={base} active={tab.toLowerCase()} />
-      ) : (
-        <nav className="flex gap-5 overflow-auto border-b border-slate-200">
-          {tabs.map((t) => (
-            <Link key={t} aria-current={tab === t ? "page" : undefined}
-              className={"shrink-0 border-b-2 py-3 text-sm font-bold " + (tab === t ? "border-primary text-primary" : "border-transparent")}
-              href={base + "?tab=" + t.toLowerCase().replace("my ", "")}>{t}</Link>
-          ))}
-        </nav>
+      {current && (
+        <BrandNav base={base} active={tab === "Branding" ? "profile" : tab.toLowerCase()} />
       )}
       {tab === "My Brands" && (
         <CardList
@@ -650,7 +642,7 @@ export default async function Dashboard({
           }))}
         />
       )}
-      
+
       {current && tab === "Branding" && (
         <Editor
           key={current.id}
@@ -712,33 +704,37 @@ export default async function Dashboard({
       )}
       {(tab === "Domains" || tab === "My Domains") && (
         <>
-          <div className="flex flex-wrap gap-3 text-sm">
-            {[
-              "All domains",
-              "Active",
-              "Expiring soon",
-              "Expired",
-              "Disconnected",
-              "Pending Activation",
-              "Unassigned",
-            ].map((f) => (
-              <Link
-                key={f}
-                className={
-                  (query.filter || "All domains") === f
-                    ? "font-bold text-primary"
-                    : ""
-                }
-                href={"?tab=domains&filter=" + encodeURIComponent(f)}
-              >
-                {f}
-              </Link>
-            ))}
-          </div>
+          {detail ? (
+            <Link href="/dashboard/domains" className="font-bold text-primary">All domains</Link>
+          ) : (
+            <div className="flex flex-wrap gap-3 text-sm">
+              {[
+                "All domains",
+                "Active",
+                "Expiring soon",
+                "Expired",
+                "Disconnected",
+                "Pending Activation",
+                "Unassigned",
+              ].map((f) => (
+                <Link
+                  key={f}
+                  className={
+                    (query.filter || "All domains") === f
+                      ? "font-bold text-primary"
+                      : ""
+                  }
+                  href={"?tab=domains&filter=" + encodeURIComponent(f)}
+                >
+                  {f}
+                </Link>
+              ))}
+            </div>
+          )}
           {current && (
             <Link
               className="inline-block font-semibold text-primary"
-              href={root + "?tab=domains&filter=Unassigned"}
+              href="/dashboard/domains?filter=Unassigned"
             >
               Assign an existing domain
             </Link>
@@ -746,7 +742,8 @@ export default async function Dashboard({
           <CardList
             key={query.filter}
             kind="domains"
-            initialSearch={query.q}
+            detail={!!detail}
+            initialSearch={detail ? "" : query.q}
             empty="No domains in this view."
             cards={[
               ...filtered.map((d) => {
@@ -810,7 +807,7 @@ export default async function Dashboard({
                         />
                         <div className="min-w-0 flex-1">
                           <h2 className="text-base font-bold wrap-anywhere">
-                            {hostname}
+                            {detail ? hostname : <Link href={"/dashboard/domains/" + d.id}>{hostname}</Link>}
                           </h2>
                           <p>
                             {d.type} · <strong>{state}</strong>

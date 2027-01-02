@@ -21,10 +21,10 @@ const NAV_ITEMS = [
   { href: "/dashboard/pages/create", icon: "add_circle", label: "Create New" },
   { href: "/dashboard/pages", icon: "description", label: "My Pages" },
   { href: linksProductsPath, icon: "link", label: "Links & Products" },
-  { href: "/dashboard/brands-domains", icon: "palette", label: "Brands & Domains" },
+  { href: "/dashboard/brands", icon: "palette", label: "My Brands" },
   { href: "/dashboard/landing-layouts", icon: "dashboard_customize", label: "Templates" },
   { href: "/dashboard/analytics", icon: "analytics", label: "Click Analytics" },
-  { href: "/profile/domains", icon: "language", label: "Domains & Subdomains" },
+  { href: "/dashboard/domains", icon: "language", label: "My Domains" },
   { href: "/dashboard/settings", icon: "settings", label: "Settings" },
 ];
 

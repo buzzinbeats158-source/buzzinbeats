@@ -66,7 +66,7 @@ export default function CardList({
       )}
       {visible.length ? (
         <div
-          className={detail?"block":`grid gap-4 md:grid-cols-2 ${kind === "brands" ? "xl:grid-cols-3" : ""}`}
+          className={detail?"block":`grid grid-cols-1 gap-4 md:grid-cols-2 ${kind === "brands" ? "xl:grid-cols-3" : ""}`}
         >
           {visible.map(({ card }) => card)}
         </div>
