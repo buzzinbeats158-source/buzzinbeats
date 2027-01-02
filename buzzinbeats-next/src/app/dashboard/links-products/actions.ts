@@ -172,13 +172,25 @@ export async function recheckItems(selection?: string[]) {
   const { data, error } = await query.order("id").limit(100);
   if (error) throw Error("Could not load the selected links.");
   let queued = selection ? 0 : await recheck(null);
+  let failed = 0;
   for (const item of data) {
-    if (item.kind === "products") queued += await recheck(item.id);
-    else {
-      const result = await db.rpc("queue_redirect_check", { owner_id: user.id, rid: item.id });
-      if (result.data) queued++;
+    try {
+      if (item.kind === "products") {
+        queued += await recheck(item.id);
+      } else {
+        const result = await db.rpc("queue_redirect_check", { owner_id: user.id, rid: item.id });
+        if (result.error) failed++;
+        else if (result.data) queued++;
+      }
+    } catch {
+      // Earlier jobs may already be queued. Continue without retrying those jobs.
+      failed++;
     }
   }
   revalidatePath(linksProductsPath);
+  if (selection) {
+    const skipped = Math.max(0, selection.length - queued - failed);
+    return { message: `${queued} queued · ${failed} failed · ${skipped} skipped (unavailable, pending or over allowance).` };
+  }
   return { message: queued ? `${queued} checks queued.` : "No checks queued. Check your allowance or pending jobs." };
 }
