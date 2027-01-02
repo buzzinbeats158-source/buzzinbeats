@@ -30,6 +30,7 @@ const NAV_ITEMS = [
 
 function isActive(pathname: string, href: string) {
   if (href === "/dashboard") return pathname === "/dashboard";
+  if (href === linksProductsPath && pathname.startsWith("/dashboard/manage/")) return true;
   return pathname === href || pathname.startsWith(href + "/");
 }
 
