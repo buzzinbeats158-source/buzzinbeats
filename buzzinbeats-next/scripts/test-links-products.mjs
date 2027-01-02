@@ -115,5 +115,102 @@ await sql("update pages set is_published=false where id=3");
 const [{ placement }] = await sql("select attach_product(1,3) placement");
 assert.equal((await sql("select detach_draft_product(1,$1) detached", [placement]))[0].detached, true);
 assert.equal(Number((await read("product:1")).page_count), 2);
+// Exercise the server component against the migrated fixture. The adapter translates
+// its PostgREST filters to parameterized SQL so facets use the same view as edits.
+const { default: ts } = await import("typescript");
+const source = readFileSync(new URL("../src/app/dashboard/links-products/page.tsx", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+});
+const features = { products: true, health: true, redirects: true };
+let viewCalls = 0;
+function from(table) {
+  assert.equal(table, "dashboard_link_items");
+  viewCalls++;
+  const predicates = [];
+  const values = [];
+  const bind = value => "$" + values.push(value);
+  return {
+    select(columns, options = {}) { this.columns = columns; this.head = options.head; return this; },
+    eq(key, value) { predicates.push(key + "=" + bind(value)); return this; },
+    in(key, entries) { predicates.push(key + " in (" + entries.map(bind).join(",") + ")"); return this; },
+    ilike(key, value) { predicates.push(key + " ilike " + bind(value)); return this; },
+    contains(key, value) { predicates.push(key + " @> " + bind(value) + "::jsonb"); return this; },
+    order() { return this; },
+    range(start, end) { this.rangeSql = " order by item_key limit " + (end - start + 1) + " offset " + start; return this; },
+    maybeSingle() { this.single = true; return this; },
+    async then(resolve, reject) {
+      try {
+        const where = " from dashboard_link_items where " + predicates.join(" and ");
+        const [{ n }] = await sql("select count(*)::int n" + where, values);
+        const rows = this.head ? [] : await sql("select " + this.columns + where + (this.rangeSql || ""), values);
+        resolve({ count: n, data: this.single ? rows[0] : rows });
+      } catch (error) { reject(error); }
+    },
+  };
+}
+const dependencies = {
+  getCurrentUser: () => ({ id: 1 }), customerFeatures: () => features, visible: () => true,
+  createAdminClient: () => ({ from }), publicStorageUrl: () => null, parseStringArray: value => Array.isArray(value) ? value : JSON.parse(value),
+  dashboardRows: () => [], supported: () => false, publicPageUrl: () => "https://example.org/test",
+};
+const moduleExports = {};
+new Function("exports", "require", outputText)(moduleExports, name =>
+  name === "react/jsx-runtime" ? { jsx: (_, props) => props } : dependencies);
+const dashboard = params => moduleExports.default({ searchParams: Promise.resolve(params) });
+const all = await dashboard({});
+assert.equal(all.counts.all, 3);
+assert.equal(all.counts.products, 1);
+assert.equal(all.counts.total, all.items.length);
+assert.equal(viewCalls, 8);
+assert.equal(all.items.find(row => row.item_key === "product:1").page_count, 2);
+assert.equal(all.counts.warnings, 0);
+assert.equal(all.counts.healthy, 0);
+assert.equal(all.counts.unchecked, 2);
+assert.equal((await dashboard({ health: "not monitored" })).items.length, 1);
+await sql("update pages set is_published=true where id=3");
+const warnings = await dashboard({ healthGroup: "warnings" });
+assert.equal(warnings.counts.direct, 1);
+assert.equal(warnings.items[0].health, "unverified");
+const scoped = await dashboard({ type: "products", healthGroup: "broken", page: "3" });
+assert.equal(scoped.counts.total, 1);
+assert.equal(scoped.counts.products, 0);
+assert.equal(scoped.page, 1);
+assert.deepEqual(scoped.items, []);
+const deep = await dashboard({ filter: "attention", product: "1" });
+assert.equal(deep.focused.item_key, "product:1");
+assert(!deep.items.some(item => item.item_key === deep.focused.item_key));
+assert.equal((await dashboard({ filter: "links" })).items.length, 2);
+assert.equal((await dashboard({ filter: "products", connected: "2", q: "Shared" })).items.length, 1);
+assert.equal((await dashboard({ connected: "2", q: "Sh_red" })).items.length, 0);
+assert.equal((await dashboard({ detail: "redirect:777" })).focused, null);
+features.health = false;
+const disabled = await dashboard({ healthGroup: "broken", health: "broken" });
+assert.equal(disabled.counts.total, undefined);
+assert.equal(disabled.items.length, 3);
+assert(disabled.items.every(row => !row.checking && !row.results.length));
+features.redirects = false;
+assert.equal((await dashboard({ type: "external" })).items.length, 1);
+
+features.redirects = true;
+features.health = true;
+for (const [status, group] of [
+  ["healthy", "healthy"], ["redirected", "healthy"], ["access restricted", "warnings"],
+  ["rate limited", "warnings"], ["temporary issue", "warnings"], ["unverified", "warnings"],
+  ["warning", "warnings"], ["broken", "broken"], ["unchecked", "unchecked"],
+]) {
+  await sql("update redirect_health set status=$1 where redirect_id=2", [status]);
+  const filtered = await dashboard({ type: "direct", healthGroup: group });
+  assert.equal(filtered.counts[group], 1, status);
+  assert.equal(filtered.counts.total, 1, status);
+  assert.equal(filtered.items[0].health, status);
+}
+await sql("insert into redirect_links(id,user_id,page_id,title,destination_url,created_at,updated_at,status) select n,1,1,'Page test '||n,'https://example.org/'||n,now(),now(),'active' from generate_series(10,36)n");
+const pageOne = await dashboard({ type: "external", size: "25" });
+const pageTwo = await dashboard({ type: "external", size: "25", page: "2" });
+assert.equal(pageOne.items.length, 25);
+assert.equal(pageTwo.items.length, 3);
+assert.deepEqual(pageOne.counts, pageTwo.counts);
+assert.equal(new Set([...pageOne.items, ...pageTwo.items].map(item => item.item_key)).size, 28);
 await db.close();
 console.log("Unified dashboard data, snapshot edits, monitoring and mocked email checks passed.");
