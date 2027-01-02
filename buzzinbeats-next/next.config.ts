@@ -16,8 +16,8 @@ const nextConfig: NextConfig = {
         env: {
           NEXT_PUBLIC_BB_STAGING: "yes",
           NEXT_PUBLIC_SITE_URL: process.env.VERCEL
-            ? "https://staging.buzzingbeats.com"
-            : process.env.NEXT_PUBLIC_SITE_URL || "https://staging.buzzingbeats.com",
+            ? "https://buzzin-stage.vercel.app"
+            : process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
           NEXT_PUBLIC_SUPABASE_URL: ready
             ? `https://${ref}.supabase.co`
             : "http://127.0.0.1:54321",
