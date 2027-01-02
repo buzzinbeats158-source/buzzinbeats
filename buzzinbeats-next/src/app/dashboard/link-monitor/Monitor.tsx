@@ -1,7 +1,8 @@
 "use client";
+
+import { useActiveRefresh } from "../useActiveRefresh";
 import { useState, useRef, useEffect, useTransition } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import {
   replaceLinks,
   recheck,
@@ -142,18 +143,12 @@ export default function Monitor({
     [],
   );
   const [busy, start] = useTransition();
-  const router = useRouter();
   const modal = useRef<HTMLDialogElement>(null);
   const current = products.find((p) => p.id === id);
   useEffect(() => {
     if (current) modal.current?.showModal();
   }, [current]);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!document.hidden) router.refresh();
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [router]);
+  useActiveRefresh(true);
   function open(p: Product, only = false) {
     setOffers([]);
     I(p.id);

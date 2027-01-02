@@ -16,6 +16,7 @@ import {
 type Props = {
   recovery?: string;
   initial?: string;
+  mode?: "buy" | "create";
   renew?: string;
   now: number;
   purchaseCheckout: boolean;
@@ -42,6 +43,7 @@ const button =
 const field =
   "mt-2 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 font-medium outline-orange-600";
 export default function BrandUrl({
+  mode,
   recovery,
   initial,
   renew,
@@ -219,7 +221,7 @@ export default function BrandUrl({
   }
   return (
     <section className="space-y-5 px-4 pb-6 text-sm text-slate-950 sm:px-6">
-      {!renewal || names.some((domain) => domain.name === renewal) ? (
+      {mode === "create" && credit ? null : !renewal || names.some((domain) => domain.name === renewal) ? (
         <form
           className="grid gap-4 sm:grid-cols-3 [&>label]:min-w-0 [&>label]:font-bold"
           onSubmit={(e) => {
@@ -528,7 +530,7 @@ export default function BrandUrl({
             </button>
           </div>
         ))}
-      {!renew && credit && (
+      {mode !== "buy" && !renew && credit && (
         <>
           <label className="block">
             Use a credit to activate or renew

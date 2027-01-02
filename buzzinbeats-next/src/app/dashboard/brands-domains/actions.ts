@@ -27,7 +27,7 @@ async function owner() {
 
 const duplicate =
   "A brand with this name already exists. Please choose a different name.";
-export async function updateBrand(_: string, form: FormData) {
+export async function updateBrand(_: string | { createdId: string }, form: FormData): Promise<string | { createdId: string }> {
   const uid = await owner(),
     db = createAdminClient();
   const operation = String(form.get("operation"));
@@ -125,6 +125,10 @@ export async function updateBrand(_: string, form: FormData) {
           .throwOnError();
         const domainId=String(form.get("domainId")||"");
         const draft=String(form.get("draft")||"");
+        if (!domainId) {
+          revalidatePath("/dashboard", "layout");
+          return { createdId: data!.id as string };
+        }
         target=/^(premium|creator)_[a-f0-9-]{36}$/.test(domainId)
           ? "/dashboard/domains/"+domainId+"?tab=overview&brand="+data!.id+(/^[a-f0-9-]{36}$/.test(draft)?"&draft="+draft:"")+"#assignment"
           : target+"/"+data!.id;

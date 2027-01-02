@@ -1,5 +1,7 @@
 "use client";
 
+import { useActiveRefresh } from "../useActiveRefresh";
+
 import AssignSelection from "@/components/AssignSelection";
 import type { AssignmentBrand, AssignmentDomain } from "@/components/BrandAssignment";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
@@ -75,11 +77,7 @@ export default function DashboardTable({ items, counts, filter, sort, page, size
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-  useEffect(() => {
-    if (!flags.health) return;
-    const timer = setInterval(() => { if (!document.hidden && !expanded) router.refresh(); }, 30_000);
-    return () => clearInterval(timer);
-  }, [flags.health, expanded, router]);
+  useActiveRefresh(flags.health && !expanded);
   const activeColumns = columns.filter(([label]) => !hidden.includes(label));
   const base = { ...Object.fromEntries(Object.entries(search).filter(([, value]) => value)), filter, sort, size: String(size), page: String(page) };
   const sortUrl = (first: string, second: string) => linksProductsUrl({ ...base, sort: sort === first ? second : first, page: "1" });

@@ -19,6 +19,7 @@ export default function ImageCropField({
   hoverIcon = "edit",
   applyButtonClassName,
   horizontalActions = false,
+  brandLayout = false,
   previewStageClassName,
 }: {
   name: string;
@@ -38,6 +39,7 @@ export default function ImageCropField({
   applyButtonClassName?: string;
   /** Optional shared preview stage for keeping neighboring upload actions aligned. */
   horizontalActions?: boolean;
+  brandLayout?: boolean;
   previewStageClassName?: string;
 }) {
   const [preview, setPreview] = useState<string | null>(existingImageUrl ?? null);
@@ -171,12 +173,34 @@ export default function ImageCropField({
 
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
+      {!brandLayout && <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>}
 
       <input ref={fileInputRef} type="file" name={name} accept="image/*" className="hidden" />
       <input ref={pickerInputRef} type="file" accept={onApply ? "image/png,image/jpeg,image/webp" : "image/*"} className="hidden" onChange={handlePick} />
 
-      {onApply ? (
+      {brandLayout && onApply ? (
+        <div className={name === "favicon" ? "flex items-center gap-3" : "relative"}>
+          <button type="button" aria-label={"Change " + label} onClick={() => pickerInputRef.current?.click()}
+            className={sizeClassName + " relative grid place-items-center overflow-hidden bg-gradient-to-br from-orange-100 via-orange-200 to-orange-500 shadow-md " +
+              (name === "logo" ? "rounded-full border-4 border-white" : "rounded-xl")}>
+            {currentPreview ? <img src={currentPreview} alt="" className="absolute inset-0 size-full object-cover" /> :
+              <span className="material-symbols-outlined text-orange-900">{name === "logo" ? "person" : "image"}</span>}
+          </button>
+          <div className={name === "favicon" ? "grid gap-1" : name === "cover" ? "absolute right-3 top-3" : "absolute bottom-0 right-2"}>
+            <button type="button" aria-label={"Edit " + label}
+              onClick={() => currentPreview && name !== "favicon" ? openEditor(original.current || currentPreview) : pickerInputRef.current?.click()}
+              className={"inline-flex items-center justify-center gap-2 text-xs font-bold shadow-sm " +
+                (name === "cover" ? "rounded-lg bg-black/65 px-3 py-2 text-white" : name === "logo" ? "size-9 rounded-full border border-stone-200 bg-white" : "rounded-lg border border-orange-200 px-3 py-2 text-orange-700")}>
+              <span className="material-symbols-outlined text-[18px]">{name === "favicon" ? "upload" : "photo_camera"}</span>
+              {name === "cover" ? "Edit Cover" : name === "favicon" ? "Change Favicon" : null}
+            </button>
+            {name === "favicon" && <small>Recommended 32 × 32 px (PNG)</small>}
+          </div>
+          {currentPreview && <button type="button" aria-label={"Remove " + label} title={"Remove " + label}
+            className={"grid size-6 place-items-center rounded-full bg-white text-red-700 shadow " + (name === "cover" ? "absolute bottom-3 right-3" : name === "logo" ? "absolute top-1 right-1" : "")}
+            onClick={() => { original.current = ""; onApply(""); }}>×</button>}
+        </div>
+      ) : onApply ? (
         <div className={horizontalActions ? "flex items-center gap-4 text-xs" : "flex flex-wrap items-center gap-1.5 text-xs"}>
           {previewStageClassName ? (
             <div className={`${horizontalActions ? "w-2/5 max-w-96 shrink-0" : "w-full"} ${previewStageClassName}`}>

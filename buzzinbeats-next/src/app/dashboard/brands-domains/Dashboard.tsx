@@ -10,8 +10,33 @@ import { publicStorageUrl } from "@/lib/storage";
 import { requireFeature } from "@/lib/data/features";
 import { getCurrentUser } from "@/lib/data/current-user";
 import Link from "next/link";
+
 import CardList from "./CardList";
-import { FiGlobe } from "react-icons/fi";
+const orange =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-4 py-2.5 font-bold text-white shadow-sm hover:brightness-95";
+const outline =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold shadow-sm hover:border-orange-400 dark:bg-slate-900";
+const hero =
+  "flex flex-wrap items-center gap-4 rounded-xl bg-[radial-gradient(ellipse_at_bottom_right,#ff812b,transparent_28%),linear-gradient(110deg,#fff,#fff5ef_60%,#ffcca0)] text-sm text-slate-950";
+const sections = [
+  ["overview", "Overview", FiGrid],
+  ["assignment", "Assignment", FiLayers],
+  ["pages", "Pages & Routing", FiLink],
+  ["billing", "Renewal & Billing", FiCreditCard],
+  ["dns", "DNS & Connection", FiServer],
+  ["settings", "Settings", FiSettings],
+  ["activity", "Activity & Logs", FiClock],
+] as const;
+import {
+  FiGlobe,
+  FiGrid,
+  FiLayers,
+  FiLink,
+  FiCreditCard,
+  FiServer,
+  FiSettings,
+  FiClock,
+} from "react-icons/fi";
 import {
   getBrandOwner,
   brandProfiles,
@@ -19,7 +44,7 @@ import {
 } from "@/lib/data/brand-profiles";
 import { revalidatePath } from "next/cache";
 
-import BrandNav from "./BrandNav";
+
 import Editor from "./Editor";
 import { validate, type Brand } from "@/lib/brand";
 import { adminDefaultTemplate } from "@/lib/data/templates";
@@ -93,7 +118,12 @@ async function save(id: string, input: Brand, images: FormData) {
           !process.env.STAGING_R2_PUBLIC_BUCKET);
       if (localStorageFallback) {
         const localPath = path.replace(/^uploads\//, "");
-        const file = resolve(process.cwd(), ".next", "local-brand-assets", localPath);
+        const file = resolve(
+          process.cwd(),
+          ".next",
+          "local-brand-assets",
+          localPath,
+        );
         await mkdir(dirname(file), { recursive: true });
         await writeFile(file, content);
         brand[key] = "/api/local-brand-assets/" + localPath;
@@ -137,7 +167,10 @@ async function save(id: string, input: Brand, images: FormData) {
           "A brand with this name already exists. Please choose a different name.",
       };
     console.error("Brand profile save failed", e);
-    if (e instanceof Error && e.message === "Staging storage has not been configured")
+    if (
+      e instanceof Error &&
+      e.message === "Staging storage has not been configured"
+    )
       return { error: "Image storage is not configured for this environment." };
     return { error: "Could not save your brand changes. Try again." };
   }
@@ -282,7 +315,7 @@ export default async function Dashboard({
   const title = section === "domains" ? "My Domains" : "My Brands";
   const tabs = ["Branding", "Domains", "Pages"];
   const tab = current
-    ? tabs.find((item) => item.toLowerCase() === query.tab) ?? "Branding"
+    ? (tabs.find((item) => item.toLowerCase() === query.tab) ?? "Branding")
     : title;
   const names = profiles.map((p) => ({
     id: p.id,
@@ -314,51 +347,57 @@ export default async function Dashboard({
           .map((a) => a.page_id) || [],
     })),
     ...(await Promise.all(
-      (premiumDomains || []).filter(d => d.host.endsWith(".15bzz.com")).map(async (d) => {
-        const entitlement = access.find((r) => r.code === d.code);
-        const addon = Array.isArray(d.premium_addons)
-          ? d.premium_addons[0]
-          : d.premium_addons;
-        const usable =
-          d.state === "Connected" &&
-          addon &&
-          (eligible.some((domain) => domain.name === d.host) ||
-            (await eligiblePremiumHost(user.id, d.host, addon)));
-        return {
-          id: "creator_" + d.management_id,
-          key: d.host,
-          brand: d.brand_id,
-          primary: d.brand_primary,
-          expiry: entitlement?.paid_until || entitlement?.granted_until,
-          activated: d.activated_at,
-          status: usable
-            ? "Active"
-            : d.state === "Disconnected"
-              ? "Disconnected"
-              : entitlement &&
-                  !entitlement.usable &&
-                  (entitlement.paid_until || entitlement.granted_until)
-                ? "Expired"
-                : "Connection Verification Required",
-          type: d.code === "custom" ? "Custom domain" : "Premium address",
-          homepage: d.homepage_id,
-          rootOverridden: Boolean(d.original_root),
-          paid: false as const,
-          code: d.code,
-          connection: d.state,
-          challenge: d.challenge,
-          entitled: Boolean(entitlement?.usable),
-          paths: premiumPaths?.filter((m) => m.host === d.host) || [],
-          connected:
-            choices?.filter((c) => c.host === d.host).map((c) => c.page_id) ||
-            [],
-        };
-      }),
+      (premiumDomains || [])
+        .filter((d) => d.host.endsWith(".15bzz.com"))
+        .map(async (d) => {
+          const entitlement = access.find((r) => r.code === d.code);
+          const addon = Array.isArray(d.premium_addons)
+            ? d.premium_addons[0]
+            : d.premium_addons;
+          const usable =
+            d.state === "Connected" &&
+            addon &&
+            (eligible.some((domain) => domain.name === d.host) ||
+              (await eligiblePremiumHost(user.id, d.host, addon)));
+          return {
+            id: "creator_" + d.management_id,
+            key: d.host,
+            brand: d.brand_id,
+            primary: d.brand_primary,
+            expiry: entitlement?.paid_until || entitlement?.granted_until,
+            activated: d.activated_at,
+            status: usable
+              ? "Active"
+              : d.state === "Disconnected"
+                ? "Disconnected"
+                : entitlement &&
+                    !entitlement.usable &&
+                    (entitlement.paid_until || entitlement.granted_until)
+                  ? "Expired"
+                  : "Connection Verification Required",
+            type: d.code === "custom" ? "Custom domain" : "Premium address",
+            homepage: d.homepage_id,
+            rootOverridden: Boolean(d.original_root),
+            paid: false as const,
+            code: d.code,
+            connection: d.state,
+            challenge: d.challenge,
+            entitled: Boolean(entitlement?.usable),
+            paths: premiumPaths?.filter((m) => m.host === d.host) || [],
+            connected:
+              choices?.filter((c) => c.host === d.host).map((c) => c.page_id) ||
+              [],
+          };
+        }),
     )),
   ];
   const detail = domains.find((domain) => domain.id === domainId);
+  const panel =
+    sections.find(([key]) => key === query.panel)?.[0] ?? "overview";
   if (domainId && !detail) notFound();
-  const scoped = detail ? [detail] : domains.filter((d) => !selected || d.brand === selected);
+  const scoped = detail
+    ? [detail]
+    : domains.filter((d) => !selected || d.brand === selected);
   const connected = all.filter((p) =>
     selected ? p.brand_id === selected : p.brand_id,
   );
@@ -495,26 +534,24 @@ export default async function Dashboard({
             </div>
           </details>
         </div>
-        <div className="break-all text-sm">
-          {primary ? (
-            <>
-              {brandedHostname(primary.key)} · Active{" "}
-              {current &&
-                primary.expiry &&
-                "· Expires " + primary.expiry.slice(0, 10)}
-            </>
-          ) : (
-            "Standard Buzzing Beat address"
-          )}
-        </div>
+        {current && (
+          <div className="break-all text-sm">
+            {primary ? (
+              <>
+                {brandedHostname(primary.key)} · Active{" "}
+                {primary.expiry && "· Expires " + primary.expiry.slice(0, 10)}
+              </>
+            ) : (
+              "Standard Buzzing Beat address"
+            )}
+          </div>
+        )}
         {!current && (
           <>
             <p className="text-sm">
               {linked.filter((p) => p.workspace === "links").length} Landing
               Pages · {linked.filter((p) => p.workspace === "direct").length}{" "}
-              Direct Links ·{" "}
-              {owned.filter((domain) => domain.status === "Active").length}{" "}
-              active domains
+              Direct Links
             </p>
             {current ? (
               <div className="flex flex-wrap gap-3 text-primary">
@@ -569,45 +606,122 @@ export default async function Dashboard({
     (p) => !query.type || query.type === p.workspace,
   );
   return (
-    <div className="mx-auto max-w-6xl space-y-5 text-slate-900">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        {current ? (
-          <nav>
-            <Link className="font-semibold text-primary" href={root}>
-              {title}
-            </Link>{" "}
-            / {current.brand.name}
-          </nav>
-        ) : (
-          <div>
-            <h1 className="text-2xl font-extrabold">{title}</h1>
+    <div
+      className={
+        "mx-auto space-y-4 text-slate-950 dark:text-white " +
+        (section === "domains" ? "max-w-[1320px]" : "max-w-6xl")
+      }
+    >
+      {detail ? (
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+            <Link href="/dashboard/domains">
+              <span className="text-orange-600">← My Domains</span> › Manage
+              Domain
+            </Link>
+            <Link className={outline} href={"?panel=pages"}>
+              View Connected Pages ↗
+            </Link>
           </div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {(section === "domains" || current) && (
-            <Modal style={button} title="Get New Domain">
-              {purchaseForm()}
-            </Modal>
+          <div className={hero + " p-5"}>
+            <FiGlobe className="size-12 rounded-full bg-orange-100 p-2 text-orange-600" />
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold wrap-anywhere">
+                {brandedHostname(detail.key)}{" "}
+                <span className="rounded-full bg-white px-3 py-1 text-sm">
+                  {detail.status}
+                </span>
+              </h1>
+              {detail.type} · Expires {detail.expiry?.slice(0, 10) || "—"}{" "}
+              {detail.expiry &&
+                " · " +
+                  Math.max(
+                    0,
+                    Math.ceil(
+                      (Date.parse(detail.expiry) - timestamp) / 86400000,
+                    ),
+                  ) +
+                  " days remaining"}
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header
+          className={
+            section === "domains"
+              ? hero + " justify-between p-4"
+              : "flex flex-wrap items-center justify-between gap-4"
+          }
+        >
+          {current ? (
+            <nav>
+              <Link className="font-semibold text-primary" href={root}>
+                {title}
+              </Link>{" "}
+              / {current.brand.name}
+            </nav>
+          ) : (
+            <div>
+              <h1 className="text-2xl font-extrabold">{title}</h1>
+              {section === "domains" && (
+                <p className="text-sm">
+                  Manage your custom and subdomains, assignments, renewals and
+                  connections.
+                </p>
+              )}
+            </div>
           )}
-          {tab === "My Brands" && (
-            <Modal
-              style="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black"
-              title="Create Brand"
-            >
-              <Identity names={names} operation="create" />
-            </Modal>
-          )}
-        </div>
-      </header>
-      {current && summary(current)}
-      {!current && (
-        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="flex flex-wrap gap-2">
+            {(section === "domains" || current) && (
+              <>
+                {!current && (
+                  <Link className={outline} href="?filter=Unassigned">
+                    Connect Existing Domain
+                  </Link>
+                )}
+                <Modal style={current ? button : orange} title="Get New Domain">
+                  {purchaseForm()}
+                </Modal>
+              </>
+            )}
+            {tab === "My Brands" && (
+              <Modal
+                style="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black"
+                title="Create Brand"
+              >
+                <Identity names={names} operation="create" />
+              </Modal>
+            )}
+          </div>
+        </header>
+      )}
+      {current && summary(current)}{" "}
+      {!current && !detail && (
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            ...(!current
-              ? [{ label: "Total brands", count: profiles.length }]
+            ...(section === "domains"
+              ? [{ label: "Total Domains", count: domains.length }]
+              : [{ label: "Total brands", count: profiles.length }]),
+            { label: "Active Domains", count: active.length },
+            {
+              label: "Connected pages",
+              count:
+                section === "domains"
+                  ? new Set(domains.flatMap((d) => d.connected)).size
+                  : connected.length,
+            },
+            ...(section === "domains"
+              ? [
+                  {
+                    label: "Expiring Soon",
+                    count: active.filter(
+                      (d) =>
+                        d.expiry &&
+                        Date.parse(d.expiry) - timestamp <= 2592000000,
+                    ).length,
+                  },
+                ]
               : []),
-            { label: "Active domains", count: active.length },
-            { label: "Connected pages", count: connected.length },
           ].map(({ label, count }) => (
             <div
               className={card + " flex items-center justify-between gap-2 py-3"}
@@ -619,9 +733,9 @@ export default async function Dashboard({
           ))}
         </dl>
       )}
-      {current && (
-        <BrandNav base={base} active={tab === "Branding" ? "profile" : tab.toLowerCase()} />
-      )}
+
+
+
       {tab === "My Brands" && (
         <CardList
           kind="brands"
@@ -635,7 +749,6 @@ export default async function Dashboard({
           }))}
         />
       )}
-
       {current && tab === "Branding" && (
         <Editor
           key={current.id}
@@ -645,6 +758,8 @@ export default async function Dashboard({
             .map((n) => n.name)}
           initial={await load(current.id, user)}
           save={save.bind(null, current.id)}
+          active={["contact","social","appearance","visibility"].includes(query.tab) ? query.tab : "profile"}
+
         />
       )}
       {tab === "Pages" && (
@@ -697,10 +812,8 @@ export default async function Dashboard({
       )}
       {(tab === "Domains" || tab === "My Domains") && (
         <>
-          {detail ? (
-            <Link href="/dashboard/domains" className="font-bold text-primary">All domains</Link>
-          ) : (
-            <div className="flex flex-wrap gap-3 text-sm">
+          {!detail && (
+            <nav className="flex overflow-x-auto border-b border-slate-100 pb-1 text-sm font-bold whitespace-nowrap">
               {[
                 "All domains",
                 "Active",
@@ -714,16 +827,16 @@ export default async function Dashboard({
                   key={f}
                   className={
                     (query.filter || "All domains") === f
-                      ? "font-bold text-primary"
-                      : ""
+                      ? orange
+                      : "px-5 py-2 hover:text-orange-700"
                   }
                   href={"?tab=domains&filter=" + encodeURIComponent(f)}
                 >
                   {f}
                 </Link>
               ))}
-            </div>
-          )}
+            </nav>
+          )}{" "}
           {current && (
             <Link
               className="inline-block font-semibold text-primary"
@@ -733,6 +846,8 @@ export default async function Dashboard({
             </Link>
           )}
           <CardList
+            brands={names}
+            initialSort={query.sort}
             key={query.filter}
             kind="domains"
             detail={!!detail}
@@ -786,26 +901,50 @@ export default async function Dashboard({
                   (stagingSubdomains ||
                     renewalPrices.some(Boolean) ||
                     logs.some((order) => order.paid));
+
+                const href = "/dashboard/domains/" + d.id;
                 return {
                   label: hostname,
+                  brand: d.brand ?? "",
+                  pages: assigned.length,
                   card: (
                     <article
                       key={d.key}
-                      className={card + " min-w-0 space-y-4 text-sm"}
+                      className={
+                        detail
+                          ? "min-w-0 space-y-4 text-sm"
+                          : card +
+                            " min-w-0 space-y-3 text-sm hover:border-orange-300"
+                      }
                     >
-                      <header className="flex items-start gap-3">
+                      <header className="flex items-center gap-2">
                         <FiGlobe
-                          className="mt-1 size-5 shrink-0 text-primary"
+                          className="size-10 shrink-0 rounded-full bg-orange-100 p-2 text-orange-600"
                           aria-hidden
                         />
                         <div className="min-w-0 flex-1">
                           <h2 className="text-base font-bold wrap-anywhere">
-                            {detail ? hostname : <Link href={"/dashboard/domains/" + d.id}>{hostname}</Link>}
+                            {detail ? (
+                              hostname
+                            ) : (
+                              <Link href={"/dashboard/domains/" + d.id}>
+                                {hostname}
+                              </Link>
+                            )}
                           </h2>
-                          <p>
-                            {d.type} · <strong>{state}</strong>
-                          </p>
+                          <p className="text-xs">{d.type}</p>
                         </div>
+                        <strong
+                          className={
+                            "rounded-full px-2 py-1 text-xs " +
+                            (active
+                              ? "bg-green-100 text-green-800"
+                              : "bg-orange-100 text-orange-900")
+                          }
+                        >
+                          {state}
+                        </strong>
+
                         {url && (
                           <details className="relative">
                             <summary
@@ -827,58 +966,211 @@ export default async function Dashboard({
                           </details>
                         )}
                       </header>
-                      <dl className="grid grid-cols-2 gap-2 wrap-anywhere">
-                        <div>
-                          <dt className="text-slate-500">Assigned brand</dt>
-                          <dd>{brand || "Unassigned"}</dd>
+                      {!detail && (
+                        <>
+                          <dl className="domain-facts grid grid-cols-2 gap-3 border-y border-slate-100 py-3 wrap-anywhere">
+                            <div>
+                              <dt className="text-slate-500">Assigned brand</dt>
+                              <dd>{brand || "Unassigned"}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-500">Role</dt>
+                              <dd>
+                                {brand
+                                  ? d.primary
+                                    ? "Primary"
+                                    : "Secondary"
+                                  : "—"}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-500">
+                                Connected pages
+                              </dt>
+                              <dd>{assigned.length}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-500">Expiry</dt>
+                              <dd>{d.expiry?.slice(0, 10) || "—"}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-500">Renewal</dt>
+                              <dd>{d.paid ? "Manual" : "Subscription"}</dd>
+                            </div>
+                            {remaining !== null && (
+                              <div>
+                                <dt className="text-slate-500">
+                                  Remaining validity
+                                </dt>
+                                <dd>{remaining} days</dd>
+                              </div>
+                            )}
+                          </dl>
+                        </>
+                      )}
+                      {!detail ? (
+                        <div className="grid grid-cols-2 gap-2 text-center text-xs font-bold">
+                          <Link className={orange} href={href}>
+                            <FiSettings /> Manage Domain
+                          </Link>
+                          {canRenew ? (
+                            <Modal style={outline} title="Renew Domain">
+                              {purchaseForm(d.key)}
+                            </Modal>
+                          ) : (
+                            <Link
+                              className={outline}
+                              href={href + "?panel=settings"}
+                            >
+                              Connection
+                            </Link>
+                          )}
                         </div>
-                        <div>
-                          <dt className="text-slate-500">Role</dt>
-                          <dd>
-                            {brand
-                              ? d.primary
-                                ? "Primary"
-                                : "Secondary"
-                              : "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-slate-500">Connected pages</dt>
-                          <dd>{assigned.length}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-slate-500">Expiry</dt>
-                          <dd>{d.expiry?.slice(0, 10) || "—"}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-slate-500">Renewal</dt>
-                          <dd>{d.paid ? "Manual" : "Subscription"}</dd>
-                        </div>
-                        {remaining !== null && (
-                          <div>
-                            <dt className="text-slate-500">
-                              Remaining validity
-                            </dt>
-                            <dd>{remaining} days</dd>
-                          </div>
-                        )}
-                      </dl>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Modal
-                          title="Manage Domain"
-                          style={button}
-                          subtitle={hostname}
-                        >
-                          <div className="space-y-3">
-                            <p>
-                              {state} ·{" "}
-                              {d.expiry?.slice(0, 10) || "Expiry unavailable"} ·{" "}
-                              {assigned.length} pages · {brand || "Unassigned"}
-                            </p>
-                            <details open className="rounded-xl border p-3">
-                              <summary className="mb-2 cursor-pointer font-bold">
+                      ) : (
+                        <>
+                          <nav
+                            aria-label="Domain management"
+                            className="flex overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:bg-slate-900"
+                          >
+                            {sections.map(([key, label, Icon]) => (
+                              <Link
+                                key={key}
+                                aria-current={
+                                  panel === key ? "page" : undefined
+                                }
+                                href={href + "?panel=" + key}
+                                className={
+                                  (panel === key
+                                    ? orange
+                                    : "flex items-center justify-center gap-2 hover:text-orange-600") +
+                                  " flex-1 whitespace-nowrap px-4 py-3 font-bold"
+                                }
+                              >
+                                <Icon />
+                                {label}
+                              </Link>
+                            ))}
+                          </nav>
+                          {panel === "overview" && (
+                            <div className="grid gap-4 lg:grid-cols-[1.32fr_1fr]">
+                              <section className={card}>
+                                <h2 className="text-lg font-extrabold">
+                                  Domain Overview
+                                </h2>
+                                <p className="mb-4 border-b border-slate-100 pb-2 text-xs">
+                                  Key details and status of your domain.
+                                </p>
+                                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 wrap-anywhere">
+                                  {[
+                                    ["Domain", hostname],
+                                    ["Status", state],
+                                    ["Type", d.type],
+                                    ["Assigned Brand", brand || "Unassigned"],
+                                    ["Connected Pages", assigned.length],
+                                    [
+                                      "Expiry Date",
+                                      d.expiry?.slice(0, 10) || "—",
+                                    ],
+                                    [
+                                      "Renewal Mode",
+                                      d.paid ? "Manual" : "Subscription",
+                                    ],
+                                    [
+                                      "Remaining Validity",
+                                      remaining === null
+                                        ? "—"
+                                        : remaining + " days",
+                                    ],
+                                  ].map(([label, value]) => (
+                                    <div key={label}>
+                                      <dt className="text-xs text-slate-500">
+                                        {label}
+                                      </dt>
+                                      <dd className="font-bold">{value}</dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              </section>
+                              <section className={card}>
+                                <h2 className="text-lg font-extrabold">
+                                  Quick Actions
+                                </h2>
+                                <p className="mb-4 text-xs">
+                                  Common actions for this domain.
+                                </p>
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                  {[
+                                    ["assignment", "Assign / Change Brand"],
+                                    ["pages", "Manage Pages"],
+                                    ...(canRenew
+                                      ? [["billing", "Renew Domain"]]
+                                      : []),
+                                    [
+                                      "settings",
+                                      active
+                                        ? "Disconnect Domain"
+                                        : "Connection Settings",
+                                    ],
+                                  ].map(([key, label]) => (
+                                    <Link
+                                      className={outline + " min-h-16"}
+                                      key={key}
+                                      href={href + "?panel=" + key}
+                                    >
+                                      {label}
+                                    </Link>
+                                  ))}
+                                </div>
+                              </section>
+                            </div>
+                          )}
+                          {panel === "dns" && (
+                            <section className={card}>
+                              <h2 className="font-bold">
+                                DNS &amp; Connection
+                              </h2>
+                              <p>
+                                {hostname} · {state}
+                              </p>
+                              {!d.paid && d.code === "custom" && (
+                                <p>
+                                  A · {hostname} → {target}
+                                </p>
+                              )}
+                              <Link
+                                className="text-orange-700"
+                                href={href + "?panel=settings"}
+                              >
+                                Manage connection
+                              </Link>
+                            </section>
+                          )}
+                          {panel === "activity" && (
+                            <section className={card}>
+                              <h2 className="font-bold">Order activity</h2>
+                              {!logs.length && <p>No orders recorded.</p>}
+                              {logs.map((order) => (
+                                <p
+                                  key={order.order_id}
+                                  className="border-t py-3 wrap-anywhere"
+                                >
+                                  {order.created_at.slice(0, 10)} ·{" "}
+                                  {order.renewal ? "Renewal" : "Purchase"} ·{" "}
+                                  {order.order_id} ·{" "}
+                                  {order.refunded
+                                    ? "Refunded"
+                                    : order.paid
+                                      ? "Paid"
+                                      : "Pending"}
+                                </p>
+                              ))}
+                            </section>
+                          )}
+                          {panel === "assignment" && (
+                            <section className={card + " space-y-3"}>
+                              <h2 className="text-lg font-bold">
                                 Brand Assignment
-                              </summary>
+                              </h2>
                               <DomainForm hostname={d.key}>
                                 <select
                                   name="targetBrand"
@@ -920,11 +1212,13 @@ export default async function Dashboard({
                                   </button>
                                 )}
                               </DomainForm>
-                            </details>
-                            <details className="rounded-xl border p-3">
-                              <summary className="mb-2 cursor-pointer font-bold">
+                            </section>
+                          )}{" "}
+                          {panel === "pages" && (
+                            <section className={card + " space-y-3"}>
+                              <h2 className="text-lg font-bold">
                                 Homepage &amp; Routing
-                              </summary>
+                              </h2>
                               <DomainForm hostname={d.key}>
                                 {d.homepage && (
                                   <p className="basis-full">
@@ -992,11 +1286,13 @@ export default async function Dashboard({
                                   </a>
                                 )}
                               </DomainForm>
-                            </details>
-                            <details className="space-y-2 rounded-xl border p-3">
-                              <summary className="cursor-pointer font-bold">
+                            </section>
+                          )}{" "}
+                          {panel === "pages" && (
+                            <section className={card + " space-y-3"}>
+                              <h2 className="text-lg font-bold">
                                 Connected Pages
-                              </summary>
+                              </h2>
                               {!assigned.length && (
                                 <p>No pages currently use this domain.</p>
                               )}
@@ -1009,10 +1305,7 @@ export default async function Dashboard({
                                       (item) => item.page_id === page.id,
                                     )?.branded_path;
                                 const address = d.paid
-                                  ? paidSubdomainUrl(
-                                      d.key,
-                                      path ?? page.slug,
-                                    )
+                                  ? paidSubdomainUrl(d.key, path ?? page.slug)
                                   : `https://${hostname}/${encodeURIComponent(path ?? page.slug)}`;
                                 return (
                                   <div
@@ -1085,11 +1378,13 @@ export default async function Dashboard({
                                   ))}
                                 </details>
                               )}
-                            </details>
-                            <details className="space-y-2 rounded-xl border p-3">
-                              <summary className="cursor-pointer font-bold">
-                                Validity &amp; Renewal
-                              </summary>
+                            </section>
+                          )}{" "}
+                          {panel === "billing" && (
+                            <section className={card + " space-y-3"}>
+                              <h2 className="text-lg font-bold">
+                                Renewal &amp; Billing
+                              </h2>
                               <p>
                                 {remaining === null
                                   ? "Expiry unavailable"
@@ -1148,11 +1443,11 @@ export default async function Dashboard({
                                   )}
                                 </div>
                               ))}
-                            </details>
-                            <details className="space-y-2 rounded-xl border p-3">
-                              <summary className="cursor-pointer font-bold">
-                                Advanced Settings
-                              </summary>
+                            </section>
+                          )}
+                          {panel === "settings" && (
+                            <section className={card + " space-y-4"}>
+                              <h2 className="text-lg font-bold">Settings</h2>
                               <p>Connection status · {state}</p>
                               {!d.paid && (
                                 <>
@@ -1233,33 +1528,16 @@ export default async function Dashboard({
                                   </button>
                                 </DomainForm>
                               )}
-                            </details>
-                          </div>
-                        </Modal>
-                        {canRenew && (
-                          <Modal title="Renew Domain">
-                            {purchaseForm(d.key)}
-                          </Modal>
-                        )}
-                        {d.paid &&
-                          d.status === "Disconnected" &&
-                          !!remaining && (
-                            <DomainForm hostname={d.key}>
-                              <button
-                                className={button}
-                                name="operation"
-                                value="reconnect"
-                              >
-                                Reconnect Domain
-                              </button>
-                            </DomainForm>
+                            </section>
                           )}
-                      </div>
+                        </>
+                      )}
                     </article>
                   ),
                 };
               }),
               ...(!current &&
+              !detail &&
               (!query.filter ||
                 ["All domains", "Pending Activation"].includes(query.filter))
                 ? purchases.orders

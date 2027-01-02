@@ -288,6 +288,22 @@ body {
   pointer-events: none;
 }
 
+/* Material Symbols Outlined, subset with Google Fonts icon_names.
+   Keep weight and FILL variable for active states. See fonts/LICENSE.txt. */
+@font-face {
+  font-family: "Material Symbols Outlined";
+  src: url("./fonts/material-symbols.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: block;
+}
+
+/* Reserve a single glyph while ligature text is waiting for the font. */
+:where(.material-symbols-outlined) {
+  box-sizing: content-box;
+  inline-size: 1em;
+  overflow: clip;
+}
+
 .material-symbols-outlined {
   font-family: "Material Symbols Outlined";
   font-weight: normal;

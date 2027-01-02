@@ -1,14 +1,19 @@
 "use client";
+import Link from "next/link";
 import BrandCategory from "./BrandCategory";
 import { useActionState, useRef, useState, type ReactNode } from "react";
 import { FiGlobe } from "react-icons/fi";
 import { paymentReceipt, saveDomain, updateBrand } from "./actions";
 export function Modal({
+  trigger,
+  pagesTarget,
   title,
   children,
   style,
   subtitle,
 }: {
+  trigger?: ReactNode;
+  pagesTarget?: string;
   title: string;
   children: ReactNode;
   style?: string;
@@ -26,10 +31,29 @@ export function Modal({
           ref.current?.showModal();
         }}
       >
-        {title}
+        {trigger ?? title}
       </button>
+      {pagesTarget && (
+        <button type="button" className="order-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-orange-200 px-3 font-bold text-orange-800 hover:bg-orange-50"
+          onClick={() => {
+            open(true);
+            ref.current?.showModal();
+            requestAnimationFrame(() => {
+              const panel = document.getElementById(pagesTarget);
+              if (!(panel instanceof HTMLDetailsElement) || !ref.current?.open) return;
+              panel.open = true;
+              panel.scrollIntoView({block:"start"});
+              panel.querySelector("summary")?.focus({preventScroll:true});
+            });
+          }}>
+          <span aria-hidden="true" className="material-symbols-outlined">link</span>Connect Pages
+        </button>
+      )}
       <dialog
         aria-label={title}
+        onClose={() => {
+          if (title === "Create Brand") open(false);
+        }}
         ref={ref}
         className={
           domain
@@ -92,7 +116,9 @@ export function Identity({
   names: Item[];
   children?: ReactNode;
 }) {
-  const [error, action, pending] = useActionState(updateBrand, "");
+  const [result, action, pending] = useActionState(updateBrand, "");
+  const error = typeof result === "string" ? result : "";
+  const createdId = typeof result === "string" ? null : result.createdId;
   const [name, setName] = useState(item?.name || "");
   const editing = operation === "create" || operation === "rename";
   const duplicate =
@@ -105,63 +131,98 @@ export function Identity({
   const deleting = operation === "archive";
   return (
     <form action={action} className="grid gap-4">
-      <input type="hidden" name="operation" value={operation} />
-      <input type="hidden" name="id" value={item?.id || ""} />
-      {editing && (
-        <label>
-          Brand name
-          <input
-            className="mt-1 block w-full rounded-lg border p-3"
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            maxLength={150}
-          />
-        </label>
-      )}
-      {operation === "create" && (
-        <>
+      <fieldset
+        disabled={pending || !!createdId}
+        className="grid min-w-0 gap-4"
+      >
+        <input type="hidden" name="operation" value={operation} />
+        <input type="hidden" name="id" value={item?.id || ""} />
+        {editing && (
           <label>
-            Logo (optional, up to 800 KB)
+            Brand name
             <input
-              className="block w-full py-2"
-              type="file"
-              name="logo"
-              accept="image/png,image/webp,image/jpeg"
+              className="mt-1 block w-full rounded-lg border p-3"
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={150}
             />
           </label>
-          <BrandCategory />
-        </>
-      )}
-      {children}
-      {deleting && (
-        <label>
-          <input required type="checkbox" name="confirm" /> I confirm removal of
-          this brand.
-        </label>
-      )}
+        )}
+        {operation === "create" && (
+          <>
+            <label>
+              Logo (optional, up to 800 KB)
+              <input
+                className="block w-full py-2"
+                type="file"
+                name="logo"
+                accept="image/png,image/webp,image/jpeg"
+              />
+            </label>
+            <BrandCategory />
+          </>
+        )}
+        {children}
+        {deleting && (
+          <label>
+            <input required type="checkbox" name="confirm" /> I confirm removal
+            of this brand.
+          </label>
+        )}
+      </fieldset>
       <p role="alert">
-        {duplicate
+        {!createdId && duplicate
           ? "A brand with this name already exists. Please choose a different name."
           : error}
       </p>
-      <button
-        disabled={pending || duplicate || (editing && !name.trim())}
-        className={
-          deleting
-            ? "rounded-xl bg-red-700 p-3 text-white"
-            : "rounded-xl bg-primary p-3 font-bold text-black disabled:opacity-50"
-        }
-      >
-        {pending
-          ? "Saving…"
-          : deleting
-            ? "Delete Brand"
-            : operation === "create"
-              ? "Create Brand"
-              : "Save"}
-      </button>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {createdId ? (
+          <>
+            <p
+              role="status"
+              className="font-semibold text-emerald-700 dark:text-emerald-300"
+            >
+              Brand created successfully.
+            </p>
+            <Link
+              className="rounded-xl bg-primary p-3 font-bold text-black"
+              href={`/dashboard/brands/${createdId}`}
+            >
+              Manage Brand
+            </Link>
+          </>
+        ) : (
+          <>
+            {operation === "create" && (
+              <button
+                type="button"
+                disabled
+                className="rounded-xl border p-3 font-bold opacity-50"
+              >
+                Manage Brand
+              </button>
+            )}{" "}
+            <button
+              disabled={pending || duplicate || (editing && !name.trim())}
+              className={
+                deleting
+                  ? "rounded-xl bg-red-700 p-3 text-white"
+                  : "rounded-xl bg-primary p-3 font-bold text-black disabled:opacity-50"
+              }
+            >
+              {pending
+                ? "Saving…"
+                : deleting
+                  ? "Delete Brand"
+                  : operation === "create"
+                    ? "Create Brand"
+                    : "Save"}
+            </button>
+          </>
+        )}{" "}
+      </div>
     </form>
   );
 }
