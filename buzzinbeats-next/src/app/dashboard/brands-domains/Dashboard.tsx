@@ -13,6 +13,7 @@ import { getCurrentUser } from "@/lib/data/current-user";
 import Link from "next/link";
 
 import CardList from "./CardList";
+import Brands from "./Brands";
 const orange =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-4 py-2.5 font-bold text-white shadow-sm hover:brightness-95";
 const outline =
@@ -37,6 +38,7 @@ import {
   FiServer,
   FiSettings,
   FiClock,
+  FiPlus,
 } from "react-icons/fi";
 import {
   getBrandOwner,
@@ -312,8 +314,7 @@ export default async function Dashboard({
   const paidCheckout = !!(await getActiveRazorpayKeyId());
   const current = profiles.find((profile) => profile.id === selected);
   if (selected && !current) notFound();
-  const base = current ? root + "/" + selected : root;
-  const title = section === "domains" ? "My Domains" : "My Brands";
+  const title = section === "domains" ? "My Domains" : current ? "My Brand" : "My Brands";
   const tabs = ["Branding", "Domains", "Pages"];
   const tab = current
     ? (tabs.find((item) => item.toLowerCase() === query.tab) ?? "Branding")
@@ -321,6 +322,8 @@ export default async function Dashboard({
   const names = profiles.map((p) => ({
     id: p.id,
     name: p.brand.name || "Brand",
+    logo: p.brand.logo || p.brand.photo,
+    tagline: p.brand.tagline?.trim(),
   }));
   const all = pages ?? [];
   const domains = [
@@ -403,12 +406,11 @@ export default async function Dashboard({
     selected ? p.brand_id === selected : p.brand_id,
   );
   const active = scoped.filter((d) => d.status === "Active");
-  function summary(profile: (typeof profiles)[number]) {
+  function summary(profile: (typeof profiles)[number], actionOnly = false) {
     const { id, brand, isDefault } = profile;
     const item = { id, name: brand.name || "Brand" };
     const linked = all.filter((p) => p.brand_id === id);
     const owned = domains.filter((d) => d.brand === id);
-    const primary = owned.find((d) => d.primary && d.status === "Active");
     const logo = brand.logo || brand.photo;
     const alternatives = names
       .filter((n) => n.id !== id)
@@ -512,7 +514,7 @@ export default async function Dashboard({
             </div>
           </details>
     );
-    if (current) return actions;
+    if (current || actionOnly) return actions;
     return (
       <article key={id} className={card + " grid content-between gap-5"}>
         <div className="flex items-start gap-3">
@@ -680,19 +682,25 @@ export default async function Dashboard({
         </header>
       )}
       {!current && !detail && (
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl
+          className={
+            "grid grid-cols-1 gap-2 " +
+            (section === "brands" ? "sm:grid-cols-2" : "sm:grid-cols-3")
+          }
+        >
           {[
+            ...(!current && section === "brands"
+              ? [{ label: "Total brands", count: profiles.length }]
+              : []),
             ...(section === "domains"
-              ? [{ label: "Total Domains", count: domains.length }]
-              : [{ label: "Total brands", count: profiles.length }]),
-            { label: "Active Domains", count: active.length },
-            {
-              label: "Connected pages",
-              count:
-                section === "domains"
-                  ? new Set(domains.flatMap((d) => d.connected)).size
-                  : connected.length,
-            },
+              ? [
+                  { label: "Total Domains", count: domains.length },
+                  { label: "Active Domains", count: active.length },
+                ]
+              : []),
+            ...(!current && section === "brands"
+              ? [{ label: "Connected pages", count: connected.length }]
+              : []),
             ...(section === "domains"
               ? [
                   {
@@ -720,16 +728,29 @@ export default async function Dashboard({
 
 
       {tab === "My Brands" && (
-        <CardList
-          kind="brands"
+        <Brands
           initialSearch={query.q}
           initialSort={query.sort}
-          empty="Create your first brand. A domain is optional."
-          cards={profiles.map((profile) => ({
-            label: profile.brand.name || "Brand",
-            pages: all.filter((page) => page.brand_id === profile.id).length,
-            card: summary(profile),
-          }))}
+          create={
+            <Modal title="Create Brand" style="bb-create" trigger={<><FiPlus />Create Brand</>}>
+              <Identity names={names} operation="create" />
+            </Modal>
+          }
+          entries={profiles.map((profile) => {
+            const linked = all.filter((page) => page.brand_id === profile.id);
+            const published = linked.find((page) => page.is_published && page.workspace === "links")
+              ?? linked.find((page) => page.is_published);
+            return {
+              ...profile,
+              counts: [
+                linked.filter((page) => page.workspace === "links").length,
+                linked.filter((page) => page.workspace === "direct").length,
+                domains.filter((domain) => domain.brand === profile.id).length,
+              ],
+              address: published ? publicPageUrl(published) : "",
+              menu: summary(profile, true),
+            };
+          })}
         />
       )}
       {current && tab === "Branding" && (

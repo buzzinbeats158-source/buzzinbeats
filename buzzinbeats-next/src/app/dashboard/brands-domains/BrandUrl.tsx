@@ -36,7 +36,7 @@ type Props = {
     activationPending: boolean;
   }[];
   names: { name: string; expires_at: string }[];
-  brands: { id: string; name: string; primary?: string }[];
+  brands: { id: string; name: string; primary?: string; logo?: string; tagline?: string }[];
 };
 const button =
   "rounded-lg bg-orange-700 px-4 py-2 font-semibold text-white disabled:opacity-50";
@@ -68,7 +68,8 @@ export default function BrandUrl({
   const [brandName, setBrandName] = useState("");
   const [brandId, setBrandId] = useState(initial || "later");
   const [makePrimary, setPrimary] = useState(false);
-  const existing = brands.find((b) => b.id === brandId)?.primary;
+  const selectedBrand = brands.find((b) => b.id === brandId);
+  const existing = selectedBrand?.primary;
   const token = useRef("");
   const duplicate =
     !brandId &&
@@ -430,18 +431,25 @@ export default function BrandUrl({
                     days remaining
                   </p>
                 ) : (
-                  <p>
-                    Brand ·{" "}
-                    {brands.find((brand) => brand.id === brandId)?.name ||
-                      brandName.trim() ||
-                      "Assign later"}
-                  </p>
+                  <div className="mb-3 flex items-center gap-2">
+                    {selectedBrand && (
+                      <span
+                        className="grid size-10 shrink-0 place-items-center rounded-lg bg-white bg-contain bg-center bg-no-repeat font-bold text-orange-900"
+                        style={selectedBrand.logo ? { backgroundImage: `url("${encodeURI(selectedBrand.logo)}")` } : undefined}
+                        aria-hidden="true"
+                      >
+                        {!selectedBrand.logo && selectedBrand.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0 break-words">
+                      <span className="text-xs">Brand</span>
+                      <p className="font-bold">{selectedBrand?.name || brandName.trim() || "Assign later"}</p>
+                      {selectedBrand?.tagline && <p className="text-xs">{selectedBrand.tagline}</p>}
+                    </div>
+                  </div>
                 )}
-                {!!years && (
-                  <p className="mb-3">
-                    {renewal ? "New expiry" : "Estimated expiry"} ·{" "}
-                    {expiry.toISOString().slice(0, 10)}
-                  </p>
+                {renewal && !!years && (
+                  <p className="mb-3">New expiry · {expiry.toISOString().slice(0, 10)}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2 font-bold">
                   Total{" "}
