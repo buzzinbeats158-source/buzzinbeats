@@ -1,3 +1,4 @@
+import BrandNav from "./BrandNav";
 import { getActiveRazorpayKeyId } from "@/lib/payment-gateway";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -417,31 +418,7 @@ export default async function Dashboard({
         </option>
       ));
     const href = root + "/" + id;
-    return (
-      <article key={id} className={card + " grid content-between gap-5"}>
-        <div className="flex items-start gap-3">
-          <span
-            className="grid size-12 shrink-0 place-items-center rounded-xl bg-orange-100 bg-contain bg-center bg-no-repeat font-bold text-orange-900"
-            style={
-              logo ? { backgroundImage: 'url("' + encodeURI(logo) + '")' } : {}
-            }
-          >
-            {!logo &&
-              item.name
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join("")
-                .toUpperCase()}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="break-words text-lg font-bold">{item.name}</h2>
-            {isDefault && (
-              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-semibold text-orange-900">
-                Default
-              </span>
-            )}
-          </div>
+    const actions = (
           <details className="relative">
             <summary
               aria-label={"Manage " + item.name}
@@ -452,9 +429,10 @@ export default async function Dashboard({
             <div
               className={
                 card +
-                " absolute right-0 z-10 grid w-56 gap-4 text-sm font-semibold"
+                (current ? " absolute left-1/2 -translate-x-1/2 z-10" : " absolute right-0 z-10") + " grid w-56 gap-4 text-sm font-semibold"
               }
             >
+              {current && <div id="branding-switch" />}
               <Link href={href + "?tab=branding"}>Edit Branding</Link>
               <Link href={href + "?tab=domains"}>Manage Domains</Link>
               <Link href={href + "?tab=pages"}>View Connected Pages</Link>
@@ -533,39 +511,42 @@ export default async function Dashboard({
               )}
             </div>
           </details>
-        </div>
-        {current && (
-          <div className="break-all text-sm">
-            {primary ? (
-              <>
-                {brandedHostname(primary.key)} · Active{" "}
-                {primary.expiry && "· Expires " + primary.expiry.slice(0, 10)}
-              </>
-            ) : (
-              "Standard Buzzing Beat address"
+    );
+    if (current) return actions;
+    return (
+      <article key={id} className={card + " grid content-between gap-5"}>
+        <div className="flex items-start gap-3">
+          <span
+            className="grid size-12 shrink-0 place-items-center rounded-xl bg-orange-100 bg-contain bg-center bg-no-repeat font-bold text-orange-900"
+            style={
+              logo ? { backgroundImage: 'url("' + encodeURI(logo) + '")' } : {}
+            }
+          >
+            {!logo &&
+              item.name
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join("")
+                .toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-lg font-bold">{item.name}</h2>
+            {isDefault && (
+              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-semibold text-orange-900">
+                Default
+              </span>
             )}
           </div>
-        )}
-        {!current && (
-          <>
-            <p className="text-sm">
-              {linked.filter((p) => p.workspace === "links").length} Landing
-              Pages · {linked.filter((p) => p.workspace === "direct").length}{" "}
-              Direct Links
-            </p>
-            {current ? (
-              <div className="flex flex-wrap gap-3 text-primary">
-                <Link href="?tab=branding">Edit Branding</Link>
-                <Link href="?tab=domains">Manage Domains</Link>
-                <Link href="?tab=pages">View Connected Pages</Link>
-              </div>
-            ) : (
-              <Link className={button + " text-center"} href={href}>
-                Manage Brand
-              </Link>
-            )}
-          </>
-        )}
+          {actions}
+        </div>
+        <p className="text-sm">
+          {linked.filter((p) => p.workspace === "links").length} Landing Pages ·{" "}
+          {linked.filter((p) => p.workspace === "direct").length} Direct Links
+        </p>
+        <Link className={button + " text-center"} href={href}>
+          Manage Brand
+        </Link>
       </article>
     );
   }
@@ -654,12 +635,15 @@ export default async function Dashboard({
           }
         >
           {current ? (
-            <nav>
+            <div className="flex items-center gap-2">
+              <nav>
               <Link className="font-semibold text-primary" href={root}>
                 {title}
               </Link>{" "}
               / {current.brand.name}
-            </nav>
+              </nav>
+              {summary(current)}
+            </div>
           ) : (
             <div>
               <h1 className="text-2xl font-extrabold">{title}</h1>
@@ -695,7 +679,6 @@ export default async function Dashboard({
           </div>
         </header>
       )}
-      {current && summary(current)}{" "}
       {!current && !detail && (
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
@@ -763,7 +746,8 @@ export default async function Dashboard({
         />
       )}
       {tab === "Pages" && (
-        <>
+        <div className="@container grid gap-4">
+          <BrandNav active="pages" />
           <AssignSelection
             items={all.map((p) => ({ id: p.id, title: p.title }))}
             brands={names}
@@ -808,7 +792,8 @@ export default async function Dashboard({
               </article>
             );
           })}
-        </>
+          <Link className={outline} href="?tab=visibility">Previous</Link>
+        </div>
       )}
       {(tab === "Domains" || tab === "My Domains") && (
         <>

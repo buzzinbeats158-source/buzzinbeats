@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import BrandCategory from "./BrandCategory";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -34,11 +35,9 @@ export default function Editor({
   otherNames=[],
   save,
   active: start = "profile",
-  domain,
 }: {
   otherNames?:string[];
   active?: string;
-  domain?: string;
   initial: Brand & { uid: number; accountPhoto?: string | null };
   previewTemplate: import("@/lib/templates").Template;
   save: (
@@ -165,8 +164,12 @@ export default function Editor({
       loading(false);
     }
   }
-  function selectTab(id: string) {
+  async function selectTab(id: string) {
     if (busy || id === active) return;
+    if (id === "pages") {
+      if (!dirty || await submit()) router.push("?tab=pages");
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.set("tab", id);
     history.replaceState(null, "", url);
@@ -175,8 +178,8 @@ export default function Editor({
   async function move(offset: number) {
     const index = brandSections.findIndex((section) => section.id === active);
     const next = Math.max(0, Math.min(brandSections.length - 1, index + offset));
-    if (!(await submit())) return;
-    if (next !== index) selectTab(brandSections[next].id);
+    if (brandSections[next].id !== "pages" && !(await submit())) return;
+    if (next !== index) await selectTab(brandSections[next].id);
   }
   const storefront = (
     <TemplateDemo
@@ -193,6 +196,10 @@ export default function Editor({
       })}
     />
   );
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setMenu(document.getElementById("branding-switch"));
+  }, []);
   return (
     <div className="@container text-slate-900">
       <form
@@ -202,18 +209,13 @@ export default function Editor({
         }}
         className="grid items-start gap-5 text-sm @min-[740px]:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <header className="col-span-full flex flex-wrap items-center gap-4 rounded-2xl border border-orange-100 bg-gradient-to-r from-white via-white to-orange-50/70 px-4 py-2 shadow-sm">
-          <div className="mr-auto min-w-0 break-words">
-            <h2 className="font-semibold">{b.name}</h2>
-            <p>{b.category} {domain}</p>
-
-          </div>
+        {menu && createPortal(
           <label className="flex cursor-pointer items-center gap-3 font-semibold">
             <span className={b.enabled ? "rounded-full bg-green-100 px-3 py-1 text-green-800" : "text-slate-500"}>{b.enabled ? "Branding active" : "Branding off"}</span>
             <input aria-label="Enable brand profile" disabled={busy} type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 p-[3px] transition-colors before:block before:size-[18px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-orange-600 checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-violet-600" checked={b.enabled} onChange={e => patch({ enabled: e.target.checked })} />
-          </label>
-          <span role="status" aria-live="polite" className="sr-only">{busy ? "Saving…" : status || (dirty ? "Unsaved changes" : "Saved")}</span>
-        </header>
+          </label>,
+          menu
+        )}
         <div className="grid min-w-0 gap-4">
           <BrandNav active={active} select={selectTab} />
         <fieldset disabled={busy} className="grid min-w-0 items-start gap-4">
